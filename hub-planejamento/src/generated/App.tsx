@@ -276,7 +276,7 @@ export default function App() {
                       {MODELOS.filter((m) => m.id !== run.modelo).map((m) => <option key={m.id} value={m.id}>Reserva: {m.nome}</option>)}
                     </select>
                   )}
-                  {run && <ChaveGemini modelos={[run.modelo, run.modeloReserva]} />}
+                  <ChaveGemini modelos={[run?.modelo, run?.modeloReserva]} />
                   {run && <Botao variante="fantasma" onClick={exportar} carregando={planilha === 'exportando'} title="Baixar tudo o que foi gerado em .xlsx"><Download className="h-4 w-4" /> Exportar</Botao>}
                   {run && <Botao variante="fantasma" onClick={() => arquivoPlanilha.current?.click()} carregando={planilha === 'importando'} title="Subir uma planilha exportada pelo hub para as prévias desta execução"><Upload className="h-4 w-4" /> Importar</Botao>}
                   <input ref={arquivoPlanilha} type="file" accept=".xlsx" className="hidden" onChange={(e) => importar(e.target.files?.[0])} />

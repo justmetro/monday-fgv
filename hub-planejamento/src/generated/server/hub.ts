@@ -8,8 +8,8 @@ import { currentCtx } from '../../../server/context';
 import { tokenDoUsuario, autorizacaoDoUsuario, linkAutorizacao } from '../../../server/oauth';
 import { gql } from '../../../server/monday';
 import { chamarIA, MODELOS, ErroIA } from './iaCore';
-import { nomeModelo } from '@generated/lib/modelos';
-import { chaveGeminiDe } from './chaves';
+import { nomeModelo, fonteModelo, MODELOS as LISTA_MODELOS } from '@generated/lib/modelos';
+import { chaveGeminiDe, perfilIA } from './chaves';
 import {
   promptAnalise, promptProdutos, promptEap, promptRiscos, promptPartes, promptIndicadores, promptComplemento,
   type ContextoProjeto, type DocTexto, type ProdutoResumo, type RiscoQuadro, type Prompt,
@@ -38,6 +38,8 @@ export interface EstadoEtapa {
   entrada?: unknown;
   /** Trocas automáticas de IA durante a geração. */
   trocas?: string[];
+  /** Quem gerou a prévia e o final da chave pessoal usada (Gemini). */
+  geradoPor?: string; geradoPorNome?: string; chaveUsada?: string;
 }
 
 export interface Execucao {
@@ -223,13 +225,14 @@ export const Entrada = z.object({
   codigos: z.array(z.string()).optional(),
 }).optional();
 
-async function executarEtapa(run: Execucao, etapa: Etapa, entrada: z.infer<typeof Entrada>, continuar: boolean, userId: string) {
+async function executarEtapa(run: Execucao, etapa: Etapa, entrada: z.infer<typeof Entrada>, continuar: boolean, userId: string, forcar?: string) {
   const docs = (await (await colDocs()).findOne({ _id: run._id }))?.docs ?? [];
   if (!docs.length && etapa !== 'complemento') throw new Error('Envie os documentos antes de gerar.');
   const p = run.contexto;
   const token = await tokenIA();
-  // Gemini com a chave pessoal de quem mandou gerar.
+  // Gemini com a chave pessoal de quem mandou gerar; IA padrão e reserva da pessoa valem acima das da execução.
   const chaves = { gemini: await chaveGeminiDe(userId) };
+  const perfil = await perfilIA(userId);
   // Sem lista vinda da tela, usa os produtos já gerados nesta execução.
   const salvos = ((run.etapas?.produtos?.resultado as any)?.produtos ?? []) as any[];
   const produtos = (entrada?.produtos?.length ? entrada.produtos : salvos.map((x, i) => ({
@@ -237,23 +240,35 @@ async function executarEtapa(run: Execucao, etapa: Etapa, entrada: z.infer<typeo
     mes_inicio: x.mes_inicio, mes_fim: x.mes_fim, valor: x.valor, ordem: i + 1,
   }))) as ProdutoResumo[];
   const parcial = continuar ? run.etapas[etapa]?.parcial ?? null : null;
+  const geradoPorNome = await nomeUsuario(userId);
   let custo = parcial?.custo ?? 0, tokens = parcial?.tokens ?? 0;
-  let m = run.modelo || 'monday-standard';
+  const daPessoa = !forcar && !!perfil.prefs.modelo;
+  let m = forcar || perfil.prefs.modelo || run.modelo || 'monday-standard';
+  const inicial = m;
+  const reserva = perfil.prefs.reserva || run.modeloReserva || '';
   let modelo = m;
   const trocas: string[] = [];
+  const tentados = new Set<string>();
   const somar = (r: { custo: number | null; tokensEntrada: number; tokensSaida: number; modelo: string }) => { custo += r.custo ?? 0; tokens += r.tokensEntrada + r.tokensSaida; modelo = r.modelo; };
-  // Sem crédito na IA principal: troca uma vez para a reserva da execução e segue de onde parou.
-  const ia = async (prompt: Prompt) => {
+  // Próxima IA quando a atual fica sem crédito: outro modelo Gemini com a mesma chave (a cota grátis é por modelo), depois a reserva.
+  const proxima = (atual: string) => {
+    const gemini = fonteModelo(atual) === 'google' && chaves.gemini ? LISTA_MODELOS.map((x) => x.id as string).filter((id) => fonteModelo(id) === 'google' && !tentados.has(id)) : [];
+    return [...gemini, reserva].find((id) => id && !tentados.has(id)) ?? '';
+  };
+  const ia = async (prompt: Prompt): Promise<Awaited<ReturnType<typeof chamarIA>>> => {
     const usado = m;
+    tentados.add(usado);
     try { return await chamarIA(prompt, token, usado, chaves); } catch (e) {
-      const reserva = run.modeloReserva;
-      if (!semCredito(e) || !reserva || reserva === usado) throw e;
+      if (!semCredito(e)) throw e;
+      // Outro lote pode já ter trocado de IA enquanto este rodava.
       if (m === usado) {
-        m = reserva;
-        trocas.push(`${nomeModelo(usado)} ficou sem crédito ou limite; continuou com ${nomeModelo(reserva)}.`);
-        await setEtapa(run._id, etapa, { progresso: `Sem crédito em ${nomeModelo(usado)}. Continuando com ${nomeModelo(reserva)}…`, trocas });
+        const nova = proxima(usado);
+        if (!nova) throw e;
+        m = nova;
+        trocas.push(`${nomeModelo(usado)} ficou sem crédito ou limite; continuou com ${nomeModelo(nova)}.`);
+        await setEtapa(run._id, etapa, { progresso: `Sem crédito em ${nomeModelo(usado)}. Continuando com ${nomeModelo(nova)}…`, trocas });
       }
-      return chamarIA(prompt, token, m, chaves);
+      return ia(prompt);
     }
   };
 
@@ -315,9 +330,10 @@ async function executarEtapa(run: Execucao, etapa: Etapa, entrada: z.infer<typeo
   await setEtapa(run._id, etapa, {
     status: 'pronta', fim: agora(), resultado, custo: Math.round(custo * 10000) / 10000, tokens, modelo, progresso: '',
     parcial: null, erroTipo: undefined, modeloFalhou: '', trocas,
+    geradoPor: userId, geradoPorNome, chaveUsada: fonteModelo(m) === 'google' ? perfil.finalGemini ?? '' : '',
   });
-  // Se trocou de IA no meio, a execução segue com a reserva nas próximas etapas.
-  if (m !== (run.modelo || 'monday-standard')) await (await colRuns()).updateOne({ _id: run._id }, { $set: { modelo: m } });
+  // Se trocou de IA no meio e a IA veio da execução (não da pessoa), a execução segue com a nova nas próximas etapas.
+  if (!daPessoa && m !== inicial) await (await colRuns()).updateOne({ _id: run._id }, { $set: { modelo: m } });
 }
 
 export const gerarEtapa = createServerFn()
@@ -334,11 +350,11 @@ export const gerarEtapa = createServerFn()
     await tokenIA();
     const st = run.etapas[data.etapa as Etapa];
     const entrada = data.entrada ?? (data.continuar ? (st?.entrada as z.infer<typeof Entrada>) : undefined);
-    return iniciarGeracao(run, data.etapa, entrada, !!data.continuar, ctxOuErro().userId);
+    return iniciarGeracao(run, data.etapa, entrada, !!data.continuar, ctxOuErro().userId, data.modelo);
   });
 
 /** Começa a geração de uma etapa de IA em segundo plano (também usada depois da calculadora). */
-export async function iniciarGeracao(run: Execucao, etapa: Etapa, entrada: z.infer<typeof Entrada>, continuar: boolean, userId: string) {
+export async function iniciarGeracao(run: Execucao, etapa: Etapa, entrada: z.infer<typeof Entrada>, continuar: boolean, userId: string, forcar?: string) {
   const chave = `${run._id}:${etapa}`;
   if (rodando.has(chave)) return { iniciada: false, motivo: 'Já está gerando.' };
   // A prévia anterior fica até a nova sair: se a IA falhar no meio, nada se perde.
@@ -346,7 +362,7 @@ export async function iniciarGeracao(run: Execucao, etapa: Etapa, entrada: z.inf
     status: 'gerando', inicio: agora(), erro: '', erroTipo: undefined, modeloFalhou: '', progresso: 'Lendo os documentos…', entrada: entrada ?? null, trocas: [],
     ...(continuar ? {} : { parcial: null }),
   });
-  const job = executarEtapa(run, etapa, entrada, continuar, userId)
+  const job = executarEtapa(run, etapa, entrada, continuar, userId, forcar)
     .catch(async (e) => {
       console.error(`[etapa ${etapa}]`, e);
       const credito = semCredito(e);

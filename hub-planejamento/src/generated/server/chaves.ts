@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { mongo } from '../../../server/mongo';
 import { currentCtx } from '../../../server/context';
+import { MODELOS } from '@generated/lib/modelos';
 
 const agora = () => new Date().toISOString();
 function ctxOuErro() {
@@ -14,7 +15,10 @@ function ctxOuErro() {
 }
 
 interface Cifrada { dados: string; iv: string; tag: string; final: string; salvaEm: string }
-interface DocChaves { _id: string; gemini?: Cifrada | null }
+interface Teste { em: string; ok: boolean; motivo?: string }
+/** IA padrão e reserva da pessoa: valem nas gerações que ela iniciar, acima das escolhidas na execução. */
+export interface PrefsIA { modelo?: string; reserva?: string }
+interface DocChaves { _id: string; gemini?: Cifrada | null; teste?: Teste | null; prefs?: PrefsIA }
 const colChaves = async () => (await mongo()).collection<DocChaves>('hub_chaves');
 
 // Segredo do servidor (CLIENT_SECRET do app); se ele mudar, as chaves salvas deixam de abrir e precisam ser cadastradas de novo.
@@ -55,7 +59,17 @@ async function testar(chave: string): Promise<{ ok: boolean; motivo?: string }> 
   }
 }
 
-const situacao = (doc: DocChaves | null) => ({ gemini: doc?.gemini ? { final: doc.gemini.final, salvaEm: doc.gemini.salvaEm } : null });
+const situacao = (doc: DocChaves | null) => ({
+  gemini: doc?.gemini ? { final: doc.gemini.final, salvaEm: doc.gemini.salvaEm } : null,
+  teste: doc?.gemini ? doc.teste ?? null : null,
+  prefs: doc?.prefs ?? {},
+});
+
+/** Preferências de IA da pessoa e o final da chave (para registrar quem gerou com qual chave). */
+export async function perfilIA(userId: string): Promise<{ prefs: PrefsIA; finalGemini: string | null }> {
+  const doc = await (await colChaves()).findOne({ _id: userId });
+  return { prefs: doc?.prefs ?? {}, finalGemini: doc?.gemini?.final ?? null };
+}
 
 export const minhasChaves = createServerFn().handler(async () => {
   const c = ctxOuErro();
@@ -69,19 +83,31 @@ export const salvarChaveGemini = createServerFn()
     const chave = data.chave.trim();
     const t = await testar(chave);
     if (!t.ok) throw new Error(`O Google não aceitou esta chave (${t.motivo}). Confira se copiou a chave inteira do Google AI Studio.`);
-    await (await colChaves()).updateOne({ _id: c.userId }, { $set: { gemini: cifrar(chave) } }, { upsert: true });
+    await (await colChaves()).updateOne({ _id: c.userId }, { $set: { gemini: cifrar(chave), teste: { em: agora(), ok: true } } }, { upsert: true });
     return situacao(await (await colChaves()).findOne({ _id: c.userId }));
   });
 
 export const testarChaveGemini = createServerFn().handler(async () => {
   const c = ctxOuErro();
   const chave = await chaveGeminiDe(c.userId);
-  if (!chave) return { ok: false, motivo: 'Nenhuma chave salva.' };
-  return testar(chave);
+  if (!chave) return { ok: false, motivo: 'Nenhuma chave salva ou ela não abre mais (cadastre de novo).' };
+  const t = await testar(chave);
+  await (await colChaves()).updateOne({ _id: c.userId }, { $set: { teste: { em: agora(), ...t } } });
+  return t;
 });
+
+export const salvarPrefsIA = createServerFn()
+  .validator(z.object({ modelo: z.string().optional(), reserva: z.string().optional() }))
+  .handler(async ({ data }) => {
+    const c = ctxOuErro();
+    const ok = (id?: string) => !id || MODELOS.some((m) => m.id === id);
+    if (!ok(data.modelo) || !ok(data.reserva)) throw new Error('Modelo de IA desconhecido.');
+    await (await colChaves()).updateOne({ _id: c.userId }, { $set: { prefs: { modelo: data.modelo || undefined, reserva: data.reserva || undefined } } }, { upsert: true });
+    return situacao(await (await colChaves()).findOne({ _id: c.userId }));
+  });
 
 export const excluirChaveGemini = createServerFn().handler(async () => {
   const c = ctxOuErro();
-  await (await colChaves()).updateOne({ _id: c.userId }, { $unset: { gemini: '' } });
+  await (await colChaves()).updateOne({ _id: c.userId }, { $unset: { gemini: '', teste: '' } });
   return situacao(await (await colChaves()).findOne({ _id: c.userId }));
 });
