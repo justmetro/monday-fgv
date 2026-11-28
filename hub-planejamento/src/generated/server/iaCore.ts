@@ -1,5 +1,5 @@
 // Chamada à IA (formato OpenAI). Modelos da monday consomem créditos de IA da conta;
-// modelos Gemini usam a API do Google com a chave GEMINI_API_KEY do monday code;
+// modelos Gemini usam a API do Google com a chave pessoal de quem gera (server/chaves.ts);
 // modelos do OpenRouter (gratuitos) usam a chave OPENROUTER_API_KEY.
 import type { Prompt } from './prompts';
 
@@ -12,8 +12,9 @@ const ehOpenRouter = (modelo: string) => modelo === 'openrouter/free' || /:free$
 // Reservas do roteador gratuito: modelos :free com contexto de 1 milhão de tokens ou perto disso.
 const RESERVAS_OPENROUTER = ['nvidia/nemotron-3-ultra-550b-a55b:free', 'nvidia/nemotron-3.5-super-vl:free'];
 
-function provedor(modelo: string) {
-  if (ehGemini(modelo)) return { url: URL_GEMINI, chave: process.env.GEMINI_API_KEY, fonte: 'Gemini', variavel: 'GEMINI_API_KEY' };
+// O Gemini usa só a chave pessoal de quem gera (cadastrada no hub); não há chave compartilhada no servidor.
+function provedor(modelo: string, chaves?: ChavesUsuario) {
+  if (ehGemini(modelo)) return { url: URL_GEMINI, chave: chaves?.gemini ?? '', fonte: 'Gemini', variavel: '' };
   if (ehOpenRouter(modelo)) return { url: URL_OPENROUTER, chave: process.env.OPENROUTER_API_KEY, fonte: 'OpenRouter', variavel: 'OPENROUTER_API_KEY' };
   return null;
 }
@@ -22,8 +23,10 @@ export { MODELOS } from '@generated/lib/modelos';
 
 /** Falta de crédito ou limite de uso (cota diária, por minuto ou saldo): dá para continuar com outra IA. */
 export class ErroIA extends Error {
-  constructor(msg: string, public tipo: 'credito' | 'outro', public modelo: string) { super(msg); }
+  constructor(msg: string, public tipo: 'credito' | 'chave' | 'outro', public modelo: string) { super(msg); }
 }
+
+export interface ChavesUsuario { gemini?: string | null }
 const pareceCredito = (status: number, msg: string) =>
   status === 402 || /credit|cr[eé]dito|quota|cota|insufficient|billing|exhausted|exceeded|limit|saldo|balance/i.test(msg);
 
@@ -39,12 +42,13 @@ function extrairJson(texto: string): unknown {
   return JSON.parse(t);
 }
 
-export async function chamarIA<T = any>(prompt: Prompt, token: string, modelo = 'monday-standard'): Promise<RespostaIA<T>> {
+export async function chamarIA<T = any>(prompt: Prompt, token: string, modelo = 'monday-standard', chaves?: ChavesUsuario): Promise<RespostaIA<T>> {
   const inicio = Date.now();
   const gemini = ehGemini(modelo);
   const openrouter = ehOpenRouter(modelo);
-  const ext = provedor(modelo);
+  const ext = provedor(modelo, chaves);
   const chave = ext ? (ext.chave ?? '').trim() : token;
+  if (gemini && !chave) throw new ErroIA('Para usar o Gemini, cadastre a sua chave pessoal em "Minha chave do Gemini", no topo do hub.', 'chave', modelo);
   if (ext && !chave) throw new Error(`A chave do ${ext.fonte} não está configurada no servidor (${ext.variavel}).`);
   const url = ext ? ext.url : URL_IA;
   const fonte = ext ? ext.fonte : 'IA da monday';

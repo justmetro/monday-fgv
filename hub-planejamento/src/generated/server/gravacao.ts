@@ -109,7 +109,7 @@ async function executar(run: Execucao, acao: Acao, userId: string, prog: (m: str
           produtos: produtosResumo(run),
           resumo: [t.justificativa, t.resultado_principal, t.como_chega].filter(Boolean).join('\n') || run.nomeItem,
           riscosQuadro: alvo.map((x) => ({ id: x.id, nome: x.nome, causa: x.causa, efeito: x.efeito, categoria: x.categoria, estrategia: x.estrategia, resposta: x.resposta })),
-        });
+        }, false, userId);
       }
       return { resumo };
     }

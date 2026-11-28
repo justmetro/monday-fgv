@@ -45,6 +45,13 @@ Hub de IA do planejamento de projetos. Parte do item do projeto no 02.01 Projeto
 - A prévia anterior não é mais apagada ao começar a gerar; só é trocada quando a nova sai.
 - Publicar (`mapps code:push`) reinicia o servidor e interrompe gerações em andamento; depois de 90 s a etapa aparece como interrompida e pode ser continuada.
 
+## Chave pessoal do Gemini (nov/2026)
+
+- Os modelos Gemini usam só a chave pessoal de quem inicia a geração; a variável GEMINI_API_KEY do servidor não é mais usada. Sem chave, a etapa para com `erroTipo: 'chave'`.
+- `server/chaves.ts`: coleção `hub_chaves` (um documento por usuário da monday), chave criptografada com AES-256-GCM e segredo derivado do CLIENT_SECRET (se o CLIENT_SECRET mudar, as chaves precisam ser cadastradas de novo). Funções `minhasChaves`, `salvarChaveGemini` (testa no Google antes de salvar), `testarChaveGemini` e `excluirChaveGemini`. A chave nunca volta ao navegador; a tela mostra só os 4 últimos caracteres.
+- Tela: botão "Gemini" no topo (`components/ChaveGemini.tsx`), vermelho quando a IA ou a reserva da execução é Gemini e a pessoa não tem chave.
+- `iniciarGeracao` recebe o userId de quem clicou (no complemento automático depois da calculadora, quem gravou a calculadora).
+
 ## Build e publicação
 
 ```bash
