@@ -287,8 +287,12 @@ export default function App() {
                 )}
                 <div className="flex-1" />
                 <ChaveGemini modelos={[run?.modelo, run?.modeloReserva]} />
-                {run && <Botao className="whitespace-nowrap" variante="fantasma" onClick={exportar} carregando={planilha === 'exportando'} title="Baixar tudo o que foi gerado em .xlsx"><Download className="h-4 w-4" /> Exportar</Botao>}
-                {run && <Botao className="whitespace-nowrap" variante="fantasma" onClick={() => arquivoPlanilha.current?.click()} carregando={planilha === 'importando'} title="Subir uma planilha exportada pelo hub para as prévias desta execução"><Upload className="h-4 w-4" /> Importar</Botao>}
+                {run && (
+                  <div className="flex flex-col items-stretch gap-1">
+                    <Botao className="whitespace-nowrap" variante="fantasma" onClick={exportar} carregando={planilha === 'exportando'} title="Baixar tudo o que foi gerado em .xlsx"><Download className="h-4 w-4" /> Exportar</Botao>
+                    <Botao className="whitespace-nowrap" variante="fantasma" onClick={() => arquivoPlanilha.current?.click()} carregando={planilha === 'importando'} title="Subir uma planilha exportada pelo hub para as prévias desta execução"><Upload className="h-4 w-4" /> Importar</Botao>
+                  </div>
+                )}
                 <input ref={arquivoPlanilha} type="file" accept=".xlsx" className="hidden" onChange={(e) => importar(e.target.files?.[0])} />
               </div>
               {aviso && (
