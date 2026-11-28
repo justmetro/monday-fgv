@@ -1,4 +1,5 @@
 // Prompts e formatos de saída de cada etapa do Hub de Planejamento.
+import { mascarar } from '@generated/lib/privacidade';
 import { EIXOS, TIPOLOGIAS, TIPOLOGIAS_MANUAL, TIPOS_RISCO, PARTES_INTERESSADAS, OKR, INDICADORES_PADRAO, EAP, REGRAS_GERAIS } from './conhecimento';
 import { CARDAPIO } from './cardapio';
 
@@ -9,9 +10,10 @@ export { ROTULOS };
 
 const lista = (xs: readonly string[]) => xs.map((x) => `"${x}"`).join(', ');
 
+/** Documentos do projeto, com CPF, CNPJ, e-mail e telefone mascarados. */
 export function blocoDocumentos(docs: DocTexto[]): string {
   return docs
-    .map((d) => `===== DOCUMENTO: ${d.nome} (tipo: ${d.tipo}) =====\n${d.texto.trim()}\n===== FIM DE ${d.nome} =====`)
+    .map((d) => `===== DOCUMENTO: ${d.nome} (tipo: ${d.tipo}) =====\n${mascarar(d.texto.trim()).texto}\n===== FIM DE ${d.nome} =====`)
     .join('\n\n');
 }
 
@@ -19,7 +21,8 @@ const PAPEL = `Você é analista da Coordenação de Planejamento de Projetos da
 
 const SAIDA = `Responda SOMENTE com um objeto JSON válido, sem texto antes ou depois e sem blocos de código. Use exatamente as chaves pedidas. Textos em português.`;
 
-export interface Prompt { system: string; user: string; maxTokens: number }
+/** `documentos` vai na frente do pedido, igual em todas as etapas, para a IA reaproveitar o início repetido (cache). */
+export interface Prompt { system: string; user: string; maxTokens: number; documentos?: string }
 
 function base(extra: string): string {
   return [PAPEL, REGRAS_GERAIS, extra, SAIDA].join('\n\n');
@@ -80,7 +83,8 @@ export function promptAnalise(p: ContextoProjeto, docs: DocTexto[]): Prompt {
 }`;
   return {
     system: base([EIXOS, TIPOLOGIAS, formato].join('\n\n')),
-    user: `${cabecalho(p)}\n\nLeia todos os documentos antes de responder. Se faltar o TR ou o contrato, registre nas pendências e siga com o que houver.\n\n${blocoDocumentos(docs)}`,
+    user: `${cabecalho(p)}\n\nLeia todos os documentos (enviados antes destas instruções) antes de responder. Se faltar o TR ou o contrato, registre nas pendências e siga com o que houver.`,
+    documentos: blocoDocumentos(docs),
     maxTokens: 16000,
   };
 }
@@ -113,7 +117,8 @@ FORMATO DA RESPOSTA:
 }`;
   return {
     system: base([TIPOLOGIAS, formato].join('\n\n')),
-    user: `${cabecalho(p)}\n\n${blocoDocumentos(docs)}`,
+    user: `${cabecalho(p)}`,
+    documentos: blocoDocumentos(docs),
     maxTokens: 16000,
   };
 }
@@ -143,7 +148,8 @@ export function promptEap(p: ContextoProjeto, docs: DocTexto[], lote: ProdutoRes
 Os dias contam a partir do início da execução (dia 1). Dia de fim nunca menor que o de início. Atividades dentro do intervalo do marco, marcos dentro do intervalo do entregável e entregáveis dentro do prazo do produto (com folga para o fluxo de aceite quando o documento previr).`;
   return {
     system: base([EAP, formato].join('\n\n')),
-    user: `${cabecalho(p)}\n\nTODOS OS PRODUTOS DO PROJETO (para contexto de dependências):\n${fmtProdutos(todos)}\n\nGERE A EAP SÓ PARA ESTES PRODUTOS:\n${fmtProdutos(lote)}\n\n${blocoDocumentos(docs)}`,
+    user: `${cabecalho(p)}\n\nTODOS OS PRODUTOS DO PROJETO (para contexto de dependências):\n${fmtProdutos(todos)}\n\nGERE A EAP SÓ PARA ESTES PRODUTOS:\n${fmtProdutos(lote)}`,
+    documentos: blocoDocumentos(docs),
     maxTokens: 20000,
   };
 }
@@ -176,7 +182,8 @@ FORMATO DA RESPOSTA:
 }`;
   return {
     system: base([TIPOS_RISCO, formato].join('\n\n')),
-    user: `${cabecalho(p)}\n\nPRODUTOS:\n${fmtProdutos(produtos)}\n\n${blocoDocumentos(docs)}`,
+    user: `${cabecalho(p)}\n\nPRODUTOS:\n${fmtProdutos(produtos)}`,
+    documentos: blocoDocumentos(docs),
     maxTokens: 16000,
   };
 }
@@ -200,7 +207,8 @@ export function promptPartes(p: ContextoProjeto, docs: DocTexto[], riscos: { id:
 Antes de fechar, releia o TR e a proposta procurando toda instituição citada; cada uma entra ou é descartada por falta de influência real. A FGV DGPE e qualquer área dela nunca entram.`;
   return {
     system: base([PARTES_INTERESSADAS, formato].join('\n\n')),
-    user: `${cabecalho(p)}\n\nRISCOS JÁ MAPEADOS:\n${riscos.map((r) => `${r.id} - ${r.titulo}`).join('\n') || '(nenhum)'}\n\n${blocoDocumentos(docs)}`,
+    user: `${cabecalho(p)}\n\nRISCOS JÁ MAPEADOS:\n${riscos.map((r) => `${r.id} - ${r.titulo}`).join('\n') || '(nenhum)'}`,
+    documentos: blocoDocumentos(docs),
     maxTokens: 10000,
   };
 }
@@ -229,7 +237,8 @@ CARDÁPIO: para cada KR e KPI, procure primeiro no cardápio da tipologia do pro
 BASE DE PROJETOS ANTERIORES: a mensagem traz indicadores já usados em outros planejamentos da FGV DGPE, primeiro os do mesmo eixo. Use-os como referência de redação, forma de cálculo, unidade, temporalidade, coleta e ordem de grandeza de metas. Adapte ao escopo deste projeto: nunca copie nomes de clientes, públicos, quantidades ou datas de outros projetos.`;
   return {
     system: base([OKR, INDICADORES_PADRAO, CARDAPIO_TXT, formato].join('\n\n')),
-    user: `${cabecalho(p)}\n\nPRODUTOS:\n${fmtProdutos(produtos)}\n\n${referencias ? `INDICADORES DE PROJETOS ANTERIORES (referência):\n${referencias}\n\n` : ''}${blocoDocumentos(docs)}`,
+    user: `${cabecalho(p)}\n\nPRODUTOS:\n${fmtProdutos(produtos)}${referencias ? `\n\nINDICADORES DE PROJETOS ANTERIORES (referência):\n${referencias}` : ''}`,
+    documentos: blocoDocumentos(docs),
     maxTokens: 12000,
   };
 }

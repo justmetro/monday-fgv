@@ -52,6 +52,15 @@ Hub de IA do planejamento de projetos. Parte do item do projeto no 02.01 Projeto
 - Tela: botão "Gemini" no topo (`components/ChaveGemini.tsx`), vermelho quando a IA ou a reserva da execução é Gemini e a pessoa não tem chave.
 - `iniciarGeracao` recebe o userId de quem clicou (no complemento automático depois da calculadora, quem gravou a calculadora).
 
+## IAs pessoais: preferências, trocas e privacidade (nov/2026)
+
+- "Minhas IAs" (`components/ChaveGemini.tsx`): chave do Gemini, IA padrão e reserva da pessoa (`hub_chaves.prefs`). Nas gerações que a pessoa inicia, as preferências dela valem acima das da execução; "Continuar com esta IA" força o modelo escolhido.
+- Sem crédito: o hub tenta os outros modelos Gemini com a mesma chave (a cota grátis é por modelo) e depois a reserva (`proxima` em `executarEtapa`).
+- A chave é testada em silêncio ao abrir o hub se o último teste tiver mais de 24 h (`hub_chaves.teste`); o botão fica vermelho se o Google recusar.
+- Cada etapa guarda `geradoPor`, `geradoPorNome` e `chaveUsada` (4 últimos caracteres da chave Gemini), mostrados ao lado do custo.
+- `lib/privacidade.ts`: CPF, CNPJ, e-mail e telefone (com DDD e hífen) viram marcadores em `blocoDocumentos`, para todas as IAs.
+- Os documentos vão no início do pedido (`Prompt.documentos`, primeira mensagem de sistema, igual em todas as etapas) e as instruções da etapa na mensagem seguinte, para o cache implícito dos modelos.
+
 ## Build e publicação
 
 ```bash

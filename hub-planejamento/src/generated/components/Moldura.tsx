@@ -29,7 +29,11 @@ export function Moldura({ titulo, descricao, st, onGerar, podeGerar = true, moti
           <div className="flex items-center gap-2">
             <h2 className="text-[15px] font-semibold">{titulo}</h2>
             <SeloStatus st={st} />
-            {st.custo ? <span className="text-[11.5px] text-muted-foreground num">US$ {st.custo.toFixed(2)} · {st.modelo}</span> : null}
+            {st.status !== 'gerando' && (st.custo || st.geradoPorNome) ? (
+              <span className="text-[11.5px] text-muted-foreground num" title="Custo, modelo, quem gerou e o final da chave pessoal usada">
+                {[st.custo ? `US$ ${st.custo.toFixed(2)}` : '', st.modelo, st.geradoPorNome ? `por ${st.geradoPorNome}` : '', st.chaveUsada ? `chave …${st.chaveUsada}` : ''].filter(Boolean).join(' · ')}
+              </span>
+            ) : null}
           </div>
           <div className="mt-1 text-[13px] text-muted-foreground leading-snug">{descricao}</div>
         </div>
