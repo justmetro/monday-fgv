@@ -67,9 +67,13 @@ export function EtapaAnalise() {
                 <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium">Pendências e divergências ({a.pendencias.length})</summary>
                 <div className="divide-y divide-border/60">
                   {a.pendencias.map((p, i) => (
-                    <div key={i} className="px-3 py-2 text-[13px] grid grid-cols-[110px_1fr] gap-2">
-                      <Selo>{p.instrumento}</Selo>
-                      <div><div>{p.pendencia}</div><div className="text-muted-foreground text-[12px] mt-0.5">Fonte: {p.fontes} · Perguntar: {p.pergunta}</div></div>
+                    <div key={i} className="px-3 py-2.5 text-[13px] space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {String(p.instrumento ?? '').split('/').map((x) => x.trim()).filter(Boolean).map((x) => <Selo key={x}>{x}</Selo>)}
+                      </div>
+                      <div className="font-medium">{p.pendencia}</div>
+                      {p.fontes && <div className="text-[12px] text-muted-foreground"><span className="text-foreground/80">Fonte:</span> {p.fontes}</div>}
+                      {p.pergunta && <div className="text-[12px] text-muted-foreground"><span className="text-foreground/80">Perguntar:</span> {p.pergunta}</div>}
                     </div>
                   ))}
                 </div>
