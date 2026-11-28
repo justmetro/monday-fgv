@@ -62,8 +62,8 @@ export function ChaveGemini({ modelos }: { modelos: (string | undefined)[] }) {
 
   return (
     <>
-      <Botao variante="fantasma" onClick={() => { setAberto(true); setMsg(null); }} title="Sua chave pessoal do Gemini e a sua IA padrão e de reserva">
-        <KeyRound className={cx('h-4 w-4', (falta || quebrada) && 'text-destructive')} /> Minhas IAs{quebrada ? ' (chave com problema)' : falta ? ' (sem chave Gemini)' : ''}
+      <Botao className="whitespace-nowrap" variante="fantasma" onClick={() => { setAberto(true); setMsg(null); }} title="Sua chave pessoal do Gemini e a sua IA padrão e de reserva">
+        <KeyRound className={cx('h-4 w-4', (falta || quebrada) && 'text-destructive')} /> Minhas IAs{quebrada ? ' · chave com problema' : falta ? ' · sem chave Gemini' : ''}
       </Botao>
       {aberto && (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 p-4 pt-20" onClick={() => setAberto(false)}>

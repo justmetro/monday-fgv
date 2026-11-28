@@ -257,31 +257,39 @@ export default function App() {
                     {run?.boardUrl && <a href={run.boardUrl} target="_blank" rel="noreferrer"><Selo tom="ok">Quadro [PLAN] <ExternalLink className="h-3 w-3" /></Selo></a>}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
                   {runs.length > 1 && (
-                    <select className="rounded-lg border border-input bg-background/60 px-2 h-8 text-[12.5px]" value={run?._id ?? ''} onChange={(e) => abrirRun(e.target.value)}>
+                    <select className="rounded-lg border border-input bg-background/60 px-2 h-8 text-[12.5px] max-w-[240px]" value={run?._id ?? ''} onChange={(e) => abrirRun(e.target.value)}>
                       {runs.map((r) => <option key={r._id} value={r._id}>Execução de {dataBR(r.criadoEm)} {r.criadoPorNome ? `(${r.criadoPorNome})` : ''}</option>)}
                     </select>
                   )}
-                  {run && (
-                    <select title="IA usada nas próximas gerações" className="rounded-lg border border-input bg-background/60 px-2 h-8 text-[12.5px] max-w-[200px]" value={run.modelo}
-                      onChange={async (e) => setRun((await atualizarExecucao({ data: { runId: run._id, modelo: e.target.value } })) as Execucao)}>
-                      {MODELOS.map((m) => <option key={m.id} value={m.id}>IA: {m.nome}</option>)}
-                    </select>
-                  )}
-                  {run && (
-                    <select title="Se a IA principal ficar sem crédito ou limite no meio de uma geração, o hub troca sozinho para esta e continua de onde parou" className="rounded-lg border border-input bg-background/60 px-2 h-8 text-[12.5px] max-w-[200px]" value={run.modeloReserva ?? ''}
-                      onChange={async (e) => setRun((await atualizarExecucao({ data: { runId: run._id, modeloReserva: e.target.value } })) as Execucao)}>
-                      <option value="">Reserva: nenhuma (pergunta)</option>
-                      {MODELOS.filter((m) => m.id !== run.modelo).map((m) => <option key={m.id} value={m.id}>Reserva: {m.nome}</option>)}
-                    </select>
-                  )}
-                  <ChaveGemini modelos={[run?.modelo, run?.modeloReserva]} />
-                  {run && <Botao variante="fantasma" onClick={exportar} carregando={planilha === 'exportando'} title="Baixar tudo o que foi gerado em .xlsx"><Download className="h-4 w-4" /> Exportar</Botao>}
-                  {run && <Botao variante="fantasma" onClick={() => arquivoPlanilha.current?.click()} carregando={planilha === 'importando'} title="Subir uma planilha exportada pelo hub para as prévias desta execução"><Upload className="h-4 w-4" /> Importar</Botao>}
-                  <input ref={arquivoPlanilha} type="file" accept=".xlsx" className="hidden" onChange={(e) => importar(e.target.files?.[0])} />
-                  <Botao variante={run ? 'secundario' : 'primario'} onClick={nova} carregando={abrindo}><Plus className="h-4 w-4" /> Nova execução</Botao>
+                  <Botao className="whitespace-nowrap" variante={run ? 'secundario' : 'primario'} onClick={nova} carregando={abrindo}><Plus className="h-4 w-4" /> Nova execução</Botao>
                 </div>
+              </div>
+              {/* Barra de ferramentas da execução, numa linha própria para o título não ser espremido. */}
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border/60 pt-3">
+                {run && (
+                  <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">IA da execução
+                    <select title="IA usada nas próximas gerações desta execução (quem tiver IA padrão em Minhas IAs usa a sua)" className="rounded-lg border border-input bg-background/60 px-2 h-8 text-[12.5px] text-foreground max-w-[220px]" value={run.modelo}
+                      onChange={async (e) => setRun((await atualizarExecucao({ data: { runId: run._id, modelo: e.target.value } })) as Execucao)}>
+                      {MODELOS.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                    </select>
+                  </label>
+                )}
+                {run && (
+                  <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">Reserva
+                    <select title="Se a IA principal ficar sem crédito ou limite no meio de uma geração, o hub troca sozinho para esta e continua de onde parou" className="rounded-lg border border-input bg-background/60 px-2 h-8 text-[12.5px] text-foreground max-w-[220px]" value={run.modeloReserva ?? ''}
+                      onChange={async (e) => setRun((await atualizarExecucao({ data: { runId: run._id, modeloReserva: e.target.value } })) as Execucao)}>
+                      <option value="">Nenhuma (perguntar)</option>
+                      {MODELOS.filter((m) => m.id !== run.modelo).map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                    </select>
+                  </label>
+                )}
+                <div className="flex-1" />
+                <ChaveGemini modelos={[run?.modelo, run?.modeloReserva]} />
+                {run && <Botao className="whitespace-nowrap" variante="fantasma" onClick={exportar} carregando={planilha === 'exportando'} title="Baixar tudo o que foi gerado em .xlsx"><Download className="h-4 w-4" /> Exportar</Botao>}
+                {run && <Botao className="whitespace-nowrap" variante="fantasma" onClick={() => arquivoPlanilha.current?.click()} carregando={planilha === 'importando'} title="Subir uma planilha exportada pelo hub para as prévias desta execução"><Upload className="h-4 w-4" /> Importar</Botao>}
+                <input ref={arquivoPlanilha} type="file" accept=".xlsx" className="hidden" onChange={(e) => importar(e.target.files?.[0])} />
               </div>
               {aviso && (
                 <div className="mt-3">
