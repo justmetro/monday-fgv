@@ -213,7 +213,10 @@ export async function lerPdfPrioridades(file: File): Promise<LinhaPdf[]> {
     const legenda = lida.length ? lida : legendaAnterior;
     if (lida.length) legendaAnterior = lida;
     for (const r of rows) {
-      const { cor, temp } = tela && legenda.length ? corDaLinha(r, tela, legenda) : { cor: null, temp: null };
+      const lidaCor = tela && legenda.length ? corDaLinha(r, tela, legenda) : { cor: null, temp: null };
+      const { cor } = lidaCor;
+      // Green row "CONTRATO ASSINADO" has no legend square: the etapa says it.
+      const temp: Temp | null = /contrato assinad/.test(norm(juntar(r.etapa))) ? 'Assinado' : lidaCor.temp;
       neg.push({
         nome: juntar(r.nome), etapa: juntar(r.etapa), responsavel: juntar(r.resp), cor: cor ? hexDe(cor) : '', temp, pagina: n, fonte: tipo,
         aviso: temp ? null : legenda.length ? 'cor não reconhecida' : 'cor não reconhecida (legenda não encontrada)',
