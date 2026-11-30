@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Palmtree, Search } from 'lucide-react';
+import { FileUp, Palmtree, Search } from 'lucide-react';
 import type { AbsenceDoc } from '@generated/models';
 import type { WeekSummary } from '@generated/lib/engagementMetrics';
 import { saveAbsence, deleteAbsence, validateAbsence } from '@generated/server/storage';
 import { useUserSession } from '@generated/hooks/useUserSession';
 import { normText } from '@generated/lib/weekdays';
 import { AbsenceItem } from '../AbsenceItem';
+import { AbsenceImportModal } from './AbsenceImportModal';
 
 interface Props {
   weeks: WeekSummary[];
@@ -27,6 +28,7 @@ export function AbsenceListCard({ weeks, absences, canManage, onChanged, emails,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
 
   const clientClaim = session?.email
     ? { email: session.email, id: session.id, name: session.name, isAdmin: session.isAdmin }
@@ -37,6 +39,12 @@ export function AbsenceListCard({ weeks, absences, canManage, onChanged, emails,
     const m = new Map<string, string>();
     weeks.forEach((w) => w.people.forEach((p) => { if (p.email) m.set(p.email.toLowerCase().trim(), p.name); }));
     return m;
+  }, [weeks]);
+
+  const people = useMemo(() => {
+    const m = new Map<string, { name: string; email: string }>();
+    weeks.forEach((w) => w.people.forEach((p) => { const e = (p.email ?? '').toLowerCase().trim(); if (e && !m.has(e)) m.set(e, { name: p.name, email: e }); }));
+    return Array.from(m.values());
   }, [weeks]);
 
   const list = useMemo(() => {
@@ -80,6 +88,11 @@ export function AbsenceListCard({ weeks, absences, canManage, onChanged, emails,
           <span className="text-xs text-muted-foreground">{list.length}{scopeText ? ` · ${scopeText}` : ''}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canManage && (
+            <button type="button" onClick={() => setImporting(true)} className="h-9 px-3 rounded border border-border text-xs font-medium hover:bg-muted inline-flex items-center gap-1.5">
+              <FileUp className="w-3.5 h-3.5" /> Importar por CSV
+            </button>
+          )}
           <div className="relative">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input aria-label="Buscar pessoa" placeholder="Buscar pessoa" value={search}
@@ -120,6 +133,10 @@ export function AbsenceListCard({ weeks, absences, canManage, onChanged, emails,
             </button>
           )}
         </div>
+      )}
+      {importing && (
+        <AbsenceImportModal people={people} absences={absences} clientClaim={clientClaim}
+          onClose={() => setImporting(false)} onDone={onChanged} />
       )}
     </section>
   );

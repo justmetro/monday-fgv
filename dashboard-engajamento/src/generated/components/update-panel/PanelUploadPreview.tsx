@@ -61,7 +61,7 @@ export function PanelUploadPreview({
         <Stat label="Grupo" value={`${groupName} · ${boardName ? (groupExists ? 'existente' : 'novo') : '—'}`} />
         <Stat label="Data da análise" value={formatBR(parseDateFlexible(analysisDate))} />
         <Stat label="Período da semana (digitado)" value={`${weekStart.split('-').reverse().join('/')} a ${weekEnd.split('-').reverse().join('/')}`} />
-        <Stat label="Dia da análise" value={weekdayTitle(plan.weekday)} />
+        <Stat label={plan.lateAnalysis ? 'Dia do check' : 'Dia da análise'} value={plan.noCheckDay ? '—' : weekdayTitle(plan.weekday)} />
         <Stat label="Checks novos" value={plan.checksToMark} />
         <Stat label="Linhas a criar" value={plan.toCreate} />
         <Stat label="Linhas a atualizar" value={plan.toUpdate} />
@@ -151,7 +151,13 @@ export function PanelUploadPreview({
             <p className="font-medium text-foreground flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-primary" /> Colunas casadas ({plan.matched.length})</p>
             <ul className="space-y-1 max-h-56 overflow-y-auto pr-1">
               <li className="text-muted-foreground">1ª coluna → nome do item · Data da análise → Date</li>
-              <li className="text-muted-foreground">Check de {weekdayTitle(plan.weekday)} só para quem tem último acesso igual à Data da análise (semana {plan.weekRangeLabel})</li>
+              <li className="text-muted-foreground">
+                {plan.noCheckDay
+                  ? `A Data da análise é anterior à semana ${plan.weekRangeLabel}: nenhum check será marcado`
+                  : plan.lateAnalysis
+                    ? `Análise depois do fim da semana: quem acessou entre ${plan.weekRangeLabel.split(' a ')[1]} e a Data da análise recebe o check de Sábado (último dia da semana ${plan.weekRangeLabel})`
+                    : `Check de ${weekdayTitle(plan.weekday)} só para quem tem último acesso igual à Data da análise (semana ${plan.weekRangeLabel})`}
+              </li>
               {plan.matched.map((m) => (
                 <li key={m.csvHeader} className="truncate text-foreground" title={`${m.csvHeader} → ${m.columnTitle}`}>
                   {m.csvHeader} <span className="text-muted-foreground">→ {m.columnTitle} ({m.type})</span>

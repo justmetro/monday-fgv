@@ -13,7 +13,7 @@ import { baseRowKey, cleanDays, isoOf } from '@generated/lib/baseRows';
 import { extractEmail, isCheckedValue, normText, personMatchKey, weekdayOfIso, WEEKDAYS } from '@generated/lib/weekdays';
 import { isActivatedStatus } from '@generated/lib/userStatus';
 import { legacyChecks } from '@generated/lib/legacyBase';
-import { OUTSIDE_PERIOD_MESSAGE, periodError } from '@generated/lib/weekPeriod';
+import { checksOnRule, dailyCheckRule, periodError } from '@generated/lib/weekPeriod';
 import {
   boardColumnRoles,
   engagementBoardId,
@@ -239,14 +239,13 @@ export const applyWeekToBase = createServerFn({ method: 'POST' })
     const want = { weekStart: data.weekStart, weekEnd: data.weekEnd };
     const bad = periodError(want.weekStart, want.weekEnd);
     if (bad) throw new Error(`${bad} Nada foi gravado.`);
-    if (data.analysisDate < want.weekStart || data.analysisDate > want.weekEnd) throw new Error(`${OUTSIDE_PERIOD_MESSAGE}. Nada foi gravado.`);
     const range = await ensureWeekRange(g, data.analysisDate, session, want, { allowChange: data.allowPeriodChange });
-    // Regra do envio normal, conferida também no servidor: só o check do dia da Data da análise,
-    // e só para quem tem "Ativo pela última vez" igual a ela
-    const dayKey = weekdayOfIso(data.analysisDate);
+    // Regra do envio normal, conferida também no servidor: check do dia da Data da análise para quem tem
+    // "Ativo pela última vez" igual a ela; envio atrasado: acessos do sábado da semana até a análise contam no sábado
+    const rule = dailyCheckRule(data.analysisDate, range);
     const incoming: StoredEngagementRow[] = data.rows.map((r) => ({
       ...r, group: g, weekStart: range.weekStart, weekEnd: range.weekEnd,
-      checkedDays: dayKey && isoOf(r.lastAccess) === data.analysisDate ? [dayKey] : [],
+      checkedDays: rule.day && checksOnRule(isoOf(r.lastAccess), rule) ? [rule.day] : [],
     }));
     const { rows } = await loadBaseRows();
     const checksOf = (list: StoredEngagementRow[]) =>

@@ -5,7 +5,7 @@ import type { StoredEngagementRow } from '@generated/models';
 import { parseCsvRfc4180 } from './csvParser';
 import { isActivatedStatus } from './userStatus';
 import { parseDateFlexible, toISODate } from './dates';
-import { brDate, OUTSIDE_PERIOD_MESSAGE, periodError, type WeekPeriod } from './weekPeriod';
+import { brDate, checksOnRule, dailyCheckRule, periodError, type WeekPeriod } from './weekPeriod';
 import { emptyDayCounts, extractEmail, normText, weekdayOfIso, type WeekdayKey, WEEKDAYS } from './weekdays';
 import { baseRowKey, mergeRow, rowFingerprint } from './baseRows';
 
@@ -35,6 +35,8 @@ export interface PanelCsvPlan {
   outsideWeek: number; // pessoas com último acesso fora da semana (sem check)
   noLastAccess: number;
   weekday: WeekdayKey;
+  lateAnalysis: boolean; // Data da análise depois do fim da semana: acessos até ela contam no sábado
+  noCheckDay: boolean; // Data da análise antes do início da semana: nenhum check
   weekRangeLabel: string;
   weekStartIso: string;
   weekEndIso: string;
@@ -82,11 +84,12 @@ export function buildPanelPlan(
   baseGroupRows: StoredEngagementRow[],
   boardColumns: BoardColumnInfo[] | null
 ): { ok: true; plan: PanelCsvPlan } | { ok: false; message: string } {
-  const weekday = weekdayOfIso(analysisDate);
-  if (!weekday) return { ok: false, message: 'Data de análise inválida. Nada foi gravado.' };
+  if (!weekdayOfIso(analysisDate)) return { ok: false, message: 'Data de análise inválida. Nada foi gravado.' };
   const bad = periodError(period.weekStart, period.weekEnd);
   if (bad) return { ok: false, message: `${bad} Nada foi gravado.` };
-  if (analysisDate < period.weekStart || analysisDate > period.weekEnd) return { ok: false, message: `${OUTSIDE_PERIOD_MESSAGE}. Nada foi gravado.` };
+  // Data da análise livre: depois da semana, acessos até ela contam no sábado
+  const rule = dailyCheckRule(analysisDate, period);
+  const weekday = (rule.day ?? weekdayOfIso(analysisDate)) as WeekdayKey;
   const weekStartIso = period.weekStart;
   const weekEndIso = period.weekEnd;
 
@@ -168,7 +171,7 @@ export function buildPanelPlan(
 
     const checkedDays: WeekdayKey[] = [];
     if (!laIso) noLastAccess++;
-    else if (laIso === analysisDate) checkedDays.push(weekday);
+    else if (rule.day && checksOnRule(laIso, rule)) checkedDays.push(rule.day);
     else if (laIso < weekStartIso || laIso > weekEndIso) outsideWeek++;
 
     const boardValues: Record<string, string> = {};
@@ -220,7 +223,7 @@ export function buildPanelPlan(
       deactivations, deactivatedEmails: deactivations.slice(0, 10).map((d) => d.email || d.name), reactivated, updatedByStatus,
       rowsRead, discardedByStatus, discardedByLabel, duplicatesInCsv, titleRowsIgnored, rows,
       toCreate, toUpdate, unchanged, checksToMark, checksByWeekday, outsideWeek, noLastAccess,
-      weekday, weekRangeLabel: `${brDate(weekStartIso)} a ${brDate(weekEndIso)}`, weekStartIso, weekEndIso,
+      weekday, lateAnalysis: rule.late, noCheckDay: !rule.day, weekRangeLabel: `${brDate(weekStartIso)} a ${brDate(weekEndIso)}`, weekStartIso, weekEndIso,
       matched, ignoredByType, unmatchedHeaders, missingDayColumns,
       teamHeader, teamFilled, teamEmpty: rows.length - teamFilled,
       teamBoardColumn: (() => {
