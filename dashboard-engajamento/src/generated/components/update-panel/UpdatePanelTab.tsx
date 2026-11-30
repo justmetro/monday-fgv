@@ -36,7 +36,7 @@ import { TeamMappingPanel } from '../TeamMappingPanel';
 import { ReimportNotice } from '../ReimportNotice';
 import { PmoEmailsPanel } from '../PmoEmailsPanel';
 import { WeekPeriodFields } from './WeekPeriodFields';
-import { brDate, OUTSIDE_PERIOD_MESSAGE, periodError } from '@generated/lib/weekPeriod';
+import { brDate, periodError } from '@generated/lib/weekPeriod';
 
 type HistoryRow = Awaited<ReturnType<typeof getPanelUploadHistory>>[number];
 interface PreviewState {
@@ -151,7 +151,6 @@ export function UpdatePanelTab({ snapshot, onSnapshotUpdated }: Props) {
     if (!analysisDate) return setMessage('Informe a data da análise.');
     const pErr = periodError(weekStart, weekEnd);
     if (pErr) return setMessage(pErr);
-    if (analysisDate < weekStart || analysisDate > weekEnd) return setMessage(`${OUTSIDE_PERIOD_MESSAGE}. Nada foi gravado.`);
     setPreviewing(true);
     setConfirmOtherGroup(false);
     try {

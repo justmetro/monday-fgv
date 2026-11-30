@@ -39,3 +39,22 @@ export function periodError(weekStart: string, weekEnd: string): string | null {
 export const OUTSIDE_PERIOD_MESSAGE = 'A Data da análise está fora do período da semana';
 
 export const brDate = (iso: string) => iso.split('-').reverse().join('/');
+
+/**
+ * Check do envio diário. A Data da análise não tem bloqueio:
+ * - dentro da semana: check no dia da análise, para quem tem último acesso igual a ela;
+ * - depois do fim da semana (envio atrasado): acessos entre o sábado da semana e a Data da análise
+ *   contam como acesso no sábado (último dia da semana);
+ * - antes do início da semana: nenhum check.
+ */
+export interface DailyCheckRule { day: 'dom' | 'seg' | 'ter' | 'qua' | 'qui' | 'sex' | 'sab' | null; from: string; to: string; late: boolean }
+export function dailyCheckRule(analysisDate: string, period: WeekPeriod): DailyCheckRule {
+  const d = at(analysisDate);
+  if (!d) return { day: null, from: '', to: '', late: false };
+  if (analysisDate > period.weekEnd) return { day: 'sab', from: period.weekEnd, to: analysisDate, late: true };
+  if (analysisDate < period.weekStart) return { day: null, from: '', to: '', late: false };
+  const keys = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'] as const;
+  return { day: keys[d.getDay()], from: analysisDate, to: analysisDate, late: false };
+}
+export const checksOnRule = (laIso: string | null | undefined, rule: DailyCheckRule) =>
+  Boolean(rule.day && laIso && laIso >= rule.from && laIso <= rule.to);
