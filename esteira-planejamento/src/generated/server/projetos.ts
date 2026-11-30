@@ -64,6 +64,8 @@ export const changesSchema = z
     uf: ddField,
     tipoPlanejamento: ddField,
     gerente1: ddField,
+    /** Status Prospecção — written by the weekly import ("Contrato assinado" → Assinada). */
+    statusProspeco: ddField,
     /** "Gerente" relation → items of the Mapa de Gerentes (written on 02.01 only). */
     gerente: z.object({ linkedItems: z.array(z.object({ id: z.string().regex(/^\d+$/) })).max(5) }).nullable().optional(),
   })

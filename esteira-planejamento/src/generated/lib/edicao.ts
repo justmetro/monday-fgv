@@ -12,8 +12,8 @@ export type DateKey = (typeof DATE_KEYS)[number];
 export type NumKey = (typeof NUM_KEYS)[number];
 export type DdKey = (typeof DD_KEYS)[number];
 
-export const LABEL: Record<StatusKey | DateKey | NumKey | DdKey | 'gerente' | 'alocaoGerente', string> = {
-  alocaoGerente: 'Alocação Gerente',
+export const LABEL: Record<StatusKey | DateKey | NumKey | DdKey | 'gerente' | 'alocaoGerente' | 'statusProspeco', string> = {
+  alocaoGerente: 'Alocação Gerente', statusProspeco: 'Status Prospecção',
   gerente: 'Gerente (relação)',
   statusPlanejamento: 'Status Planejamento', statusSgi: 'Status SGI', prioridade: 'Prioridade',
   radarMonitoramento: 'Radar Monitoramento', alocaoDeEquipe: 'Alocação de Equipe', dimensionamentoConcludo: 'Dimensionamento concluído?',
