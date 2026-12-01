@@ -5,6 +5,7 @@ import type { UserSessionInfo } from '@generated/server/storage';
 import type { TimeGranularity } from '@generated/lib/dates';
 import { useStoredEngagement, type PeriodView } from '@generated/hooks/useStoredEngagement';
 import { ManagerDashboard } from './ManagerDashboard';
+import type { SharedViewInput, SharedViewState } from '@generated/hooks/useSharedView';
 
 interface Props {
   weeks: WeekSummary[];
@@ -17,6 +18,8 @@ interface Props {
   onPeriodChange: (key: string) => void;
   absences: (AbsenceDoc & { id: string })[];
   onAbsenceChanged: () => void;
+  shared?: SharedViewState;
+  onApplyShared?: (part: Partial<SharedViewInput>) => void;
 }
 
 /**
@@ -75,6 +78,8 @@ export function ManagerTab(props: Props) {
         viewAsManager={activeViewAs || undefined}
         onViewAsManagerChange={canManage ? setViewAs : undefined}
         managerOptions={managerOptions}
+        shared={props.shared}
+        onApplyShared={props.onApplyShared}
       />
     </>
   );

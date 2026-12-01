@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseDateFlexible, toISODate } from './lib/dates';
 import {
   UploadCloud,
@@ -23,6 +23,7 @@ import { CommunicationTab } from './components/CommunicationTab';
 import { DepartmentTab } from './components/DepartmentTab';
 import { useApus } from './hooks/useApus';
 import type { TimeGranularity } from './lib/dates';
+import { useSharedView, type SharedViewInput } from './hooks/useSharedView';
 
 type Tab = 'dashboard' | 'dgpe' | 'manager' | 'comm' | 'profile' | 'base' | 'update';
 
@@ -41,6 +42,20 @@ export default function App() {
   };
 
   const { session, loading: loadingSession, editMode, sources: sessionSources, refreshSession } = useUserSession();
+  // Filtros padrão para todos (administradores aplicam; cada pessoa ainda pode mudar na própria tela)
+  const shared = useSharedView(session ?? null);
+  const sharedApplied = useRef(false);
+  useEffect(() => {
+    if (sharedApplied.current || !shared.loaded) return;
+    sharedApplied.current = true;
+    if (shared.view) { setGranularityState(shared.view.granularity); setPeriodKey(shared.view.periodKey); }
+  }, [shared.loaded, shared.view]);
+  const applyShared = (part: Partial<SharedViewInput>) => {
+    const base: SharedViewInput = { granularity, periodKey, weekKey: 'latest', project: 'all', dept: 'Projeto', dgpeDept: 'all' };
+    const prev = shared.view ? { project: shared.view.project, dept: shared.view.dept, dgpeDept: shared.view.dgpeDept } : {};
+    void shared.save({ ...base, ...prev, ...part, granularity, periodKey });
+  };
+
   const {
     snapshot,
     weeks,
@@ -192,6 +207,8 @@ export default function App() {
               canManage={canManage}
               weekGroupNames={weekGroupNames}
               apusData={apus.data}
+              shared={shared}
+              onApplyShared={applyShared}
             />
           )}
 
@@ -207,6 +224,8 @@ export default function App() {
               absences={snapshot?.absences ?? []}
               onAbsenceChanged={() => void refresh()}
               canManage={canManage}
+              shared={shared}
+              onApplyShared={applyShared}
             />
           )}
 
@@ -222,6 +241,8 @@ export default function App() {
               onPeriodChange={setPeriodKey}
               absences={snapshot?.absences ?? []}
               onAbsenceChanged={() => void refresh()}
+              shared={shared}
+              onApplyShared={applyShared}
             />
           )}
 

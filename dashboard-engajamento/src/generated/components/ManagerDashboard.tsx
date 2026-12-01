@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FolderKanban,
   Users,
@@ -35,6 +35,8 @@ import { useProjectStatus } from '@generated/hooks/useProjectStatus';
 import { EXEC_STATUS, projectWeekResolver, sameName } from '@generated/lib/projectWeekStatus';
 import { toISODate } from '@generated/lib/dates';
 import { AbsenceListCard } from './dashboard/AbsenceListCard';
+import { SharedViewBar } from './dashboard/SharedViewBar';
+import type { SharedViewInput, SharedViewState } from '@generated/hooks/useSharedView';
 import { communicationSeries, useCommunication } from '@generated/hooks/useCommunication';
 
 interface Props {
@@ -50,6 +52,8 @@ interface Props {
   viewAsManager?: string;
   onViewAsManagerChange?: (managerName: string) => void;
   managerOptions?: string[];
+  shared?: SharedViewState;
+  onApplyShared?: (part: Partial<SharedViewInput>) => void;
 }
 
 export function ManagerDashboard({
@@ -64,9 +68,17 @@ export function ManagerDashboard({
   onAbsenceChanged,
   viewAsManager,
   onViewAsManagerChange,
+  shared,
+  onApplyShared,
   managerOptions,
 }: Props) {
   const [selectedWeekKey, setSelectedWeekKey] = useState<string>('latest');
+  const sharedDone = useRef(false);
+  useEffect(() => {
+    if (sharedDone.current || !shared?.loaded) return;
+    sharedDone.current = true;
+    if (shared.view?.weekKey) setSelectedWeekKey(shared.view.weekKey);
+  }, [shared?.loaded, shared?.view]);
   const [projFilter, setProjFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedPerson, setSelectedPerson] = useState<PersonWeek | null>(null);
@@ -342,6 +354,11 @@ export function ManagerDashboard({
           </div>
         </div>
 
+        {shared && onApplyShared && (shared.canApply || shared.view) && (
+          <SharedViewBar shared={shared} onApply={() => onApplyShared({
+            weekKey: !isWeekly || selectedWeekKey === 'latest' || selectedWeekKey === weeks[weeks.length - 1]?.weekKey ? 'latest' : selectedWeekKey,
+          })} />
+        )}
         {/* Intervalo do período avaliado, semanas analisadas e aviso de período vazio */}
         {!isWeekly && <PeriodInfoLine period={period.selected} weeksCount={weeksCount} />}
 
