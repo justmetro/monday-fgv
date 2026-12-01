@@ -23,6 +23,7 @@ export interface ApusRow {
   status: string; // Status Real do projeto conectado
   startDate: string | null; // Início na plataforma (AAAA-MM-DD)
   pctEngaged: number | null; // % usuários engajados na semana (0 a 100)
+  engaged: number | null; // # usuários engajados na semana
   minUpdates: number | null; // Mínimo esperado de atualizações (fórmula do quadro)
   gap: number | null; // GAP de atualizações (quanto falta para o mínimo)
 }
@@ -66,7 +67,7 @@ const n = (v: string | null | undefined) => {
 async function readBoard(): Promise<ApusData> {
   const [projects, items] = await Promise.all([
     readGroup(PROJECTS_GROUP, ['text_mkyg1502', 'color_mm54274v', 'date_mm4xh2h8']),
-    readGroup(WEEKS_GROUP, ['color_mm4wwfr5', 'numeric_mm4w7f8e', 'numeric_mm4wrmjz', 'lookup_mm4xdrwf', 'formula_mm4xx5rq', 'board_relation_mm4xzvhq', 'dropdown_mm6tr0v2', 'numeric_mm4w3a7f', 'dropdown_mm9ke0jf', 'formula_mm8tfyvy', 'formula_mm8tbse3']),
+    readGroup(WEEKS_GROUP, ['color_mm4wwfr5', 'numeric_mm4w7f8e', 'numeric_mm4wrmjz', 'lookup_mm4xdrwf', 'formula_mm4xx5rq', 'board_relation_mm4xzvhq', 'dropdown_mm6tr0v2', 'numeric_mm4w3a7f', 'numeric_mm4wqzj8', 'dropdown_mm9ke0jf', 'formula_mm8tfyvy', 'formula_mm8tbse3']),
   ]);
   const pcv = (p: Item, id: string) => (p.column_values.find((c) => c.id === id)?.text ?? '').trim();
   const proj = new Map(projects.map((p) => [String(p.id), {
@@ -94,6 +95,7 @@ async function readBoard(): Promise<ApusData> {
     all.push({
       team: it.name.trim(), project: linked.name, code: linked.code, status: linked.status, startDate: linked.startDate,
       pctEngaged: n(cv('numeric_mm4w3a7f')?.text),
+      engaged: n(cv('numeric_mm4wqzj8')?.text),
       minUpdates: n(cv('formula_mm8tfyvy')?.display_value),
       gap: n(cv('formula_mm8tbse3')?.display_value),
       managers: (cv('dropdown_mm6tr0v2')?.text ?? '').split(',').map((s) => s.trim()).filter(Boolean),
@@ -112,10 +114,10 @@ async function readBoard(): Promise<ApusData> {
 export async function apusData(force = false): Promise<ApusData> {
   const col = (await mongo()).collection<{ _id: string; data: ApusData }>('apus_cache');
   if (!force) {
-    const c = await col.findOne({ _id: 'v4' });
+    const c = await col.findOne({ _id: 'v5' });
     if (c && Date.now() - new Date(c.data.readAt).getTime() < CACHE_MIN * 60000) return c.data;
   }
   const data = await readBoard();
-  await col.replaceOne({ _id: 'v4' }, { data }, { upsert: true });
+  await col.replaceOne({ _id: 'v5' }, { data }, { upsert: true });
   return data;
 }
