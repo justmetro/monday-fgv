@@ -17,7 +17,8 @@ import {
 import type { WeekSummary, PersonWeek, GroupStat } from '@generated/lib/engagementMetrics';
 import type { StoredProjectItem, AbsenceDoc } from '@generated/models';
 import type { UserSessionInfo } from '@generated/server/storage';
-import { applyFilter, BRAND_NAVY_COLOR } from '@generated/lib/engagementMetrics';
+import { applyFilter, filterWeekByStatus, BRAND_NAVY_COLOR } from '@generated/lib/engagementMetrics';
+import { StatusPicker } from './StatusPicker';
 import { GRANULARITIES, formatBR, parseDateFlexible, type TimeGranularity } from '@generated/lib/dates';
 import { readableProjectName } from '@generated/lib/dashboardTheme';
 import { SearchableSelect } from './SearchableSelect';
@@ -73,6 +74,8 @@ export function ManagerDashboard({
   managerOptions,
 }: Props) {
   const [selectedWeekKey, setSelectedWeekKey] = useState<string>('latest');
+  // Status do projeto na semana: vale para a aba inteira (padrão: só Em execução)
+  const [statuses, setStatuses] = useState<string[]>([EXEC_STATUS]);
   const sharedDone = useRef(false);
   useEffect(() => {
     if (sharedDone.current || !shared?.loaded) return;
@@ -106,11 +109,12 @@ export function ManagerDashboard({
   const isWeekly = granularity === 'weekly';
   // Semanal: a semana escolhida (padrão: a mais recente). Demais: o período escolhido.
   const currentWeek = useMemo(() => {
-    if (!isWeekly) return period.summary;
-    if (weeks.length === 0) return null;
-    if (selectedWeekKey === 'latest') return weeks[weeks.length - 1];
-    return weeks.find((w) => w.weekKey === selectedWeekKey) || weeks[weeks.length - 1];
-  }, [isWeekly, period.summary, weeks, selectedWeekKey]);
+    const base = !isWeekly ? period.summary
+      : weeks.length === 0 ? null
+      : selectedWeekKey === 'latest' ? weeks[weeks.length - 1]
+      : weeks.find((w) => w.weekKey === selectedWeekKey) || weeks[weeks.length - 1];
+    return base ? filterWeekByStatus(base, statuses) : base;
+  }, [isWeekly, period.summary, weeks, selectedWeekKey, statuses]);
   const weeksCount = currentWeek?.evaluatedPeriodInfo?.weeksCount ?? 0;
   const emptyPeriod = !isWeekly && weeksCount === 0;
 
@@ -195,14 +199,14 @@ export function ManagerDashboard({
       const eligible = new Set([...scopeProjects].filter((name) => {
         const info = Number.isFinite(wn) ? resolve(projectCode(name), wn, endIso) : null;
         const status = info?.status ?? statusNow.get(name) ?? null;
-        if (status !== EXEC_STATUS) return false;
+        if (!status || !statuses.includes(status)) return false;
         return !info?.managers.length || info.managers.some((m) => sameName(m, effectiveManagerName));
       }));
       const ppl = w.people.filter((p) => !p.activeAbsence && p.activeProjects.some((pr) => eligible.has(pr)));
       const engaged = ppl.filter((p) => p.engaged).length;
       return { week: w, weekNumber: wn, projects: eligible.size, total: ppl.length, engaged };
     });
-  }, [weeks, scopeProjects, activeProjects, projectStatus, apus.data, effectiveManagerName]);
+  }, [weeks, scopeProjects, activeProjects, projectStatus, apus.data, effectiveManagerName, statuses]);
   const engagementTrend = useMemo(
     () => withRunningAverage(managerWeekly.map((m) => ({
       label: m.week.groupName || m.week.label,
@@ -354,6 +358,11 @@ export function ManagerDashboard({
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>Status do projeto na semana:</span>
+          <StatusPicker selected={statuses} onChange={setStatuses} />
+          <span>vale para todo o painel</span>
+        </div>
         {shared && onApplyShared && (shared.canApply || shared.view) && (
           <SharedViewBar shared={shared} onApply={() => onApplyShared({
             weekKey: !isWeekly || selectedWeekKey === 'latest' || selectedWeekKey === weeks[weeks.length - 1]?.weekKey ? 'latest' : selectedWeekKey,
@@ -399,12 +408,12 @@ export function ManagerDashboard({
               <p className="text-xs text-muted-foreground">Gerente: {effectiveManagerName}</p>
               <p className="text-xs text-muted-foreground">
                 Engajamento: {consolidatedEngagement.engaged} de {consolidatedEngagement.total} pessoas-semana engajadas · {consolidatedEngagement.weeksLabel}
-                {consolidatedEngagement.outside > 0 ? ` · ${consolidatedEngagement.outside} semana(s) sem projeto Em execução com este gerente` : ''}
+                {consolidatedEngagement.outside > 0 ? ` · ${consolidatedEngagement.outside} semana(s) sem projeto ${statuses.join(' ou ')} com este gerente` : ''}
               </p>
             </div>
             <div className="flex flex-wrap gap-6 text-xs">
               {[
-                ['Engajamento (Em execução)', consolidatedEngagement.rate !== null ? `${consolidatedEngagement.rate}%` : '—'],
+                [`Engajamento (${statuses.length === 3 ? 'ativos' : statuses.join(', ')})`, consolidatedEngagement.rate !== null ? `${consolidatedEngagement.rate}%` : '—'],
                 ['Score médio', consolidatedStats.averageScore !== null ? `${consolidatedStats.averageScore}%` : '—'],
                 ['Pessoas', consolidatedStats.totalPeople],
                 ['Presenças ativas', consolidatedStats.activePresences],
@@ -429,9 +438,10 @@ export function ManagerDashboard({
         showGeneral={false}
         scopeText="dos seus projetos"
         syncWeeks={selectedWeekNums}
+        statuses={statuses}
       />
 
-      <CollapsibleCard title="Engajamento semana a semana" subtitle="% das pessoas engajadas nos seus projetos em cada semana, contando só as semanas em que o projeto estava Em execução com você como gerente · média acumulada na linha">
+      <CollapsibleCard title="Engajamento semana a semana" subtitle={`% das pessoas engajadas nos seus projetos em cada semana, contando só as semanas em que o projeto estava ${statuses.join(' ou ')} com você como gerente · média acumulada na linha`}>
         <WeeklyTrendChart data={engagementTrend} barName="% engajada na semana" lineName="Média acumulada" percent />
       </CollapsibleCard>
 

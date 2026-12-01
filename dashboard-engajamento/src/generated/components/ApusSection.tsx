@@ -5,6 +5,9 @@ import { CollapsibleCard } from './charts/CollapsibleCard';
 import { ProjectBarChart, type ProjectBar } from './charts/ProjectBarChart';
 import { WeeklyTrendChart, type TrendPoint } from './charts/WeeklyTrendChart';
 import { MultiCheckSelect } from './MultiCheckSelect';
+import { useUserSession } from '@generated/hooks/useUserSession';
+import { useProjectStatus } from '@generated/hooks/useProjectStatus';
+import { ACTIVE_STATUS_LIST, apusRowStatus, projectWeekResolver } from '@generated/lib/projectWeekStatus';
 
 export const APUS_MIN = 1;
 export const APUS_MAX = 2;
@@ -21,6 +24,7 @@ interface Props {
   projectPicker?: boolean; // caixa de seleção de projetos
   showGeneral?: boolean; // gráfico "Comunicação geral semana a semana"
   syncWeeks?: number[]; // semanas escolhidas no filtro da aba: a caixa de semanas acompanha
+  statuses?: string[]; // status do projeto NA SEMANA de cada linha (padrão: os três ativos)
 }
 
 const num = (v: number, d = 0) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -70,11 +74,19 @@ function useWeekPick(data: ApusData | null, syncWeeks?: number[]) {
 }
 
 /** Gráficos de atualizações dos projetos, com os mesmos cálculos do quadro Relatórios dos projetos. */
-export function ApusSection({ data, loading, error, onReload, filter, messagesByCode, showTable = true, scopeText = 'dos projetos', projectPicker = false, showGeneral = true, syncWeeks }: Props) {
+export function ApusSection({ data, loading, error, onReload, filter, messagesByCode, showTable = true, scopeText = 'dos projetos', projectPicker = false, showGeneral = true, syncWeeks, statuses = ACTIVE_STATUS_LIST }: Props) {
   const apusPick = useWeekPick(data, syncWeeks);
+  const { session } = useUserSession();
+  const statusData = useProjectStatus(session ?? null);
 
   // Projetos do recorte e, com a caixa de projetos, os marcados nela
-  const baseRows = useMemo(() => (data?.rows ?? []).filter((r) => !filter || filter(r)), [data, filter]);
+  const statusKey = statuses.join('|');
+  const baseRows = useMemo(() => {
+    // Status de cada linha na semana dela: o histórico fica estático mesmo depois de o projeto ser finalizado ou pausado
+    const resolve = projectWeekResolver(statusData, data?.rows ?? []);
+    const set = new Set(statusKey.split('|'));
+    return (data?.rows ?? []).filter((r) => (!filter || filter(r)) && set.has(apusRowStatus(resolve, r)));
+  }, [data, filter, statusData, statusKey]);
   const projectOptions = useMemo(() => {
     const m = new Map<string, string>();
     baseRows.forEach((r) => m.set(r.team, r.project));

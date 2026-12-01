@@ -4,6 +4,7 @@ import { weekInPeriod, type PeriodOption } from './periods';
 import { isWeekExcludedByAbsence, getActiveAbsenceOnDate, type AbsenceInfo } from './absenceRules';
 import type { StoredProjectItem } from '@generated/models';
 import { buildKnownTeamNames, matchTeamToActiveProject, splitTeams } from './projectMatcher';
+import { isActiveProjectStatus } from './activeProjects';
 
 // Cor padrão azul-marinho
 export const BRAND_NAVY_COLOR = '#002B49';
@@ -126,6 +127,7 @@ export interface PersonWeek {
   overallScorePercent: number | null; // Score geral histórico da base (semanas ativas / semanas atualizadas)
   // Contribuição desta pessoa para a nota de cada projeto ativo (respeita a data de início de cada projeto)
   projectWeeks: Record<string, { analyses: number; presences: number }>;
+  projectStatus: Record<string, string[]>; // status de cada projeto da pessoa nas semanas da visão
 }
 
 export interface GroupStat {
@@ -602,7 +604,8 @@ export function buildWeeks(
   deParaTable: Record<string, string> = {},
   allAbsences: AbsenceInfo[] = [],
   weekGroups: WeekGroupInput[] = [],
-  period: PeriodOption | null = null
+  period: PeriodOption | null = null,
+  statusAt?: (project: StoredProjectItem, group: string, weekEndIso: string) => string | null
 ): WeekSummary[] {
   // Sem período escolhido, o resultado é sempre semanal (uma visão por semana da Base).
   // Com período escolhido, o resultado é UMA visão com as semanas cujo sábado cai no período.
@@ -619,11 +622,11 @@ export function buildWeeks(
   const personRecordsByWeek = new Map<string, Map<string, EngagementRecord>>();
   const personBaseMeta = new Map<string, { name: string; email: string }>();
   // Equipe, departamento, projetos e gerentes de cada pessoa EM CADA SEMANA (o que o CSV daquela semana indicou)
-  interface WeekAttrs { teams: Set<string>; depts: Set<string>; projs: Set<string>; mgrs: Set<string> }
+  interface WeekAttrs { teams: Set<string>; depts: Set<string>; projs: Set<string>; mgrs: Set<string>; status: Map<string, string> }
   const weekAttrs = new Map<string, Map<string, WeekAttrs>>();
   const refByKey = new Map<string, WeekRef>();
   allWeekRefs.forEach((w) => refByKey.set(w.key, w));
-  const EMPTY_ATTRS: WeekAttrs = { teams: new Set(), depts: new Set(), projs: new Set(), mgrs: new Set() };
+  const EMPTY_ATTRS: WeekAttrs = { teams: new Set(), depts: new Set(), projs: new Set(), mgrs: new Set(), status: new Map() };
   /** Atributos da semana; se a pessoa não tem linha nela, usa a semana mais próxima (antes, senão depois) só para exibir. */
   const attrsAt = (pKey: string, w: WeekRef): WeekAttrs => {
     const byWeek = weekAttrs.get(pKey);
@@ -642,6 +645,24 @@ export function buildWeeks(
     const b = before as { t: number; a: WeekAttrs } | null;
     const f = after as { t: number; a: WeekAttrs } | null;
     return b?.a ?? f?.a ?? EMPTY_ATTRS;
+  };
+
+  // Projetos ativos EM CADA SEMANA: status daquela semana (registro da atualização ou datas de status do
+  // Histórico de Projetos); assim um projeto hoje finalizado ou pausado continua nas semanas em que estava ativo
+  const activeByWeek = new Map<string, { list: StoredProjectItem[]; status: Map<string, string> }>();
+  const weekActive = (w: WeekRef) => {
+    let cur = activeByWeek.get(w.key);
+    if (!cur) {
+      const status = new Map<string, string>();
+      const list = activeProjectsList.filter((p) => {
+        const st = (statusAt ? statusAt(p, w.group, toISODate(w.end)) : null) ?? p.status;
+        status.set(p.name, st);
+        return isActiveProjectStatus(st);
+      });
+      cur = { list, status };
+      activeByWeek.set(w.key, cur);
+    }
+    return cur;
   };
 
   records.forEach((r) => {
@@ -672,16 +693,18 @@ export function buildWeeks(
     // Só a linha desta semana alimenta a equipe/departamento desta semana (nada é copiado entre semanas)
     if (!weekAttrs.has(key)) weekAttrs.set(key, new Map());
     const byWeek = weekAttrs.get(key)!;
-    if (!byWeek.has(rk)) byWeek.set(rk, { teams: new Set(), depts: new Set(), projs: new Set(), mgrs: new Set() });
+    if (!byWeek.has(rk)) byWeek.set(rk, { teams: new Set(), depts: new Set(), projs: new Set(), mgrs: new Set(), status: new Map() });
     const attrs = byWeek.get(rk)!;
     const rawTeams = splitTeams(r.team, knownTeams);
     rawTeams.forEach((t) => attrs.teams.add(t));
     splitMultiValues(r.department).forEach((d) => attrs.depts.add(d));
 
+    const wa = weekActive(weekRef);
     rawTeams.forEach((t) => {
-      const match = matchTeamToActiveProject(t, activeProjectsList, deParaTable);
+      const match = matchTeamToActiveProject(t, wa.list, deParaTable);
       if (match.project) {
         attrs.projs.add(match.project.name);
+        attrs.status.set(match.project.name, wa.status.get(match.project.name) ?? match.project.status);
         (match.project.managers || []).forEach((m) => {
           if (m.trim()) attrs.mgrs.add(m.trim());
         });
@@ -794,6 +817,11 @@ export function buildWeeks(
         overallWeeksEngaged: overallScore.engagedWeeks,
         overallWeeksEvaluated: overallScore.evaluatedWeeks,
         overallScorePercent: overallScore.scorePercent,
+        projectStatus: (() => {
+          const out: Record<string, string[]> = {};
+          attrsList.forEach((a) => a.status.forEach((st, name) => { out[name] = Array.from(new Set([...(out[name] ?? []), st])); }));
+          return out;
+        })(),
         projectWeeks: computePersonProjectWeeks(
           activeWeeksOfPerson,
           attrsList.map((a) => a.projs),
@@ -833,4 +861,20 @@ export function buildWeeks(
   });
 
   return weeks.sort((a, b) => a.refDate.getTime() - b.refDate.getTime());
+}
+
+
+/** Recorte por status do projeto: cada pessoa fica só com os projetos cujo status (na semana ou no período) está na seleção. */
+export function filterWeekByStatus(week: WeekSummary, statuses: string[] | null): WeekSummary {
+  if (!statuses) return week;
+  const set = new Set(statuses);
+  const keep = (p: PersonWeek, pr: string) => (p.projectStatus?.[pr] ?? []).some((st) => set.has(st));
+  const people = week.people.map((p) => {
+    const projs = p.activeProjects.filter((pr) => keep(p, pr));
+    if (projs.length === p.activeProjects.length) return p;
+    const pw: PersonWeek['projectWeeks'] = {};
+    projs.forEach((pr) => { if (p.projectWeeks[pr]) pw[pr] = p.projectWeeks[pr]; });
+    return { ...p, activeProjects: projs, projectWeeks: pw };
+  });
+  return { ...week, people };
 }

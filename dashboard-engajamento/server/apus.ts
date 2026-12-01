@@ -83,7 +83,8 @@ async function readBoard(): Promise<ApusData> {
     const wn = weekLabel.match(/^(\d+)/);
     if (!wn) continue;
     const linked = proj.get(String(cv('board_relation_mm4xzvhq')?.linked_item_ids?.[0] ?? ''));
-    if (!linked || !ACTIVE_STATUSES.includes(linked.status)) continue; // só projetos ativos
+    if (!linked) continue;
+    // Todos os status: o recorte de ativos é feito no navegador pelo status de cada semana (histórico fica estático)
     const updates = n(cv('numeric_mm4w7f8e')?.text) ?? 0;
     const users = n(cv('numeric_mm4wrmjz')?.text) ?? 0;
     const fromBoard = n(cv('formula_mm4xx5rq')?.display_value);
@@ -111,10 +112,10 @@ async function readBoard(): Promise<ApusData> {
 export async function apusData(force = false): Promise<ApusData> {
   const col = (await mongo()).collection<{ _id: string; data: ApusData }>('apus_cache');
   if (!force) {
-    const c = await col.findOne({ _id: 'v3' });
+    const c = await col.findOne({ _id: 'v4' });
     if (c && Date.now() - new Date(c.data.readAt).getTime() < CACHE_MIN * 60000) return c.data;
   }
   const data = await readBoard();
-  await col.replaceOne({ _id: 'v3' }, { data }, { upsert: true });
+  await col.replaceOne({ _id: 'v4' }, { data }, { upsert: true });
   return data;
 }

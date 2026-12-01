@@ -4,6 +4,9 @@ import { readCachedSnapshot, snapshotCacheKey, writeCachedSnapshot } from '@gene
 import { getStoredSnapshot, type EngagementSnapshotView } from '@generated/server/storage';
 import { buildWeeks, type EngagementRecord, type WeekGroupInput, type WeekSummary } from '@generated/lib/engagementMetrics';
 import { filterActiveProjects } from '@generated/lib/activeProjects';
+import { useProjectStatus } from './useProjectStatus';
+import { projectWeekResolver } from '@generated/lib/projectWeekStatus';
+import { projectCode } from '@generated/lib/weeklySeries';
 import { buildPeriodOptions, groupsInPeriod, type PeriodOption } from '@generated/lib/periods';
 import type { StoredProjectItem } from "@generated/models";
 import { parseDateFlexible, type TimeGranularity } from '@generated/lib/dates';
@@ -34,6 +37,17 @@ export function useStoredEngagement(
 ) {
   const skip = Boolean(options?.skip);
   const { session, loading: sessionLoading } = useUserSession();
+  // Status de cada projeto em cada semana (registro da atualização ou datas de status do Histórico)
+  const projectStatus = useProjectStatus(skip ? null : session ?? null);
+  const statusAt = useMemo(() => {
+    if (!projectStatus) return undefined;
+    const resolve = projectWeekResolver(projectStatus);
+    return (p: StoredProjectItem, group: string, endIso: string) => {
+      const code = projectCode(p.name);
+      if (!code) return null;
+      return resolve(code, Number(group.match(/\d+/)?.[0] ?? NaN), endIso).status;
+    };
+  }, [projectStatus]);
   const [snapshot, setSnapshot] = useState<EngagementSnapshotView | null>(null);
   const [hasData, setHasData] = useState<boolean>(false);
   const [loading, setLoading] = useState(!skip);
@@ -172,7 +186,8 @@ export function useStoredEngagement(
       ];
     });
 
-    const projs = filterActiveProjects(snapshot.projects);
+    // Todos os projetos: o que vale é o status de cada semana (projeto hoje finalizado continua nas semanas em que estava ativo)
+    const projs = snapshot.projects ?? [];
     const mapping = snapshot.deParaTable || {};
     const absences = snapshot.absences || [];
 
@@ -187,8 +202,7 @@ export function useStoredEngagement(
     };
   }, [snapshot]);
 
-  const { activeProjects, deParaTable, skipped, fallback } = {
-    activeProjects: prepared.projs,
+  const { deParaTable, skipped, fallback } = {
     deParaTable: prepared.mapping,
     skipped: prepared.skipped,
     fallback: prepared.fallback,
@@ -196,9 +210,16 @@ export function useStoredEngagement(
 
   // Visão semanal (uma por semana da Base): usada pela escolha de semana e por telas que só precisam das pessoas
   const weeks = useMemo(
-    () => buildWeeks(prepared.records, prepared.projs, 'weekly', prepared.mapping, prepared.absences, prepared.groups),
-    [prepared]
+    () => buildWeeks(prepared.records, prepared.projs, 'weekly', prepared.mapping, prepared.absences, prepared.groups, null, statusAt),
+    [prepared, statusAt]
   );
+  // Projetos para listas e filtros: ativos hoje ou ativos em alguma semana da Base
+  const activeProjects = useMemo(() => {
+    const seen = new Set<string>();
+    weeks.forEach((w) => w.people.forEach((p) => p.activeProjects.forEach((n) => seen.add(n))));
+    const now = new Set(filterActiveProjects(prepared.projs).map((p) => p.name));
+    return prepared.projs.filter((p) => seen.has(p.name) || now.has(p.name));
+  }, [weeks, prepared.projs]);
 
   // Período escolhido (mês, trimestre, semestre ou ano): sem escolha, vale o mais recente que tenha semana analisada
   const periodOptions = useMemo(() => buildPeriodOptions(granularity, new Date()), [granularity]);
@@ -212,9 +233,9 @@ export function useStoredEngagement(
   const period = useMemo<PeriodView>(() => {
     if (!selectedPeriod) return { options: periodOptions, selected: null, summary: null, groups: [] };
     const summary =
-      buildWeeks(prepared.records, prepared.projs, granularity, prepared.mapping, prepared.absences, prepared.groups, selectedPeriod)[0] ?? null;
+      buildWeeks(prepared.records, prepared.projs, granularity, prepared.mapping, prepared.absences, prepared.groups, selectedPeriod, statusAt)[0] ?? null;
     return { options: periodOptions, selected: selectedPeriod, summary, groups: groupsInPeriod(prepared.groups, selectedPeriod) };
-  }, [prepared, granularity, periodOptions, selectedPeriod]);
+  }, [prepared, granularity, periodOptions, selectedPeriod, statusAt]);
 
   // Score geral por dias com check (não depende do período escolhido)
   const dailyScores = useMemo(
