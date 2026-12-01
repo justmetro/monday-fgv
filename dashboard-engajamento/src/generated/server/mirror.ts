@@ -14,6 +14,7 @@ import { extractEmail, isCheckedValue, normText, personMatchKey, weekdayOfIso, W
 import { isActivatedStatus } from '@generated/lib/userStatus';
 import { legacyChecks } from '@generated/lib/legacyBase';
 import { checksOnRule, dailyCheckRule, periodError } from '@generated/lib/weekPeriod';
+import { captureProjectWeek } from '../../../server/projectHistory';
 import {
   boardColumnRoles,
   engagementBoardId,
@@ -88,6 +89,11 @@ export const applyLegacyWeekToBase = createServerFn({ method: 'POST' })
     const { rows } = await loadBaseRows();
     const before = rows.filter((r) => normText(r.group) === normText(g)).reduce((n, r) => n + (r.checkedDays?.length ?? 0), 0);
     const merged = upsertInto(rows, incoming, 'analysis');
+    // Equipe da semana = só o que está no CSV desta atualização (vazia no CSV fica vazia), nunca o que já estava gravado
+    if (data.teamFromCsv) {
+      const teamOf = new Map(incoming.map((r) => [baseRowKey(r), r.team ?? '']));
+      merged.rows = merged.rows.map((r) => (normText(r.group) === gk && teamOf.has(baseRowKey(r)) ? { ...r, team: teamOf.get(baseRowKey(r))! } : r));
+    }
     await saveBaseRows(merged.rows, session);
     const after = merged.rows.filter((r) => normText(r.group) === normText(g)).reduce((n, r) => n + (r.checkedDays?.length ?? 0), 0);
     // Reescrita: o estado de validação da semana continua o que estava
@@ -230,7 +236,7 @@ export const resetLegacyWeekForRewrite = createServerFn({ method: 'POST' })
 
 /** Passo 1: grava a semana na Base (uma linha por pessoa + semana, sem remover checks). */
 export const applyWeekToBase = createServerFn({ method: 'POST' })
-  .validator(z.object({ token: z.unknown().optional().transform(() => 'app' as string), groupName: groupSchema, analysisDate: isoSchema, weekStart: isoSchema, weekEnd: isoSchema, allowPeriodChange: z.boolean().optional(), rows: z.array(rowSchema).max(20000), deactivations: z.array(z.object({ name: z.string().max(500), email: z.string().max(500) })).max(20000).optional(), clientClaim: claimSchema }))
+  .validator(z.object({ token: z.unknown().optional().transform(() => 'app' as string), groupName: groupSchema, analysisDate: isoSchema, weekStart: isoSchema, weekEnd: isoSchema, allowPeriodChange: z.boolean().optional(), rows: z.array(rowSchema).max(20000), deactivations: z.array(z.object({ name: z.string().max(500), email: z.string().max(500) })).max(20000).optional(), teamFromCsv: z.boolean().optional(), clientClaim: claimSchema }))
   .handler(async ({ data }) => {
     const session = await requireManager(data.clientClaim);
     await assertTokenOwner(session, data.token);
@@ -256,6 +262,11 @@ export const applyWeekToBase = createServerFn({ method: 'POST' })
     // Quem já tinha linha na semana e NÃO estava ativo: o CSV com "Ativado" reativa
     const wasOff = new Set(rows.filter((r) => normText(r.group) === gk && !isActivatedStatus(r.userStatus)).map(baseRowKey));
     const merged = upsertInto(rows, incoming, 'analysis');
+    // Equipe da semana = só o que está no CSV desta atualização (vazia no CSV fica vazia), nunca o que já estava gravado
+    if (data.teamFromCsv) {
+      const teamOf = new Map(incoming.map((r) => [baseRowKey(r), r.team ?? '']));
+      merged.rows = merged.rows.map((r) => (normText(r.group) === gk && teamOf.has(baseRowKey(r)) ? { ...r, team: teamOf.get(baseRowKey(r))! } : r));
+    }
     const incomingKeys = new Set(incoming.map(baseRowKey));
     // Desativados no CSV: só quem já tem linha NESTA semana; só o status muda (checks e demais campos ficam)
     const targets = new Set<string>();
@@ -283,6 +294,8 @@ export const applyWeekToBase = createServerFn({ method: 'POST' })
     // Checks já existentes nunca são removidos (a junção só acrescenta)
     await saveBaseRows(dated, session);
     if (checksOf(dated) !== before || targets.size > 0) await markWeekPending(g, session);
+    // Status e gerente de cada projeto no momento desta atualização (Histórico de Projetos); falha não impede a gravação
+    try { await captureProjectWeek(g); } catch (e) { console.error('Registro de status dos projetos na semana', e); }
     // Leitura de volta da Base: confirma desativadas e reativadas
     const back = (await loadBaseRows()).rows.filter((r) => normText(r.group) === gk);
     const backStatus = new Map(back.map((r) => [baseRowKey(r), isActivatedStatus(r.userStatus)]));

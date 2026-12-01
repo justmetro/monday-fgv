@@ -5,8 +5,9 @@ import * as m3 from '@generated/server/communication';
 import * as m4 from '@generated/server/mirror';
 import * as m5 from '@generated/server/panelUpdate';
 import * as m6 from '@generated/server/portais';
-import * as m7 from '@generated/server/storage';
-import * as m8 from '@generated/server/weekActions';
+import * as m7 from '@generated/server/projectStatus';
+import * as m8 from '@generated/server/storage';
+import * as m9 from '@generated/server/weekActions';
 export const MODULES: Record<string, Record<string, unknown>> = {
   "apus": m0,
   "baseEditMirror": m1,
@@ -15,6 +16,7 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   "mirror": m4,
   "panelUpdate": m5,
   "portais": m6,
-  "storage": m7,
-  "weekActions": m8,
+  "projectStatus": m7,
+  "storage": m8,
+  "weekActions": m9,
 };

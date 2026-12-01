@@ -3,6 +3,17 @@ import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, Responsiv
 import type { ApusData } from '../../../../server/apus';
 import { CollapsibleCard } from './CollapsibleCard';
 import { MultiCheckSelect } from '../MultiCheckSelect';
+import type { ProjectStatusData } from '../../../../server/projectHistory';
+import { EXEC_STATUS, projectWeekResolver } from '@generated/lib/projectWeekStatus';
+import { weeksText } from '@generated/lib/weeklySeries';
+import { useUserSession } from '@generated/hooks/useUserSession';
+import { useProjectStatus } from '@generated/hooks/useProjectStatus';
+
+/** Sábado da "Semana N" do quadro (semana 0 = 15/02 a 21/02/2026). */
+export function apusWeekEndIso(n: number): string {
+  const d = new Date(Date.UTC(2026, 1, 21 + 7 * n));
+  return d.toISOString().slice(0, 10);
+}
 
 const MIN = 80;
 
@@ -11,32 +22,56 @@ interface Props {
   scopeCode?: string | null; // projeto escolhido no filtro da aba (código AAAA/NNN)
   selected: string;
   onSelect: (manager: string) => void;
+  syncWeeks?: number[]; // semanas da visão escolhida na aba (sincroniza a caixa de semanas)
 }
 
 /** % de usuários engajados por gerente: média dos projetos-semana marcados no quadro, com linha do mínimo de 80%. */
-export function ManagerEngagementChart({ data, scopeCode, selected, onSelect }: Props) {
+export function ManagerEngagementChart({ data, scopeCode, selected, onSelect, syncWeeks }: Props) {
+  const { session } = useUserSession();
+  const statusData: ProjectStatusData | null = useProjectStatus(session ?? null);
   const options = useMemo(
     () => (data?.weeks ?? []).map((w) => ({ value: String(w.weekNumber), label: `Semana ${w.weekNumber}`, subtitle: w.weekLabel })),
     [data]
   );
   const [picked, setPicked] = useState<string[] | null>(null);
   useEffect(() => { if (picked === null && options.length) setPicked(options.map((o) => o.value)); }, [options, picked]);
+  // A semana (ou período) escolhida no filtro da aba passa a ser a seleção do gráfico
+  const syncKey = (syncWeeks ?? []).join(',');
+  useEffect(() => {
+    if (!syncKey || !options.length) return;
+    const avail = new Set(options.map((o) => o.value));
+    const next = syncKey.split(',').filter((v) => avail.has(v));
+    if (next.length) setPicked(next);
+  }, [syncKey, options]);
 
   const chart = useMemo(() => {
     const set = new Set((picked ?? []).map(Number));
-    const vals = new Map<string, number[]>();
+    const resolve = projectWeekResolver(statusData ?? null, data?.rows ?? []);
+    const vals = new Map<string, { v: number[]; weeks: Set<number> }>();
     (data?.rows ?? [])
       .filter((r) => set.has(r.weekNumber) && r.pctEngaged !== null && (!scopeCode || r.code === scopeCode))
-      .forEach((r) => r.managers.forEach((m) => vals.set(m, [...(vals.get(m) ?? []), r.pctEngaged as number])));
-    return [...vals].map(([name, v]) => ({ name, value: Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10, weeks: v.length }))
+      .forEach((r) => {
+        // Só semanas em que o projeto estava Em execução, para o gerente daquela semana
+        const info = resolve(r.code, r.weekNumber, apusWeekEndIso(r.weekNumber));
+        const status = info.status ?? r.status;
+        if (status !== EXEC_STATUS) return;
+        const managers = info.managers.length ? info.managers : r.managers;
+        managers.forEach((m) => {
+          const cur = vals.get(m) ?? { v: [], weeks: new Set<number>() };
+          cur.v.push(r.pctEngaged as number);
+          cur.weeks.add(r.weekNumber);
+          vals.set(m, cur);
+        });
+      });
+    return [...vals].map(([name, { v, weeks }]) => ({ name, value: Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10, weeks: v.length, weeksLabel: weeksText([...weeks]) }))
       .sort((a, b) => a.value - b.value);
-  }, [data, picked, scopeCode]);
+  }, [data, picked, scopeCode, statusData]);
   const below = chart.filter((d) => d.value < MIN).length;
 
   return (
     <CollapsibleCard
       title="Engajamento geral por gerente"
-      subtitle={`Média da % de usuários engajados dos projetos-semana marcados (quadro Relatórios dos projetos, histórico desde a semana 0) · ${below} de ${chart.length} gerentes abaixo do mínimo de ${MIN}% · clique numa barra para segmentar`}
+      subtitle={`${weeksText((picked ?? []).map(Number))} · média da % de usuários engajados dos projetos-semana em que o projeto estava Em execução, para o gerente daquela semana (quadro Relatórios dos projetos e Histórico de Projetos) · ${below} de ${chart.length} gerentes abaixo do mínimo de ${MIN}% · clique numa barra para segmentar`}
       actions={<MultiCheckSelect options={options} selected={picked ?? []} onChange={setPicked} noun={['semana', 'semanas']} buttonClassName="h-8 min-w-[150px]" />}
     >
       {chart.length === 0 ? (
@@ -52,7 +87,7 @@ export function ManagerEngagementChart({ data, scopeCode, selected, onSelect }: 
               <YAxis tickLine={false} axisLine={false} width={44} domain={[0, 100]} tickFormatter={(v) => `${v}%`}
                 tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
               <Tooltip cursor={{ fill: 'hsl(var(--muted) / 0.5)' }}
-                formatter={(v, _n, item) => [`${Number(v).toLocaleString('pt-BR')}% (${(item.payload as { weeks: number }).weeks} projetos-semana)`, 'Engajamento']} />
+                formatter={(v, _n, item) => { const p = item.payload as { weeks: number; weeksLabel: string }; return [`${Number(v).toLocaleString('pt-BR')}% · ${p.weeks} projetos-semana · ${p.weeksLabel}`, 'Engajamento']; }} />
               <ReferenceLine y={MIN} stroke="hsl(var(--foreground))" strokeDasharray="5 4" strokeWidth={1.5}
                 label={{ value: 'Mínimo', position: 'insideTopLeft', fontSize: 10, fill: 'hsl(var(--foreground))' }} />
               <Bar dataKey="value" radius={[3, 3, 0, 0]} maxBarSize={32} cursor="pointer">
@@ -62,6 +97,18 @@ export function ManagerEngagementChart({ data, scopeCode, selected, onSelect }: 
             </BarChart>
           </ResponsiveContainer>
         </div>
+      )}
+      {chart.length > 0 && (
+        <details className="mt-3 text-xs">
+          <summary className="cursor-pointer text-muted-foreground">Semanas consideradas por gerente</summary>
+          <ul className="mt-2 grid gap-1 sm:grid-cols-2">
+            {[...chart].sort((a, b) => a.name.localeCompare(b.name)).map((d) => (
+              <li key={d.name} className="text-foreground">
+                {d.name}: <span className="text-muted-foreground">{d.value.toLocaleString('pt-BR')}% · {d.weeksLabel} · {d.weeks} projetos-semana</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </CollapsibleCard>
   );

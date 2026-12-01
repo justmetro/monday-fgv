@@ -19,7 +19,7 @@ import { StatusBarChart } from './charts/StatusCharts';
 import { ManagerEngagementChart } from './charts/ManagerEngagementChart';
 import type { ApusData } from '../../../server/apus';
 import { projectCode } from '@generated/lib/weeklySeries';
-import { engagementSeries } from '@generated/lib/weeklySeries';
+import { engagementSeries, rangeOf, weekNumbersOf } from '@generated/lib/weeklySeries';
 
 interface Props {
   weeks: WeekSummary[];
@@ -182,6 +182,16 @@ export function EngagementDashboard({
 
   return (
     <div className={`space-y-5 transition-opacity ${refreshing ? 'opacity-70' : ''}`}>
+      <HeroScoreCard
+        weekly={weekly}
+        headlinePeriod={headlinePeriod(segmented, segmented.groupName || weekGroupNames?.[segmented.weekKey])}
+        periodPhrase={periodPhrase(segmented, weekly)}
+        scopePhrase={scopePhrase(project, dept)}
+        counts={counts}
+        averageProjectsScore={segmented.averageProjectsScore}
+        empty={emptyPeriod}
+      />
+
       <SegmentBar
         projects={activeProjects}
         project={project}
@@ -221,15 +231,7 @@ export function EngagementDashboard({
         <StatusBarChart people={filteredPeople} />
       </CollapsibleCard>
 
-      <HeroScoreCard
-        weekly={weekly}
-        headlinePeriod={headlinePeriod(segmented, segmented.groupName || weekGroupNames?.[segmented.weekKey])}
-        periodPhrase={periodPhrase(segmented, weekly)}
-        scopePhrase={scopePhrase(project, dept)}
-        counts={counts}
-        averageProjectsScore={segmented.averageProjectsScore}
-        empty={emptyPeriod}
-      />
+
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <ClassificationCard weekly={weekly} counts={counts} selected={band} onSelect={setBand} />
@@ -241,6 +243,7 @@ export function EngagementDashboard({
         scopeCode={project === 'all' ? null : projectCode(project) || null}
         selected={manager}
         onSelect={setManager}
+        syncWeeks={weekNumbersOf(currentWeek, weeks)}
       />
 
       <PeopleScoreTable
@@ -254,7 +257,7 @@ export function EngagementDashboard({
       />
 
       <AbsenceListCard weeks={weeks} absences={absences} canManage={canManage} onChanged={onAbsenceChanged}
-        emails={scopeEmails} scopeText={project === 'all' ? 'pessoas em equipe de projeto' : `equipe de ${readableProjectName(project)}`} />
+        emails={scopeEmails} range={rangeOf(currentWeek)} scopeText={project === 'all' ? 'pessoas em equipe de projeto' : `equipe de ${readableProjectName(project)}`} />
 
       <PersonProfileDrawer
         person={selectedPerson}

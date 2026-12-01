@@ -5,7 +5,7 @@ import { applyFilter } from '@generated/lib/engagementMetrics';
 import { formatBR, type TimeGranularity } from '@generated/lib/dates';
 import { BAND_LABELS, countBands, personBand, type ScoreBand } from '@generated/lib/dashboardTheme';
 import type { PeriodView } from '@generated/hooks/useStoredEngagement';
-import { engagementSeries } from '@generated/lib/weeklySeries';
+import { engagementSeries, rangeOf } from '@generated/lib/weeklySeries';
 import { SegmentBar } from './dashboard/SegmentBar';
 import { HeroScoreCard } from './dashboard/HeroScoreCard';
 import { ClassificationCard } from './dashboard/ClassificationCard';
@@ -94,6 +94,16 @@ export function DepartmentTab({ weeks, activeProjects, loading, granularity, onG
 
   return (
     <div className="space-y-5">
+      <HeroScoreCard
+        weekly={weekly}
+        headlinePeriod={headline}
+        periodPhrase={weekly ? `na semana de ${formatBR(segmented.refDate)}` : headline}
+        scopePhrase={dept === 'all' ? 'da DGPE' : `de ${dept}`}
+        counts={counts}
+        averageProjectsScore={null}
+        empty={!weekly && weeksCount === 0}
+      />
+
       <SegmentBar
         projects={[]} project="all" onProject={() => undefined} projectsInScope={0} hideProject
         departments={departments} dept={dept} onDept={(d) => { setDept(d); setBand(null); }}
@@ -120,15 +130,7 @@ export function DepartmentTab({ weeks, activeProjects, loading, granularity, onG
         </CollapsibleCard>
       </div>
 
-      <HeroScoreCard
-        weekly={weekly}
-        headlinePeriod={headline}
-        periodPhrase={weekly ? `na semana de ${formatBR(segmented.refDate)}` : headline}
-        scopePhrase={dept === 'all' ? 'da DGPE' : `de ${dept}`}
-        counts={counts}
-        averageProjectsScore={null}
-        empty={!weekly && weeksCount === 0}
-      />
+
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <ClassificationCard weekly={weekly} counts={counts} selected={band} onSelect={setBand} />
@@ -182,7 +184,7 @@ export function DepartmentTab({ weeks, activeProjects, loading, granularity, onG
       />
 
       <AbsenceListCard weeks={weeks} absences={absences} canManage={canManage} onChanged={onAbsenceChanged}
-        emails={emails} scopeText={dept === 'all' ? 'toda a DGPE' : dept} />
+        emails={emails} range={rangeOf(currentWeek)} scopeText={dept === 'all' ? 'toda a DGPE' : dept} />
 
       <PersonProfileDrawer
         person={selectedPerson}

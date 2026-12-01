@@ -30,7 +30,11 @@ import { CollapsibleCard } from './charts/CollapsibleCard';
 import { ApusSection } from './ApusSection';
 import { useApus } from '@generated/hooks/useApus';
 import type { ApusRow } from '../../../server/apus';
-import { engagementSeries, projectCode } from '@generated/lib/weeklySeries';
+import { chronological, projectCode, rangeOf, weekNumbersOf, weeksText, withRunningAverage } from '@generated/lib/weeklySeries';
+import { useProjectStatus } from '@generated/hooks/useProjectStatus';
+import { EXEC_STATUS, projectWeekResolver, sameName } from '@generated/lib/projectWeekStatus';
+import { toISODate } from '@generated/lib/dates';
+import { AbsenceListCard } from './dashboard/AbsenceListCard';
 import { communicationSeries, useCommunication } from '@generated/hooks/useCommunication';
 
 interface Props {
@@ -69,6 +73,7 @@ export function ManagerDashboard({
   const [focusAbsence, setFocusAbsence] = useState(false);
   const comm = useCommunication(userSession);
   const apus = useApus(userSession);
+  const projectStatus = useProjectStatus(userSession);
 
   const canManage = Boolean(userSession.canManage);
 
@@ -167,10 +172,49 @@ export function ManagerDashboard({
     () => new Set(projFilter === 'all' ? activeProjects.map((p) => p.name) : [projFilter]),
     [projFilter, activeProjects]
   );
+  // Engajamento semana a semana do gerente: em cada semana, só os projetos do recorte que estavam Em execução
+  // e com este gerente naquela semana (registro da atualização semanal ou datas de status do Histórico de Projetos)
+  const managerWeekly = useMemo(() => {
+    const resolve = projectWeekResolver(projectStatus, apus.data?.rows ?? []);
+    const statusNow = new Map(activeProjects.map((p) => [p.name, p.status]));
+    return chronological(weeks).map((w) => {
+      const wn = Number(w.groupName.match(/\d+/)?.[0] ?? NaN);
+      const endIso = toISODate(w.windowEnd);
+      const eligible = new Set([...scopeProjects].filter((name) => {
+        const info = Number.isFinite(wn) ? resolve(projectCode(name), wn, endIso) : null;
+        const status = info?.status ?? statusNow.get(name) ?? null;
+        if (status !== EXEC_STATUS) return false;
+        return !info?.managers.length || info.managers.some((m) => sameName(m, effectiveManagerName));
+      }));
+      const ppl = w.people.filter((p) => !p.activeAbsence && p.activeProjects.some((pr) => eligible.has(pr)));
+      const engaged = ppl.filter((p) => p.engaged).length;
+      return { week: w, weekNumber: wn, projects: eligible.size, total: ppl.length, engaged };
+    });
+  }, [weeks, scopeProjects, activeProjects, projectStatus, apus.data, effectiveManagerName]);
   const engagementTrend = useMemo(
-    () => engagementSeries(weeks, (p) => p.activeProjects.some((pr) => scopeProjects.has(pr))),
-    [weeks, scopeProjects]
+    () => withRunningAverage(managerWeekly.map((m) => ({
+      label: m.week.groupName || m.week.label,
+      range: `${formatBR(m.week.windowStart)} a ${formatBR(m.week.windowEnd)}`,
+      bar: m.total ? Math.round((m.engaged / m.total) * 100) : null,
+    }))),
+    [managerWeekly]
   );
+  // Semanas da visão escolhida (semana do filtro ou semanas do período) e o consolidado delas
+  const selectedWeekNums = useMemo(() => weekNumbersOf(currentWeek, weeks), [currentWeek, weeks]);
+  const consolidatedEngagement = useMemo(() => {
+    const set = new Set(selectedWeekNums);
+    const sel = managerWeekly.filter((m) => set.has(m.weekNumber));
+    const total = sel.reduce((a, m) => a + m.total, 0);
+    const engaged = sel.reduce((a, m) => a + m.engaged, 0);
+    const counted = sel.filter((m) => m.total > 0).map((m) => m.weekNumber);
+    return { rate: total ? Math.round((engaged / total) * 100) : null, engaged, total, weeksLabel: weeksText(counted), outside: sel.length - counted.length };
+  }, [managerWeekly, selectedWeekNums]);
+  // Afastamentos das pessoas dos projetos do recorte
+  const scopeEmails = useMemo(() => {
+    const set = new Set<string>();
+    weeks.forEach((w) => w.people.forEach((p) => { if (p.email && p.activeProjects.some((pr) => scopeProjects.has(pr))) set.add(p.email.toLowerCase().trim()); }));
+    return set;
+  }, [weeks, scopeProjects]);
   const commTrend = useMemo(() => {
     const codes = new Set([...scopeProjects].map(projectCode).filter(Boolean));
     return communicationSeries(comm.view, codes);
@@ -336,9 +380,14 @@ export function ManagerDashboard({
                 <MyProjectsInfoDialog />
               </div>
               <p className="text-xs text-muted-foreground">Gerente: {effectiveManagerName}</p>
+              <p className="text-xs text-muted-foreground">
+                Engajamento: {consolidatedEngagement.engaged} de {consolidatedEngagement.total} pessoas-semana engajadas · {consolidatedEngagement.weeksLabel}
+                {consolidatedEngagement.outside > 0 ? ` · ${consolidatedEngagement.outside} semana(s) sem projeto Em execução com este gerente` : ''}
+              </p>
             </div>
             <div className="flex flex-wrap gap-6 text-xs">
               {[
+                ['Engajamento (Em execução)', consolidatedEngagement.rate !== null ? `${consolidatedEngagement.rate}%` : '—'],
                 ['Score médio', consolidatedStats.averageScore !== null ? `${consolidatedStats.averageScore}%` : '—'],
                 ['Pessoas', consolidatedStats.totalPeople],
                 ['Presenças ativas', consolidatedStats.activePresences],
@@ -362,7 +411,12 @@ export function ManagerDashboard({
         messagesByCode={lastWeekMessages}
         showGeneral={false}
         scopeText="dos seus projetos"
+        syncWeeks={selectedWeekNums}
       />
+
+      <CollapsibleCard title="Engajamento semana a semana" subtitle="% das pessoas engajadas nos seus projetos em cada semana, contando só as semanas em que o projeto estava Em execução com você como gerente · média acumulada na linha">
+        <WeeklyTrendChart data={engagementTrend} barName="% engajada na semana" lineName="Média acumulada" percent />
+      </CollapsibleCard>
 
       <CollapsibleCard title="Projetos sob sua gestão" subtitle="Score = presenças ativas ÷ total de análises">
         {filteredWeek.projects.length === 0 ? (
@@ -528,6 +582,9 @@ export function ManagerDashboard({
           </table>
         </div>
       </CollapsibleCard>
+
+      <AbsenceListCard weeks={weeks} absences={absences} canManage={canManage} onChanged={onAbsenceChanged}
+        emails={scopeEmails} range={rangeOf(currentWeek)} scopeText="pessoas dos seus projetos" />
 
       {/* Ficha Técnica / Drawer */}
       <PersonProfileDrawer
