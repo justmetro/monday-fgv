@@ -74,10 +74,10 @@ export function HeroScoreCard({ weekly, headlinePeriod, periodPhrase, scopePhras
         : `Engajamento ${headlinePeriod} foi de ${ringValue}%`;
   const formula = hasProjectScore
     ? weekly
-      ? 'Score = média simples das notas dos projetos · Engajado = ao menos um acesso na semana (domingo a sábado)'
+      ? 'Score = média simples das notas dos projetos · Engajado = acesso nos 7 dias antes da atualização · afastados fora do total'
       : 'Score = média simples das notas dos projetos · nota = semanas ativas ÷ semanas atualizadas'
     : weekly
-      ? 'Engajado = ao menos um acesso na semana (domingo a sábado)'
+      ? 'Engajado = acesso nos 7 dias antes da atualização · afastados fora do total'
       : 'Score geral = semanas ativas ÷ semanas atualizadas × 100';
 
   return (

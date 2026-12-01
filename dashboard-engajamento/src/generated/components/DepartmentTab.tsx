@@ -88,7 +88,7 @@ export function DepartmentTab({ weeks, activeProjects, loading, granularity, onG
     return [...map].map(([name, ppl]) => ({ name, people: ppl }));
   }, [all]);
   const statusSubtitle = weekly
-    ? 'Engajado: acesso na semana · Desengajado: mais de 7 dias sem acesso · Inativo: mais de 30 dias'
+    ? 'Engajado: acesso nos 7 dias antes da atualização · Desengajado: mais de 7 dias sem acesso · Inativo: mais de 30 dias'
     : 'Situação na última semana do período';
 
   const emails = useMemo(() => {
