@@ -281,7 +281,7 @@ function computePersonProjectWeeks(
         if (endOfDay.getTime() < projectStartDate.getTime()) return;
       }
       if (!recordsMap.has(w.key)) return; // pessoa não estava ativa nesta semana
-      if (isWeekExcludedByAbsence(w.ref, absences).excluded) return;
+      if (isWeekExcludedByAbsence(w.end, absences).excluded) return; // pela semana do grupo (a análise pode ser depois dela)
       analyses++;
       if (isEngagedIn(recordsMap.get(w.key), w)) presences++;
     });
@@ -546,7 +546,7 @@ function calculatePersonScore(
 
   periodWeeksDates.forEach((w) => {
     // 1. Semana excluída por afastamento
-    if (isWeekExcludedByAbsence(w.ref, absences).excluded) {
+    if (isWeekExcludedByAbsence(w.end, absences).excluded) {
       excludedCount++;
       return;
     }
@@ -754,7 +754,10 @@ export function buildWeeks(
       const personAbsences = personEmailNorm
         ? allAbsences.filter((a) => a.email.toLowerCase().trim() === personEmailNorm)
         : [];
-      const activeAbsence = getActiveAbsenceOnDate(ref, personAbsences);
+      // Afastado na semana: semana fora da conta pelo afastamento ou afastamento ativo no fim da semana
+      // (com análise depois do fim da semana, vale o sábado da semana, não a data da análise)
+      const activeAbsence = isWeekExcludedByAbsence(weekRef.end, personAbsences).activeAbsence
+        ?? getActiveAbsenceOnDate(ref > weekRef.end ? weekRef.end : ref, personAbsences);
 
       // Score do período selecionado
       const periodScore = calculatePersonScore(meta.email, recordsMap, periodWeeksDates, allAbsences);

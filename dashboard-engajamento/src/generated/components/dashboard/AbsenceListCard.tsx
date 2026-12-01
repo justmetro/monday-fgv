@@ -5,6 +5,8 @@ import type { WeekSummary } from '@generated/lib/engagementMetrics';
 import { saveAbsence, deleteAbsence, validateAbsence } from '@generated/server/storage';
 import { useUserSession } from '@generated/hooks/useUserSession';
 import { normText } from '@generated/lib/weekdays';
+import { toISODate } from '@generated/lib/dates';
+import { addDaysIso } from '@generated/lib/weekPeriod';
 import { AbsenceItem } from '../AbsenceItem';
 import { AbsenceImportModal } from './AbsenceImportModal';
 
@@ -15,12 +17,13 @@ interface Props {
   onChanged: () => void;
   emails?: Set<string>; // recorte: só afastamentos dessas pessoas
   scopeText?: string;
+  range?: { start: Date; end: Date; label: string } | null; // semana ou período escolhido no filtro da aba
 }
 
 const PAGE = 20;
 
 /** Lista de afastamentos registrados (Painel Geral): filtro por tipo, busca por pessoa; edição para a gestão. */
-export function AbsenceListCard({ weeks, absences, canManage, onChanged, emails, scopeText }: Props) {
+export function AbsenceListCard({ weeks, absences, canManage, onChanged, emails, scopeText, range }: Props) {
   const { session } = useUserSession();
   const [tipo, setTipo] = useState<'all' | 'Férias' | 'Licença'>('all');
   const [search, setSearch] = useState('');
@@ -29,6 +32,7 @@ export function AbsenceListCard({ weeks, absences, canManage, onChanged, emails,
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [onlyRange, setOnlyRange] = useState(true); // segue a semana/período do filtro da aba
 
   const clientClaim = session?.email
     ? { email: session.email, id: session.id, name: session.name, isAdmin: session.isAdmin }
@@ -54,12 +58,19 @@ export function AbsenceListCard({ weeks, absences, canManage, onChanged, emails,
       .filter((a) => !emails || emails.has(a.email.toLowerCase().trim()))
       .filter((a) => tipo === 'all' || a.tipo === tipo)
       .filter((a) => {
+        // Afastamento que cruza a semana/período do filtro: começa até o fim dele e volta depois do início
+        if (!range || !onlyRange) return true;
+        const from = toISODate(range.start), to = toISODate(range.end);
+        const lastOut = a.volta ? addDaysIso(a.volta, -1) : '9999-12-31';
+        return a.inicio <= to && lastOut >= from;
+      })
+      .filter((a) => {
         if (!q) return true;
         const email = a.email.toLowerCase().trim();
         return normText(`${nameByEmail.get(email) ?? ''} ${email}`).includes(q);
       })
       .sort((a, b) => b.inicio.localeCompare(a.inicio));
-  }, [absences, tipo, search, nameByEmail, emails]);
+  }, [absences, tipo, search, nameByEmail, emails, range, onlyRange]);
 
   const run = async (fn: () => Promise<unknown>, ok: string, fail: string): Promise<boolean> => {
     setBusy(true);
@@ -99,6 +110,13 @@ export function AbsenceListCard({ weeks, absences, canManage, onChanged, emails,
               onChange={(e) => { setSearch(e.target.value); setVisible(PAGE); }}
               className="h-9 w-48 rounded border border-input bg-background pl-8 pr-2 text-xs" />
           </div>
+          {range && (
+            <select aria-label="Filtrar por semana" value={onlyRange ? 'range' : 'all'} onChange={(e) => { setOnlyRange(e.target.value === 'range'); setVisible(PAGE); }}
+              className="h-9 rounded border border-input bg-background px-2 text-xs">
+              <option value="range">{range.label}</option>
+              <option value="all">Todas as semanas</option>
+            </select>
+          )}
           <select aria-label="Filtrar por tipo" value={tipo} onChange={(e) => { setTipo(e.target.value as typeof tipo); setVisible(PAGE); }}
             className="h-9 rounded border border-input bg-background px-2 text-xs">
             <option value="all">Todos os tipos</option>

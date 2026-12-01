@@ -28,48 +28,34 @@ export function getWeekBoundsForRefDate(refDate: Date): { weekStart: Date; weekE
 }
 
 /**
- * Determina se uma semana específica (identificada pela sua refDate) está fora da conta por motivo de afastamento.
+ * Determina se uma semana (domingo a sábado que contém a data) fica fora da conta por afastamento.
  *
- * Regra estrita:
- * - A semana que contém a data de início conta normalmente.
- * - As semanas seguintes, até a semana anterior à que contém a data de volta, ficam fora da conta.
- * - A semana que contém a data de volta conta normalmente.
- * - Sem data de volta, todas as semanas depois da semana do início ficam fora.
+ * Regra: a semana sai da conta quando o afastamento cobre todos os dias úteis dela (segunda a sexta).
+ * - Semana em que a pessoa trabalhou ao menos um dia útil (saiu na quarta, voltou na terça) conta normalmente.
+ * - Saída no domingo ou na segunda: a própria semana já sai da conta.
+ * - Volta no sábado ou no domingo seguinte: a semana anterior sai da conta.
+ * - Sem data de volta: todas as semanas a partir da primeira coberta inteira saem da conta.
+ * - A volta é o primeiro dia de trabalho; o último dia fora é a véspera dela.
  */
 export function isWeekExcludedByAbsence(refDate: Date, absences: AbsenceInfo[]): { excluded: boolean; activeAbsence?: AbsenceInfo } {
   if (!absences || absences.length === 0) return { excluded: false };
-
-  const { weekStart, weekEnd } = getWeekBoundsForRefDate(refDate);
-
+  const { weekStart } = getWeekBoundsForRefDate(refDate);
+  const monday = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 1);
+  const friday = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 5);
   for (const abs of absences) {
     if (!countsAsAbsence(abs)) continue; // pendente de validação ou removido: a semana conta normalmente
-    const inicioDate = parseDateFlexible(abs.inicio);
-    if (!inicioDate) continue;
-
-    const { weekStart: inicioWeekStart, weekEnd: inicioWeekEnd } = getWeekBoundsForRefDate(inicioDate);
-
-    // Se a semana avaliada é a própria semana de início ou anterior a ela, ela CONTA normalmente (não excluída por este afastamento)
-    if (weekStart.getTime() <= inicioWeekStart.getTime()) {
-      continue;
+    const inicio = parseDateFlexible(abs.inicio);
+    if (!inicio) continue;
+    const start = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate());
+    if (start.getTime() > monday.getTime()) continue;
+    if (abs.volta) {
+      const v = parseDateFlexible(abs.volta);
+      if (!v) continue;
+      const lastOut = new Date(v.getFullYear(), v.getMonth(), v.getDate() - 1);
+      if (lastOut.getTime() < friday.getTime()) continue;
     }
-
-    // Se não há data de volta, qualquer semana posterior à semana de início é excluída
-    if (!abs.volta) {
-      if (weekStart.getTime() > inicioWeekEnd.getTime()) {
-        return { excluded: true, activeAbsence: abs };
-      }
-    } else {
-      const voltaDate = parseDateFlexible(abs.volta);
-      if (!voltaDate) continue;
-      const { weekStart: voltaWeekStart } = getWeekBoundsForRefDate(voltaDate);
-
-      // A semana da volta conta normalmente. As semanas entre a semana posterior ao início e anterior à volta ficam excluídas.
-      if (weekStart.getTime() > inicioWeekEnd.getTime() && weekStart.getTime() < voltaWeekStart.getTime()) {
-        return { excluded: true, activeAbsence: abs };
-      }
-    }
+    return { excluded: true, activeAbsence: abs };
   }
-
   return { excluded: false };
 }
 
