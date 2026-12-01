@@ -31,7 +31,7 @@ const SEED_ROWS: [string, string][] = [
   ['[PI] CNCA Formação + Material', '2025/078 [PI | SEDUC PI] CNCA Formação + Material | RAF'],
   ['[MT] Sistema Estruturado de Ensino', '2026/056 [MT | SEDUC MT] Sistema Estruturado de Ensino | Aditivo 06'],
   ['[BR] PAR 5 | Aditivo 01', '2025/050 [BR | MEC] PAR 5 | Aditivo 01'],
-  ['[BR | GIZ | MMA] Plano clima', '2026/023 [BR | MF] Cooperação técnica para implementação do Plano de Transformação Ecológica - PTE | Fase 02'],
+  ['[BR | GIZ | MMA] Plano clima', '2025/007 [BR | GIZ | MMA] Plano clima'],
   ['[BR | MF] Cooperação técnica PTE', '2026/023 [BR | MF] Cooperação técnica para implementação do Plano de Transformação Ecológica - PTE | Fase 02'],
   ['[PA] Eventos Formativos', '2026/027 [PA | SEDUC PA] Eventos Formativos + Gestão de Regionais'],
   ['[SP] Formação de Gestores', '2025/098 [SP | EFAPE SP] Escola de Gestores | Fase 02'],
@@ -82,6 +82,27 @@ async function ensureSeeded(): Promise<void> {
   await db.collection(teamMappingMetaCollection).doc(SEED_META_DOC_ID).set({ seededAt: now });
 }
 
+// Correções pontuais de linhas da carga inicial, aplicadas uma vez (marca no documento de meta)
+const FIXES: { id: string; equipe: string; from: string; to: string }[] = [
+  // Plano clima tem projeto próprio (2025/007); estava ligado ao PTE Fase 02 e somava 2 pessoas no PTE
+  { id: 'fix-plano-clima-2026-12', equipe: '[BR | GIZ | MMA] Plano clima', from: '2026/023', to: '2025/007 [BR | GIZ | MMA] Plano clima' },
+];
+async function applyFixes(rows: TeamMappingRowView[]): Promise<void> {
+  for (const f of FIXES) {
+    const metaRef = db.collection(teamMappingMetaCollection).doc(f.id);
+    const done = await metaRef.get();
+    if (done?.data?.seededAt) continue;
+    const now = new Date().toISOString();
+    for (const r of rows) {
+      if (r.equipe.trim() === f.equipe && r.projeto.startsWith(f.from)) {
+        await db.collection(teamProjectRowsCollection).doc(r.id).set({ equipe: r.equipe, projeto: f.to, updatedAt: now, updatedBy: 'Correção de de-para' });
+        r.projeto = f.to;
+      }
+    }
+    await metaRef.set({ seededAt: now });
+  }
+}
+
 export async function loadTeamMappingRows(): Promise<TeamMappingRowView[]> {
   await ensureSeeded();
   const out: TeamMappingRowView[] = [];
@@ -96,6 +117,7 @@ export async function loadTeamMappingRows(): Promise<TeamMappingRowView[]> {
     cursor = page.cursor;
     guard++;
   } while (cursor && guard < 50);
+  try { await applyFixes(out); } catch (e) { console.error('Correção de de-para', e); }
   return out.sort((a, b) => a.equipe.localeCompare(b.equipe));
 }
 
