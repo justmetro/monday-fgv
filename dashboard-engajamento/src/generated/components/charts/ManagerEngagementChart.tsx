@@ -4,16 +4,12 @@ import type { ApusData } from '../../../../server/apus';
 import { CollapsibleCard } from './CollapsibleCard';
 import { MultiCheckSelect } from '../MultiCheckSelect';
 import type { ProjectStatusData } from '../../../../server/projectHistory';
-import { EXEC_STATUS, projectWeekResolver } from '@generated/lib/projectWeekStatus';
+import { EXEC_STATUS, apusWeekEndIso, projectWeekResolver } from '@generated/lib/projectWeekStatus';
+import { StatusPicker } from '../StatusPicker';
 import { weeksText } from '@generated/lib/weeklySeries';
 import { useUserSession } from '@generated/hooks/useUserSession';
 import { useProjectStatus } from '@generated/hooks/useProjectStatus';
 
-/** Sábado da "Semana N" do quadro (semana 0 = 15/02 a 21/02/2026). */
-export function apusWeekEndIso(n: number): string {
-  const d = new Date(Date.UTC(2026, 1, 21 + 7 * n));
-  return d.toISOString().slice(0, 10);
-}
 
 const MIN = 80;
 
@@ -34,6 +30,7 @@ export function ManagerEngagementChart({ data, scopeCode, selected, onSelect, sy
     [data]
   );
   const [picked, setPicked] = useState<string[] | null>(null);
+  const [statuses, setStatuses] = useState<string[]>([EXEC_STATUS]); // padrão: só semanas Em execução
   useEffect(() => { if (picked === null && options.length) setPicked(options.map((o) => o.value)); }, [options, picked]);
   // A semana (ou período) escolhida no filtro da aba passa a ser a seleção do gráfico
   const syncKey = (syncWeeks ?? []).join(',');
@@ -54,7 +51,7 @@ export function ManagerEngagementChart({ data, scopeCode, selected, onSelect, sy
         // Só semanas em que o projeto estava Em execução, para o gerente daquela semana
         const info = resolve(r.code, r.weekNumber, apusWeekEndIso(r.weekNumber));
         const status = info.status ?? r.status;
-        if (status !== EXEC_STATUS) return;
+        if (!statuses.includes(status)) return;
         const managers = info.managers.length ? info.managers : r.managers;
         managers.forEach((m) => {
           const cur = vals.get(m) ?? { v: [], weeks: new Set<number>() };
@@ -65,14 +62,14 @@ export function ManagerEngagementChart({ data, scopeCode, selected, onSelect, sy
       });
     return [...vals].map(([name, { v, weeks }]) => ({ name, value: Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10, weeks: v.length, weeksLabel: weeksText([...weeks]) }))
       .sort((a, b) => a.value - b.value);
-  }, [data, picked, scopeCode, statusData]);
+  }, [data, picked, scopeCode, statusData, statuses]);
   const below = chart.filter((d) => d.value < MIN).length;
 
   return (
     <CollapsibleCard
       title="Engajamento geral por gerente"
-      subtitle={`${weeksText((picked ?? []).map(Number))} · média da % de usuários engajados dos projetos-semana em que o projeto estava Em execução, para o gerente daquela semana (quadro Relatórios dos projetos e Histórico de Projetos) · ${below} de ${chart.length} gerentes abaixo do mínimo de ${MIN}% · clique numa barra para segmentar`}
-      actions={<MultiCheckSelect options={options} selected={picked ?? []} onChange={setPicked} noun={['semana', 'semanas']} buttonClassName="h-8 min-w-[150px]" />}
+      subtitle={`${weeksText((picked ?? []).map(Number))} · média da % de usuários engajados dos projetos-semana em que o projeto estava ${statuses.join(' ou ')}, para o gerente daquela semana (quadro Relatórios dos projetos e Histórico de Projetos) · ${below} de ${chart.length} gerentes abaixo do mínimo de ${MIN}% · clique numa barra para segmentar`}
+      actions={<span className="flex flex-wrap gap-2"><StatusPicker selected={statuses} onChange={setStatuses} /><MultiCheckSelect options={options} selected={picked ?? []} onChange={setPicked} noun={['semana', 'semanas']} buttonClassName="h-8 min-w-[150px]" /></span>}
     >
       {chart.length === 0 ? (
         <p className="py-10 text-center text-xs text-muted-foreground">Nenhuma semana marcada ou sem gerentes no recorte.</p>

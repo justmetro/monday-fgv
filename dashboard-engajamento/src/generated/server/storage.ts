@@ -180,7 +180,9 @@ export const getStoredSnapshot = createServerFn({ method: 'GET' })
       const projectsDoc = await dbReadWithRetry('projetos', () =>
         db.collection(projectsDocCollection).doc(PROJECTS_DOC_ID).get()
       );
-      const allProjects = filterActiveProjects(projectsDoc?.data?.projects);
+      // Todos os projetos do Histórico: o status que vale é o de cada semana (calculado no navegador),
+      // assim um projeto hoje finalizado, pausado ou em pagamento pendente continua nas semanas em que estava ativo
+      const allProjects: StoredProjectItem[] = projectsDoc?.data?.projects ?? [];
 
       // Lê estritamente os chunks válidos (0 .. chunkCount-1)
       const ids = Array.from({ length: meta.chunkCount ?? 0 }, (_, i) => `chunk_${i}`);

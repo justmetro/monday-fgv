@@ -29,3 +29,15 @@ export function projectWeekResolver(data: ProjectStatusData | null, apusRows: Ap
 }
 
 export const sameName = (a: string, b: string) => normText(a).replace(/\s+/g, ' ').trim() === normText(b).replace(/\s+/g, ' ').trim();
+
+export const ACTIVE_STATUS_LIST = ['Em planejamento', 'Em execução', 'Em encerramento'];
+
+/** Sábado da "Semana N" do quadro Relatórios dos projetos (semana 0 = 15/02 a 21/02/2026). */
+export function apusWeekEndIso(n: number): string {
+  return new Date(Date.UTC(2026, 1, 21 + 7 * n)).toISOString().slice(0, 10);
+}
+
+/** Status do projeto da linha do APUS na semana dela (registro, datas do Histórico ou, sem nada, o Status Real atual). */
+export function apusRowStatus(resolve: ReturnType<typeof projectWeekResolver>, r: ApusRow): string {
+  return resolve(r.code, r.weekNumber, apusWeekEndIso(r.weekNumber)).status ?? r.status;
+}

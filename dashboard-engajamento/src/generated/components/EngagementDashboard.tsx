@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { WeekSummary, PersonWeek } from '@generated/lib/engagementMetrics';
 import type { StoredProjectItem, AbsenceDoc } from '@generated/models';
-import { applyFilter } from '@generated/lib/engagementMetrics';
+import { applyFilter, filterWeekByStatus } from '@generated/lib/engagementMetrics';
 import { formatBR, type TimeGranularity } from '@generated/lib/dates';
 import { BAND_LABELS, countBands, personBand, readableProjectName, type ScoreBand } from '@generated/lib/dashboardTheme';
 import { PersonProfileDrawer } from './PersonProfileDrawer';
@@ -18,6 +18,8 @@ import { CollapsibleCard } from './charts/CollapsibleCard';
 import { StatusBarChart } from './charts/StatusCharts';
 import { ManagerEngagementChart } from './charts/ManagerEngagementChart';
 import { SharedViewBar } from './dashboard/SharedViewBar';
+import { StatusPicker } from './StatusPicker';
+import { ACTIVE_STATUS_LIST } from '@generated/lib/projectWeekStatus';
 import type { SharedViewInput, SharedViewState } from '@generated/hooks/useSharedView';
 import type { ApusData } from '../../../server/apus';
 import { projectCode } from '@generated/lib/weeklySeries';
@@ -101,6 +103,10 @@ export function EngagementDashboard({
   }, [shared?.loaded, shared?.view]);
 
   const weekly = granularity === 'weekly';
+  // Status do projeto (na semana): vale para a aba inteira
+  const [statuses, setStatuses] = useState<string[]>(ACTIVE_STATUS_LIST);
+  const allStatuses = statuses.length === ACTIVE_STATUS_LIST.length;
+  const weeksByStatus = useMemo(() => (allStatuses ? weeks : weeks.map((w) => filterWeekByStatus(w, statuses))), [weeks, statuses, allStatuses]);
 
   // As faixas mudam entre Semanal e os demais períodos
   const selectedPeriodKey = period.selected?.key ?? '';
@@ -108,10 +114,9 @@ export function EngagementDashboard({
 
   // Semanal: a semana escolhida (padrão: a mais recente). Demais: o período escolhido.
   const currentWeek = useMemo(() => {
-    if (!weekly) return period.summary;
-    if (weeks.length === 0) return null;
-    return weeks.find((w) => w.weekKey === weekKey) ?? weeks[weeks.length - 1] ?? null;
-  }, [weekly, period.summary, weeks, weekKey]);
+    const base = !weekly ? period.summary : weeks.length === 0 ? null : weeks.find((w) => w.weekKey === weekKey) ?? weeks[weeks.length - 1] ?? null;
+    return base && !allStatuses ? filterWeekByStatus(base, statuses) : base;
+  }, [weekly, period.summary, weeks, weekKey, statuses, allStatuses]);
   const weeksCount = currentWeek?.evaluatedPeriodInfo?.weeksCount ?? 0;
   const emptyPeriod = !weekly && weeksCount === 0;
 
@@ -153,12 +158,12 @@ export function EngagementDashboard({
   // Afastamentos: só os das pessoas do recorte (projeto escolhido ou equipes de projeto), em qualquer semana
   const scopeEmails = useMemo(() => {
     const set = new Set<string>();
-    weeks.forEach((w) => w.people.forEach((p) => {
+    weeksByStatus.forEach((w) => w.people.forEach((p) => {
       const inScope = (project === 'all' ? p.activeProjects.length > 0 : p.activeProjects.includes(project)) && (manager === 'all' || p.managers.includes(manager));
       if (inScope && p.email) set.add(p.email.toLowerCase().trim());
     }));
     return set;
-  }, [weeks, project, manager]);
+  }, [weeksByStatus, project, manager]);
 
   const managerScope = useCallback(
     (p: PersonWeek) => (project === 'all' ? p.activeProjects.length > 0 : p.activeProjects.includes(project)) && (dept === 'all' || p.departments.includes(dept)),
@@ -223,6 +228,12 @@ export function EngagementDashboard({
         onPeriod={onPeriodChange}
       />
 
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span>Status do projeto na semana:</span>
+        <StatusPicker selected={statuses} onChange={setStatuses} />
+        {!allStatuses && <span>a aba inteira considera só projetos {statuses.join(' ou ')} em cada semana</span>}
+      </div>
+
       {shared && onApplyShared && (
         <SharedViewBar shared={shared} onApply={() => onApplyShared({
           weekKey: currentWeek.weekKey === weeks[weeks.length - 1]?.weekKey ? 'latest' : currentWeek.weekKey, project, dept,
@@ -234,7 +245,7 @@ export function EngagementDashboard({
       <CollapsibleCard title="Evolução semanal do engajamento" subtitle="% da equipe engajada em cada semana e média acumulada">
         <WeeklyTrendChart
           data={engagementSeries(
-            weeks,
+            weeksByStatus,
             (p) => (project === 'all' ? p.activeProjects.length > 0 : p.activeProjects.includes(project)) && (dept === 'all' || p.departments.includes(dept)) && (manager === 'all' || p.managers.includes(manager))
           )}
           barName="% engajada na semana"
