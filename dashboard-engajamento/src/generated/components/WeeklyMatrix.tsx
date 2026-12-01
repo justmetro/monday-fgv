@@ -20,7 +20,7 @@ export function WeeklyMatrix({ weeks }: { weeks: WeekSummary[] }) {
     <section className="bg-card rounded-lg soft-stack-card overflow-hidden">
       <div className="p-4 border-b border-border">
         <h3 className="text-lg font-normal tracking-[-0.025em] text-foreground">Progressão semana a semana</h3>
-        <p className="text-xs text-muted-foreground">Último acesso registrado em cada análise · cheio = engajado (ao menos um acesso na semana, de domingo a sábado)</p>
+        <p className="text-xs text-muted-foreground">Último acesso registrado em cada análise · cheio = engajado (acesso nos 7 dias antes da atualização)</p>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">

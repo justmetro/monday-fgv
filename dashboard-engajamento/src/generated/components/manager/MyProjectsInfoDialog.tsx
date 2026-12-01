@@ -11,7 +11,7 @@ const ITEMS: { term: string; text: string }[] = [
     term: 'Análises',
     text: 'soma, em cada projeto, das pessoas avaliadas. Quem está em mais de um projeto é contado em cada um.',
   },
-  { term: 'Presenças ativas', text: 'quantidade de análises em que a pessoa teve ao menos um acesso na semana.' },
+  { term: 'Presenças ativas', text: 'quantidade de análises em que a pessoa teve acesso nos 7 dias antes da atualização.' },
   { term: 'Score do projeto', text: 'presenças ativas do projeto dividido pelas análises do projeto.' },
   {
     term: 'Score médio',

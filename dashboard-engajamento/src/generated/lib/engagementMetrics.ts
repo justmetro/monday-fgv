@@ -88,11 +88,23 @@ function buildWeekRefs(records: EngagementRecord[], weekGroups: WeekGroupInput[]
   return out;
 }
 
-/** Semana ativa: ao menos um check gravado na semana ou último acesso dentro do intervalo do grupo. */
+/** Janela do engajamento: 7 dias antes da data da atualização (Date do grupo) até ela. */
+export const ENGAGED_WINDOW_DAYS = 7;
+function engagedWindow(w: WeekRef): { from: Date; to: Date } {
+  const to = new Date(w.ref.getFullYear(), w.ref.getMonth(), w.ref.getDate(), 23, 59, 59, 999);
+  const from = new Date(w.ref.getFullYear(), w.ref.getMonth(), w.ref.getDate() - ENGAGED_WINDOW_DAYS, 0, 0, 0, 0);
+  return { from, to };
+}
+
+/**
+ * Engajado na semana: último acesso nos 7 dias anteriores ao dia da atualização (Date do grupo), contando o próprio dia.
+ * Linha antiga sem último acesso: vale o check gravado na semana.
+ */
 function isEngagedIn(rec: EngagementRecord | undefined, w: WeekRef): boolean {
   if (!rec) return false;
-  if ((rec.checkedDays?.length ?? 0) > 0) return true;
-  return !!rec.lastAccess && rec.lastAccess >= w.start && rec.lastAccess <= w.end;
+  if (!rec.lastAccess) return (rec.checkedDays?.length ?? 0) > 0;
+  const { from, to } = engagedWindow(w);
+  return rec.lastAccess >= from && rec.lastAccess <= to;
 }
 
 export interface PersonPeriodScore {
@@ -307,7 +319,8 @@ function groupStatsForProjects(people: PersonWeek[], projectMetaMap: Map<string,
 
   return Array.from(projectPeopleMap.entries())
     .map(([projectName, personSet]) => {
-      const list = Array.from(personSet);
+      // Quem está afastado em todas as semanas da visão fica invisível: não entra no total do projeto
+      const list = Array.from(personSet).filter((p) => (p.projectWeeks[projectName]?.analyses ?? 0) > 0 || !p.activeAbsence);
       const totalPeople = list.length;
       const meta = projectMetaMap.get(projectName);
 
@@ -791,7 +804,8 @@ export function buildWeeks(
       const overallScore = calculatePersonScore(meta.email, recordsMap, upToRefWeeks, allAbsences);
 
       // Engajamento no critério semanal: ao menos um acesso no intervalo do grupo
-      const endOfWeek = weekRef.end;
+      // Dias sem acesso contados a partir do dia da atualização (Date do grupo)
+      const endOfWeek = engagedWindow(weekRef).to;
       const engagedWeekly = isEngagedIn(currentWeekRecord, weekRef);
 
       // Atributos de cada semana do período: a pessoa pode estar em projetos diferentes em semanas diferentes
