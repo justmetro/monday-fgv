@@ -37,7 +37,9 @@ export function apusWeekEndIso(n: number): string {
   return new Date(Date.UTC(2026, 1, 21 + 7 * n)).toISOString().slice(0, 10);
 }
 
-/** Status do projeto da linha do APUS na semana dela (registro, datas do Histórico ou, sem nada, o Status Real atual). */
+/** Status do projeto da linha do APUS na semana dela (Status Real da linha, registro, datas do Histórico ou, sem nada, o Status Real atual). */
 export function apusRowStatus(resolve: ReturnType<typeof projectWeekResolver>, r: ApusRow): string {
+  // Status Real gravado na linha da semana no quadro Relatórios dos projetos vale primeiro (é fixo por semana)
+  if (r.weekStatus) return r.weekStatus;
   return resolve(r.code, r.weekNumber, apusWeekEndIso(r.weekNumber)).status ?? r.status;
 }

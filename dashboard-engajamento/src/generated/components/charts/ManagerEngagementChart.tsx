@@ -51,7 +51,7 @@ export function ManagerEngagementChart({ data, scopeCode, selected, onSelect, sy
       .forEach((r) => {
         // Só semanas em que o projeto estava Em execução, para o gerente daquela semana
         const info = resolve(r.code, r.weekNumber, apusWeekEndIso(r.weekNumber));
-        const status = info.status ?? r.status;
+        const status = r.weekStatus || info.status || r.status;
         if (!statuses.includes(status)) return;
         const managers = info.managers.length ? info.managers : r.managers;
         managers.forEach((m) => {

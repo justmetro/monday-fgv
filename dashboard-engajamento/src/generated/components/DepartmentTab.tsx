@@ -14,6 +14,7 @@ import { ClassificationCard } from './dashboard/ClassificationCard';
 import { ProjectBarsCard } from './dashboard/ProjectBarsCard';
 import { PeopleScoreTable } from './dashboard/PeopleScoreTable';
 import { AbsenceListCard } from './dashboard/AbsenceListCard';
+import { NeverLoggedCard } from './dashboard/NeverLoggedCard';
 import { PeriodInfoLine } from './dashboard/PeriodInfoLine';
 import { PersonProfileDrawer } from './PersonProfileDrawer';
 import { WeeklyTrendChart } from './charts/WeeklyTrendChart';
@@ -198,6 +199,8 @@ export function DepartmentTab({ weeks, activeProjects, loading, granularity, onG
         onSelectPerson={(p) => { setFocusAbsence(false); setSelectedPerson(p); }}
         onRegisterAbsence={canManage ? (p) => { setFocusAbsence(true); setSelectedPerson(p); } : undefined}
       />
+
+      <NeverLoggedCard dept={dept} groups={currentWeek ? (weekly ? [currentWeek.groupName] : weeks.filter((w) => w.windowEnd.getTime() >= currentWeek.windowStart.getTime() && w.windowEnd.getTime() <= currentWeek.windowEnd.getTime() + 86400000).map((w) => w.groupName)) : []} />
 
       <AbsenceListCard weeks={weeks} absences={absences} canManage={canManage} onChanged={onAbsenceChanged}
         emails={emails} range={rangeOf(currentWeek)} scopeText={dept === 'all' ? 'toda a DGPE' : dept} />

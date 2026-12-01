@@ -15,6 +15,7 @@ import { isActivatedStatus } from '@generated/lib/userStatus';
 import { legacyChecks } from '@generated/lib/legacyBase';
 import { checksOnRule, dailyCheckRule, periodError } from '@generated/lib/weekPeriod';
 import { captureProjectWeek } from '../../../server/projectHistory';
+import { weekPendingCollection } from './pendingUsers';
 import {
   boardColumnRoles,
   engagementBoardId,
@@ -236,7 +237,7 @@ export const resetLegacyWeekForRewrite = createServerFn({ method: 'POST' })
 
 /** Passo 1: grava a semana na Base (uma linha por pessoa + semana, sem remover checks). */
 export const applyWeekToBase = createServerFn({ method: 'POST' })
-  .validator(z.object({ token: z.unknown().optional().transform(() => 'app' as string), groupName: groupSchema, analysisDate: isoSchema, weekStart: isoSchema, weekEnd: isoSchema, allowPeriodChange: z.boolean().optional(), rows: z.array(rowSchema).max(20000), deactivations: z.array(z.object({ name: z.string().max(500), email: z.string().max(500) })).max(20000).optional(), teamFromCsv: z.boolean().optional(), clientClaim: claimSchema }))
+  .validator(z.object({ token: z.unknown().optional().transform(() => 'app' as string), groupName: groupSchema, analysisDate: isoSchema, weekStart: isoSchema, weekEnd: isoSchema, allowPeriodChange: z.boolean().optional(), rows: z.array(rowSchema).max(20000), deactivations: z.array(z.object({ name: z.string().max(500), email: z.string().max(500) })).max(20000).optional(), teamFromCsv: z.boolean().optional(), pending: z.array(z.object({ name: z.string().max(500), email: z.string().max(500), department: z.string().max(500) })).max(5000).optional(), clientClaim: claimSchema }))
   .handler(async ({ data }) => {
     const session = await requireManager(data.clientClaim);
     await assertTokenOwner(session, data.token);
@@ -296,6 +297,11 @@ export const applyWeekToBase = createServerFn({ method: 'POST' })
     if (checksOf(dated) !== before || targets.size > 0) await markWeekPending(g, session);
     // Status e gerente de cada projeto no momento desta atualização (Histórico de Projetos); falha não impede a gravação
     try { await captureProjectWeek(g); } catch (e) { console.error('Registro de status dos projetos na semana', e); }
+    // Convites pendentes (nunca logaram) desta semana, à parte da Base
+    if (data.pending) {
+      try { await db.collection(weekPendingCollection).doc(normText(g).replace(/[^a-z0-9]+/g, '-')).set({ group: g, people: data.pending, updatedAt: new Date().toISOString() }); }
+      catch (e) { console.error('Registro de nunca logaram', e); }
+    }
     // Leitura de volta da Base: confirma desativadas e reativadas
     const back = (await loadBaseRows()).rows.filter((r) => normText(r.group) === gk);
     const backStatus = new Map(back.map((r) => [baseRowKey(r), isActivatedStatus(r.userStatus)]));
