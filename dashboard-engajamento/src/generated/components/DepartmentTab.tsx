@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { SharedViewBar } from './dashboard/SharedViewBar';
+import type { SharedViewInput, SharedViewState } from '@generated/hooks/useSharedView';
 import type { WeekSummary, PersonWeek } from '@generated/lib/engagementMetrics';
 import type { StoredProjectItem, AbsenceDoc } from '@generated/models';
 import { applyFilter } from '@generated/lib/engagementMetrics';
@@ -29,14 +31,22 @@ interface Props {
   absences: (AbsenceDoc & { id: string })[];
   onAbsenceChanged: () => void;
   canManage: boolean;
+  shared?: SharedViewState;
+  onApplyShared?: (part: Partial<SharedViewInput>) => void;
 }
 
 const deptsOf = (p: PersonWeek) => (p.departments.length ? p.departments : ['Sem departamento']);
 
 /** Engajamento de toda a DGPE (com ou sem projeto), por departamento. */
-export function DepartmentTab({ weeks, activeProjects, loading, granularity, onGranularityChange, period, onPeriodChange, absences, onAbsenceChanged, canManage }: Props) {
+export function DepartmentTab({ weeks, activeProjects, loading, granularity, onGranularityChange, period, onPeriodChange, absences, onAbsenceChanged, canManage, shared, onApplyShared }: Props) {
   const [weekKey, setWeekKey] = useState('latest');
   const [dept, setDept] = useState('all');
+  const sharedDone = useRef(false);
+  useEffect(() => {
+    if (sharedDone.current || !shared?.loaded) return;
+    sharedDone.current = true;
+    if (shared.view) { setWeekKey(shared.view.weekKey || 'latest'); setDept(shared.view.dgpeDept || 'all'); }
+  }, [shared?.loaded, shared?.view]);
   const [band, setBand] = useState<ScoreBand | null>(null);
   const [selectedPerson, setSelectedPerson] = useState<PersonWeek | null>(null);
   const [focusAbsence, setFocusAbsence] = useState(false);
@@ -111,6 +121,12 @@ export function DepartmentTab({ weeks, activeProjects, loading, granularity, onG
         weeks={weeks} weekKey={currentWeek.weekKey} onWeek={setWeekKey}
         periodOptions={period.options} periodKey={selectedPeriodKey} onPeriod={onPeriodChange}
       />
+
+      {shared && onApplyShared && (
+        <SharedViewBar shared={shared} onApply={() => onApplyShared({
+          weekKey: currentWeek.weekKey === weeks[weeks.length - 1]?.weekKey ? 'latest' : currentWeek.weekKey, dgpeDept: dept,
+        })} />
+      )}
 
       {!weekly && <PeriodInfoLine period={period.selected} weeksCount={weeksCount} />}
 

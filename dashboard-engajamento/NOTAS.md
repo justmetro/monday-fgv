@@ -28,3 +28,4 @@ Ajustes de 01/12/2026:
 - Afastamentos: a semana sai da conta quando o afastamento cobre todos os dias úteis dela (segunda a sexta); conferência pelo sábado da semana, não pela data da análise.
 - Equipe da semana: na atualização semanal, a equipe de cada pessoa é só a do CSV daquela atualização (vazia fica vazia), quando o CSV tem coluna de equipe.
 - Abas Engajamento e DGPE: card de destaque (azul) no topo.
+- Filtros padrão para todos (src/generated/server/sharedView.ts, coleção shared_view): administradores do monday (ou o dono) usam "Aplicar estes filtros para todos" nas abas Engajamento, DGPE e Painel do Gerente. Grava visão (semanal, mensal...), período, semana (a mais recente fica como "latest") e os filtros de projeto e departamento das abas. Cada pessoa recebe esses filtros ao abrir o app e pode mudar só na própria tela; "Remover padrão" apaga.

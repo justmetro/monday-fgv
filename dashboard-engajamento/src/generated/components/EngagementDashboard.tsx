@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { WeekSummary, PersonWeek } from '@generated/lib/engagementMetrics';
 import type { StoredProjectItem, AbsenceDoc } from '@generated/models';
 import { applyFilter } from '@generated/lib/engagementMetrics';
@@ -17,6 +17,8 @@ import { WeeklyTrendChart } from './charts/WeeklyTrendChart';
 import { CollapsibleCard } from './charts/CollapsibleCard';
 import { StatusBarChart } from './charts/StatusCharts';
 import { ManagerEngagementChart } from './charts/ManagerEngagementChart';
+import { SharedViewBar } from './dashboard/SharedViewBar';
+import type { SharedViewInput, SharedViewState } from '@generated/hooks/useSharedView';
 import type { ApusData } from '../../../server/apus';
 import { projectCode } from '@generated/lib/weeklySeries';
 import { engagementSeries, rangeOf, weekNumbersOf } from '@generated/lib/weeklySeries';
@@ -37,6 +39,8 @@ interface Props {
   weekGroupNames?: Record<string, string>;
   canManage?: boolean; // dono, admin ou PMO: gerencia afastamentos de qualquer pessoa
   apusData?: ApusData | null; // histórico do quadro Relatórios dos projetos
+  shared?: SharedViewState;
+  onApplyShared?: (part: Partial<SharedViewInput>) => void;
 }
 
 const DEFAULT_DEPT = 'Projeto';
@@ -77,7 +81,7 @@ export function EngagementDashboard({
   absences,
   onAbsenceChanged,
   weekGroupNames,
-  canManage = false, apusData }: Props) {
+  canManage = false, apusData, shared, onApplyShared }: Props) {
   const [focusAbsence, setFocusAbsence] = useState(false);
   const [weekKey, setWeekKey] = useState<string>('latest');
   const [project, setProject] = useState('all');
@@ -86,6 +90,15 @@ export function EngagementDashboard({
   const [band, setBand] = useState<ScoreBand | null>(null);
   const [manager, setManager] = useState('all');
   const [selectedPerson, setSelectedPerson] = useState<PersonWeek | null>(null);
+  // Filtros padrão para todos: aplicados uma vez ao abrir
+  const sharedDone = useRef(false);
+  useEffect(() => {
+    if (sharedDone.current || !shared?.loaded) return;
+    sharedDone.current = true;
+    const v = shared.view;
+    if (!v) return;
+    setWeekKey(v.weekKey || 'latest'); setProject(v.project || 'all'); setDept(v.dept || DEFAULT_DEPT);
+  }, [shared?.loaded, shared?.view]);
 
   const weekly = granularity === 'weekly';
 
@@ -209,6 +222,12 @@ export function EngagementDashboard({
         periodKey={selectedPeriodKey}
         onPeriod={onPeriodChange}
       />
+
+      {shared && onApplyShared && (
+        <SharedViewBar shared={shared} onApply={() => onApplyShared({
+          weekKey: currentWeek.weekKey === weeks[weeks.length - 1]?.weekKey ? 'latest' : currentWeek.weekKey, project, dept,
+        })} />
+      )}
 
       {!weekly && <PeriodInfoLine period={period.selected} weeksCount={weeksCount} />}
 
