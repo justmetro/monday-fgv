@@ -13,6 +13,7 @@ import { CollapsibleCard } from './charts/CollapsibleCard';
 import { SearchableSelect } from './SearchableSelect';
 import { ApusSection } from './ApusSection';
 import { StatusPicker } from './StatusPicker';
+import { MultiCheckSelect } from './MultiCheckSelect';
 import { ACTIVE_STATUS_LIST } from '@generated/lib/projectWeekStatus';
 import { useApus } from '@generated/hooks/useApus';
 
@@ -35,6 +36,7 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
   const [weekStart, setWeekStart] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [statuses, setStatuses] = useState<string[]>(ACTIVE_STATUS_LIST); // status do projeto na semana (APUS)
+  const [trendProjects, setTrendProjects] = useState<string[]>([]); // filtro do gráfico de evolução (vazio = todos)
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const poll = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -74,6 +76,17 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
       .map((r) => ({ ...r, prev: prev.get(r.workspaceId) ?? null, eng: engByCode.map.get(r.code) ?? null, board: boardByCode.get(r.code) ?? null }))
       .sort((a, b) => b.total - a.total || a.project.localeCompare(b.project));
   }, [view, weekStart, prevWeek, query, engByCode, activeCodes, boardByCode]);
+
+  // Projetos para o filtro da evolução semanal (código SGI -> nome), só os ativos considerados na aba
+  const trendOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    (view?.rows ?? []).forEach((r) => { if (r.code && (!activeCodes.size || activeCodes.has(r.code))) m.set(r.code, r.project); });
+    return [...m].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [view, activeCodes]);
+  const trendCodes = useMemo(() => {
+    if (trendProjects.length) return new Set(trendProjects);
+    return activeCodes.size ? activeCodes : undefined;
+  }, [trendProjects, activeCodes]);
 
   const totals = useMemo(() => {
     const all = (view?.rows ?? []).filter((r) => r.weekStart === weekStart && (!activeCodes.size || activeCodes.has(r.code)));
@@ -168,8 +181,12 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
             ))}
           </div>
 
-          <CollapsibleCard title="Evolução semanal das comunicações" subtitle="Updates e respostas somados por semana, com média acumulada">
-            <WeeklyTrendChart data={communicationSeries(view, activeCodes.size ? activeCodes : undefined)} barName="Mensagens na semana" lineName="Média acumulada" />
+          <CollapsibleCard
+            title="Evolução semanal das comunicações"
+            subtitle={`Updates e respostas somados por semana, com média acumulada · ${trendProjects.length ? `${trendProjects.length} projeto(s) selecionado(s)` : 'todos os projetos'}`}
+            actions={<MultiCheckSelect options={trendOptions} selected={trendProjects.length ? trendProjects : trendOptions.map((o) => o.value)} onChange={(v) => setTrendProjects(v.length === 0 || v.length === trendOptions.length ? [] : v)} noun={['projeto', 'projetos']} buttonClassName="h-8 min-w-[200px]" searchable />}
+          >
+            <WeeklyTrendChart data={communicationSeries(view, trendCodes)} barName="Mensagens na semana" lineName="Média acumulada" />
           </CollapsibleCard>
 
           <CollapsibleCard
