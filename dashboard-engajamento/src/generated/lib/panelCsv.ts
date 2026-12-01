@@ -24,6 +24,7 @@ export interface PanelCsvPlan {
   titleRowsIgnored: number;
   rows: StoredEngagementRow[]; // todas as pessoas ativadas da semana (vão para a Base)
   deactivations: { name: string; email: string }[]; // pessoas com linha na semana que vêm desativadas no CSV
+  pending: { name: string; email: string; department: string }[]; // convites pendentes (nunca logaram)
   deactivatedEmails: string[]; // e-mail (ou nome) das 10 primeiras
   reactivated: number; // linha da semana estava Desativado e o CSV traz Ativado
   updatedByStatus: Record<string, number>; // atualizadas, pelo status que a linha tinha na Base
@@ -142,6 +143,7 @@ export function buildPanelPlan(
   const discardedByLabel: Record<string, number> = {};
   const seen = new Set<string>();
   const rows: StoredEngagementRow[] = [];
+  const pending: { name: string; email: string; department: string }[] = [];
 
   matrix.slice(headerIdx + 1).forEach((row) => {
     if (row.map(normText).join('|') === headerKey) return; // cabeçalho repetido por grupo do export
@@ -152,6 +154,10 @@ export function buildPanelPlan(
     const name = (row[0] ?? '').trim();
     const email = extractEmail(emailIdx >= 0 ? row[emailIdx] : '') || (name.includes('@') ? extractEmail(name) : '');
     if (!isActivatedStatus(row[statusIdx])) {
+      // Convite pendente: ainda não entrou na plataforma (nunca logou); fica registrado à parte
+      if (normText(row[statusIdx] ?? '').startsWith('pendente')) {
+        pending.push({ name: name || email, email, department: deptIdx >= 0 ? (row[deptIdx] ?? '').trim() : '' });
+      }
       // Desativado/convite/vazio: só atualiza quem JÁ tem linha nesta semana; senão ignora (nada é criado)
       const ek = emailKeyOf(email);
       const prevRow = ek ? existingByEmail.get(ek) : existing.get(baseRowKey({ name: name || email, email: '', group: groupName.trim() }));
@@ -220,7 +226,7 @@ export function buildPanelPlan(
   return {
     ok: true,
     plan: {
-      deactivations, deactivatedEmails: deactivations.slice(0, 10).map((d) => d.email || d.name), reactivated, updatedByStatus,
+      deactivations, pending, deactivatedEmails: deactivations.slice(0, 10).map((d) => d.email || d.name), reactivated, updatedByStatus,
       rowsRead, discardedByStatus, discardedByLabel, duplicatesInCsv, titleRowsIgnored, rows,
       toCreate, toUpdate, unchanged, checksToMark, checksByWeekday, outsideWeek, noLastAccess,
       weekday, lateAnalysis: rule.late, noCheckDay: !rule.day, weekRangeLabel: `${brDate(weekStartIso)} a ${brDate(weekEndIso)}`, weekStartIso, weekEndIso,

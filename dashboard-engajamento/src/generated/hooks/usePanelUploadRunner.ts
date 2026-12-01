@@ -147,7 +147,7 @@ export function usePanelUploadRunner(clientClaim: Claim, onFinished: () => void)
         let baseResult: NonNullable<RunState['base']>;
         try {
           void persistSettings(args.settings);
-          baseResult = await applyWeekToBase({ data: { token: args.token, groupName: args.groupName, analysisDate: args.analysisDate, weekStart: args.weekStart, weekEnd: args.weekEnd, allowPeriodChange: args.allowPeriodChange, rows: plan.rows, deactivations: plan.deactivations, teamFromCsv: Boolean(plan.teamHeader), clientClaim } });
+          baseResult = await applyWeekToBase({ data: { token: args.token, groupName: args.groupName, analysisDate: args.analysisDate, weekStart: args.weekStart, weekEnd: args.weekEnd, allowPeriodChange: args.allowPeriodChange, rows: plan.rows, deactivations: plan.deactivations, teamFromCsv: Boolean(plan.teamHeader), pending: plan.pending, clientClaim } });
         } catch (e) {
           resolve(`A Base não foi gravada: ${(e as Error).message}`);
           return;
