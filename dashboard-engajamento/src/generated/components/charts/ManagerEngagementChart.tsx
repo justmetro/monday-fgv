@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { ApusData } from '../../../../server/apus';
+import type { ApusData, ApusRow } from '../../../../server/apus';
 import { CollapsibleCard } from './CollapsibleCard';
 import { MultiCheckSelect } from '../MultiCheckSelect';
 import type { ProjectStatusData } from '../../../../server/projectHistory';
@@ -45,6 +45,7 @@ export function ManagerEngagementChart({ data, scopeCode, selected, onSelect, sy
     const set = new Set((picked ?? []).map(Number));
     const resolve = projectWeekResolver(statusData ?? null, data?.rows ?? []);
     const vals = new Map<string, { v: number[]; weeks: Set<number> }>();
+    const detail: { manager: string; row: ApusRow; status: string }[] = [];
     (data?.rows ?? [])
       .filter((r) => set.has(r.weekNumber) && r.pctEngaged !== null && (!scopeCode || r.code === scopeCode))
       .forEach((r) => {
@@ -58,11 +59,20 @@ export function ManagerEngagementChart({ data, scopeCode, selected, onSelect, sy
           cur.v.push(r.pctEngaged as number);
           cur.weeks.add(r.weekNumber);
           vals.set(m, cur);
+          detail.push({ manager: m, row: r, status });
         });
       });
-    return [...vals].map(([name, { v, weeks }]) => ({ name, value: Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10, weeks: v.length, weeksLabel: weeksText([...weeks]) }))
+    const bars = [...vals].map(([name, { v, weeks }]) => ({ name, value: Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10, weeks: v.length, weeksLabel: weeksText([...weeks]) }))
       .sort((a, b) => a.value - b.value);
+    return Object.assign(bars, { detail });
   }, [data, picked, scopeCode, statusData, statuses]);
+  // Linhas do quadro que formam a média (do gerente clicado ou de todos)
+  const [shown, setShown] = useState(40);
+  const detailRows = useMemo(() => {
+    const list = chart.detail.filter((d) => selected === 'all' || d.manager === selected);
+    return list.sort((a, b) => a.manager.localeCompare(b.manager) || a.row.team.localeCompare(b.row.team) || b.row.weekNumber - a.row.weekNumber);
+  }, [chart, selected]);
+  useEffect(() => setShown(40), [selected]);
   const below = chart.filter((d) => d.value < MIN).length;
 
   return (
@@ -95,17 +105,47 @@ export function ManagerEngagementChart({ data, scopeCode, selected, onSelect, sy
           </ResponsiveContainer>
         </div>
       )}
-      {chart.length > 0 && (
-        <details className="mt-3 text-xs">
-          <summary className="cursor-pointer text-muted-foreground">Semanas consideradas por gerente</summary>
-          <ul className="mt-2 grid gap-1 sm:grid-cols-2">
-            {[...chart].sort((a, b) => a.name.localeCompare(b.name)).map((d) => (
-              <li key={d.name} className="text-foreground">
-                {d.name}: <span className="text-muted-foreground">{d.value.toLocaleString('pt-BR')}% · {d.weeksLabel} · {d.weeks} projetos-semana</span>
-              </li>
-            ))}
-          </ul>
-        </details>
+      {detailRows.length > 0 && (
+        <div className="mt-4">
+          <p className="mb-2 text-xs text-muted-foreground">
+            {selected === 'all' ? 'Projetos-semana que formam as médias (clique numa barra para ver só um gerente)' : `${selected}: projetos-semana que formam a média`} · {detailRows.length} linhas do quadro Relatórios dos projetos, grupo Equipes - Por Semana
+          </p>
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="w-full text-xs">
+              <thead className="bg-muted/50 text-muted-foreground">
+                <tr className="text-left">
+                  {selected === 'all' && <th className="px-3 py-2 font-medium">Gerente</th>}
+                  <th className="px-3 py-2 font-medium">Elemento</th>
+                  <th className="px-3 py-2 font-medium">Semana de referência</th>
+                  <th className="px-3 py-2 font-medium">Status na semana</th>
+                  <th className="px-3 py-2 text-right font-medium"># usuários engajados</th>
+                  <th className="px-3 py-2 text-right font-medium">Usuários totais</th>
+                  <th className="px-3 py-2 text-right font-medium">% usuários engajados</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detailRows.slice(0, shown).map((d, i) => (
+                  <tr key={`${d.manager}-${d.row.team}-${d.row.weekNumber}-${i}`} className="border-t border-border">
+                    {selected === 'all' && <td className="px-3 py-2">{d.manager}</td>}
+                    <td className="px-3 py-2">{d.row.team}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{d.row.weekLabel}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{d.status}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{d.row.engaged ?? '—'}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{d.row.users || '—'}</td>
+                    <td className={`px-3 py-2 text-right tabular-nums ${(d.row.pctEngaged ?? 0) < MIN ? 'text-destructive font-medium' : ''}`}>
+                      {d.row.pctEngaged === null ? '—' : `${Math.round(d.row.pctEngaged * 10) / 10}%`.replace('.', ',')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {detailRows.length > shown && (
+            <button type="button" onClick={() => setShown((n) => n + 60)} className="mt-2 text-xs text-muted-foreground underline">
+              Mostrar mais ({detailRows.length - shown} restantes)
+            </button>
+          )}
+        </div>
       )}
     </CollapsibleCard>
   );
