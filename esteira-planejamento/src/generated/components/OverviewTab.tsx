@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { FileBarChart } from 'lucide-react';
+const RelatorioMensal = lazy(() => import('@generated/components/indicadores/RelatorioMensal').then((m) => ({ default: m.RelatorioMensal })));
 import { AbrirFechando } from '@generated/components/AbrirProjeto';
 import { type PeriodoGlobal, noPeriodo, rotuloPeriodoGlobal } from '@generated/lib/periodo';
 import type { Changes } from '@generated/server/projetos';
@@ -95,6 +97,7 @@ export function OverviewTab({ items: todos, concluidos, mostrar, opcoesStatus, s
     return { planejados };
   }, [concluidos, periodo]);
   const rotulo = rotuloPeriodoGlobal(periodo);
+  const [relatorio, setRelatorio] = useState(false);
   const [ordemFunil, setOrdemFunil] = useState<'esteira' | 'qtd'>('esteira');
   const [drill, setDrill] = useState<{ dim: Dim; label: string } | null>(null);
   const [drillLista, setDrillLista] = useState<ListaDrill | null>(null);
@@ -141,7 +144,16 @@ export function OverviewTab({ items: todos, concluidos, mostrar, opcoesStatus, s
     <div className="flex flex-col gap-4">
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
         <SemEixoUf items={items} />
+        <button type="button" onClick={() => setRelatorio(true)}
+          className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-[hsl(var(--primary)/0.88)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-8">
+          <FileBarChart className="size-4" aria-hidden /> Relatório do mês
+        </button>
       </div>
+      {relatorio && (
+        <Suspense fallback={null}>
+          <RelatorioMensal items={concluidos} periodo={periodo} onClose={() => setRelatorio(false)} />
+        </Suspense>
+      )}
       <Destaques items={items} status={s.status} planejados={metas.planejados.length} rotuloPeriodo={rotulo}
         medianaDias={tempo.mediana === null ? '—' : fmtDias1(tempo.mediana)}
         ativos={s.composicao.ativos} finalizados={s.composicao.finalizados}

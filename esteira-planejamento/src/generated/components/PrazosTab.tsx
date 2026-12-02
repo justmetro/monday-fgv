@@ -151,12 +151,12 @@ export function PrazosTab({ items, onOpen }: { items: Projeto[]; onOpen: (p: Pro
       <Panel>
         <TabelaScroll>
           <table className="w-full min-w-[920px] border-collapse text-left text-[13px]">
-            <thead className="sticky top-0 bg-[hsl(var(--surface-chrome))] text-xs text-muted-foreground">
+            <thead className="sticky top-0 bg-[hsl(var(--surface-chrome))] text-sm text-foreground">
               <tr className="border-b border-border">
-                <th className="px-3 py-2 font-medium">Projeto</th>
-                <th className="w-[9%] px-3 py-2 font-medium"><span className="inline-flex items-center gap-1">Avanço <InfoDica texto={AVANCO_REGRA} /></span></th>
-                <th className="w-[20%] px-3 py-2 font-medium">Planejamento</th>
-                <th className="w-[20%] px-3 py-2 font-medium">Registro SGI</th>
+                <th className="px-3 py-2.5 font-semibold">Projeto</th>
+                <th className="w-[9%] px-3 py-2.5 font-semibold"><span className="inline-flex items-center gap-1">Avanço <InfoDica texto={AVANCO_REGRA} /></span></th>
+                <th className="w-[20%] px-3 py-2.5 font-semibold">Planejamento</th>
+                <th className="w-[20%] px-3 py-2.5 font-semibold">Registro SGI</th>
                 <th className="w-[20%] px-3 py-2 font-medium">Dimensionamento</th>
               </tr>
             </thead>

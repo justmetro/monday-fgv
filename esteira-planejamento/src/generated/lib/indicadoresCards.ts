@@ -1,5 +1,6 @@
 import { fmtBRL, fmtPct } from '@generated/lib/format';
 import { RECORTES } from '@generated/lib/finance';
+import { IT_LABEL } from '@generated/lib/metricas';
 import { type Indicadores, METAS, REGRAS, variacao, variacaoPp } from '@generated/lib/indicadores';
 
 export interface LinhaCard { label: string; valor: string }
@@ -52,9 +53,9 @@ export function montarCards(ind: Indicadores, ant: Indicadores | null): CardInd[
   for (const k of ['it11', 'it12'] as const) {
     const x = ind[k];
     out.push({
-      k, grupo: 'Prazos', label: k === 'it11' ? 'Conclusão do planejamento em até 15 dias' : 'Registro no SGI em até 21 dias',
+      k, grupo: 'Prazos', label: IT_LABEL[k],
       regra: REGRAS[k], valor: fmtPct(x.pct),
-      meta: { texto: `Meta ${METAS[k]}% · ${k === 'it11' ? 'IT1.1' : 'IT1.2'}`, ok: x.pct === null ? null : x.pct >= METAS[k] },
+      meta: { texto: `Meta ${METAS[k]}%`, ok: x.pct === null ? null : x.pct >= METAS[k] },
       linhas: [
         { label: 'No prazo', valor: String(x.ok) },
         { label: 'Fora do prazo', valor: String(x.n - x.ok) },

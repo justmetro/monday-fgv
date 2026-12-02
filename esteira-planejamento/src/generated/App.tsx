@@ -6,8 +6,7 @@ import { comTransicao, piscar, useTabIndicator } from '@generated/components/fx/
 import { TooltipProvider } from '@components/ui/tooltip';
 import { useSalvarProjeto } from '@generated/hooks/useSalvarProjeto';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { AlertTriangle, ArrowRightLeft, BarChart3, LayoutGrid, CalendarClock, Wallet, ListTodo, RotateCw, UserX, Sun, Moon } from 'lucide-react';
-const IndicadoresTab = lazy(() => import('@generated/components/indicadores/IndicadoresTab').then((m) => ({ default: m.IndicadoresTab })));
+import { AlertTriangle, ArrowRightLeft, LayoutGrid, CalendarClock, Wallet, ListTodo, RotateCw, UserX, Sun, Moon } from 'lucide-react';
 import { baseResAcumulado } from '@generated/lib/resAcumulado';
 import type { Sub } from '@generated/components/alocacao/AlocacaoTab';
 const AlocacaoTab = lazy(() => import('@generated/components/alocacao/AlocacaoTab').then((m) => ({ default: m.AlocacaoTab })));
@@ -41,7 +40,6 @@ const ABAS: { key: Aba; label: string; icon: typeof LayoutGrid }[] = [
   { key: 'prazos', label: 'Projetos', icon: CalendarClock },
   { key: 'financeiro', label: 'Financeiro', icon: Wallet },
   { key: 'sgi', label: 'Status SGI', icon: ListTodo },
-  { key: 'indicadores', label: 'Indicadores', icon: BarChart3 },
   { key: 'alocacao', label: 'Gestão Alocação de Gerentes', icon: ArrowRightLeft },
 ];
 
@@ -51,7 +49,6 @@ const REF_PERIODO: Partial<Record<Aba, string>> = {
   prazos: 'data prevista das etapas (prazos); projetos sem prazo sempre aparecem',
   financeiro: 'Data de Assinatura (tabela) e ano da base Res. Acumulado (resumo)',
   sgi: 'Data de Assinatura',
-  indicadores: 'ano da base Res. Acumulado',
   alocacao: 'data do Último Produto Previsto',
 };
 
@@ -61,7 +58,6 @@ const REGRA_ABA: Partial<Record<Aba, string>> = {
   prazos: 'Projetos: projetos com alguma etapa com prazo no período, mais os projetos sem prazo calculado (farol “Sem data”).',
   financeiro: 'Financeiro: tabela pela Data de Assinatura (não assinados no ano corrente); resumo do ano pela base Res. Acumulado.',
   sgi: 'Status SGI: só o grupo Esteira do 02.01, sem “Despriorizado”; ano da Data de Assinatura; não assinados aparecem no ano corrente.',
-  indicadores: 'Indicadores: base Res. Acumulado do ano (Início Planejamento 01/01–15/12, Conclusão até 31/12), comparada ao ano anterior.',
   alocacao: 'Gestão Alocação de Gerentes: ano do Último Produto Previsto (a Esteira de Projetos não é filtrada).',
 };
 
@@ -96,7 +92,8 @@ function LoadingSkeleton() {
 export default function App() {
   const search = useSearch({ from: '/_app/' });
   const navigate = useNavigate({ from: '/' });
-  const aba: Aba = search.aba ?? 'geral';
+  // The Indicadores tab was removed (its content moved to Visão geral); old links fall back to Visão geral.
+  const aba: Aba = !search.aba || search.aba === 'indicadores' ? 'geral' : search.aba;
   const sub: Sub = search.sub ?? 'disponibilidade';
   // Default = current year: re-evaluated every minute so the default follows the calendar on 1 January.
   const [anoHoje, setAnoHoje] = useState(() => new Date().getFullYear());
@@ -181,7 +178,6 @@ export default function App() {
       !(st(p) === 'Pausado' && !filtros.includePausado)).length;
     if (aba === 'prazos') return itemsPrazos.length;
     if (aba === 'sgi') return itemsSgi.length;
-    if (aba === 'indicadores') return resAcum.items.length;
     if (aba === 'financeiro') return itemsFin.filter((p) => st(p) !== 'Pausado').length;
     // Alocação works on its own base (every 02.01 item, minus cancelled — see montarAlocacao).
     if (aba === 'alocacao') return contagemAloc ?? baseBruta.length;
@@ -335,7 +331,6 @@ export default function App() {
             {aba === 'geral' && <OverviewTab items={items} concluidos={concluidos} mostrar={{ 'Novo Cadastro - 30 a 45 dias': filtros.includeNovo30, 'Novo Cadastro - 45 a 60 dias': filtros.includeNovo45, Pausado: filtros.includePausado }} opcoesStatus={edicao.res?.opts.statusPlanejamento ?? OPT.statusPlanejamento} salvar={salvar} baseSnapshot={baseSnapshot} periodo={periodo} resAcum={resAcum} />}
             {aba === 'prazos' && <PrazosTab items={itemsPrazos} onOpen={setAberto} />}
             {aba === 'financeiro' && <FinanceiroTab items={itemsFin} resAcum={resAcum} onOpen={setAberto} />}
-            {aba === 'indicadores' && <IndicadoresTab items={concluidos} res={resAcum} periodo={periodo} />}
             {aba === 'sgi' && <StatusSgiTab items={itemsSgi} opcoes={(edicao.res?.opts.statusSgi ?? OPT.statusSgi).filter((o) => o !== 'Despriorizado')} onOpen={setAberto} salvar={salvar} />}
             {aba === 'alocacao' && (
               <AlocacaoTab base={baseBruta} mapaState={mapaGerentes} sub={sub} setSub={(s: Sub) => comTransicao(() => navigate({ search: (prev) => ({ aba: 'alocacao', sub: s, per: prev.per }) }))}

@@ -97,11 +97,11 @@ export function ProjectView({ p }: { p: Projeto }) {
         </ul>
       </Bloco>
 
-      <Bloco titulo="Indicadores IT">
-        <dl className="grid grid-cols-4 gap-px overflow-hidden rounded-[var(--radius-md)] border border-border bg-border">
+      <Bloco titulo="Indicadores de resultado">
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[var(--radius-md)] border border-border bg-border">
           {IT_KEYS.map((k) => (
             <div key={k} className="bg-card px-3 py-2">
-              <dt className="text-[11px] text-muted-foreground">{IT_LABEL[k]}</dt>
+              <dt className="text-[11px] leading-tight text-muted-foreground">{IT_LABEL[k]}</dt>
               <dd className="tnum mt-0.5 text-base font-light text-foreground">{fmtIt(itValor(p[k]))}</dd>
             </div>
           ))}

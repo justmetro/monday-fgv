@@ -12,6 +12,8 @@ import { type DadosExport, type Grafico, baixarPdf, baixarPpt, capturar } from '
 import { CardsIndicadores } from '@generated/components/indicadores/CardsIndicadores';
 import { OrcPlanMes, PALETA_IMPRESSAO, Quadro, SaldoMes, StatusBarras } from '@generated/components/indicadores/Graficos';
 import { TabelaRelatorio } from '@generated/components/indicadores/TabelaRelatorio';
+import { bucketsAte, serieDe } from '@generated/lib/evolucao';
+import { EVOL_IMPRESSAO, EvolucaoEmpilhada } from '@generated/components/overview/EvolucaoEmpilhada';
 
 const TITULO = 'Relatório mensal · Esteira de Planejamento';
 const btn = 'inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] border border-input bg-card px-3 text-[13px] text-foreground hover:bg-[hsl(var(--surface-2))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 md:h-8';
@@ -25,7 +27,7 @@ export function RelatorioMensal({ items, periodo, onClose }: { items: Projeto[];
   const inicial = periodo?.tipo === 'meses' && periodo.meses.length === 1 && periodo.meses[0] ? periodo.meses[0] : somaMes(mesKey(hoje), -1);
   const [mes, setMes] = useState(inicial);
   const [exportando, setExportando] = useState<'pdf' | 'ppt' | null>(null);
-  const refs = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
+  const refs = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -46,7 +48,9 @@ export function RelatorioMensal({ items, periodo, onClose }: { items: Projeto[];
   const meses = useMemo(() => mesesDoAno(ano).filter((m) => m <= mes), [ano, mes]);
   const serie = useMemo(() => porMes(base, meses), [base, meses]);
   const linhas = useMemo(() => linhasRelatorio(base), [base]);
-  const titulos = [`Orçado × Planejado por mês (jan–${rotuloMesLongo(mes)})`, `Saldo por mês (jan–${rotuloMesLongo(mes)})`, `Distribuição por status · ${rotuloMesLongo(mes)}`];
+  // Esteira accumulated January → chosen month (same stacked view as the Visão geral and the monthly report slide).
+  const evolucao = useMemo(() => serieDe(items, [], bucketsAte(mes)), [items, mes]);
+  const titulos = [`Evolução da esteira de planejamento (jan–${rotuloMesLongo(mes)}, acumulado)`, `Orçado × Planejado por mês (jan–${rotuloMesLongo(mes)})`, `Saldo por mês (jan–${rotuloMesLongo(mes)})`, `Distribuição por status · ${rotuloMesLongo(mes)}`];
 
   const exportar = async (tipo: 'pdf' | 'ppt') => {
     setExportando(tipo);
@@ -97,9 +101,13 @@ export function RelatorioMensal({ items, periodo, onClose }: { items: Projeto[];
         <CardsIndicadores cards={cards} rotAnt={rotuloMesLongo(mesAnt)} />
 
         <div className="flex flex-col gap-4 overflow-x-auto">
-          <Quadro ref={refs[0]} titulo={titulos[0] ?? ''} className={quadro}><OrcPlanMes dados={serie} p={PALETA_IMPRESSAO} altura={320} animar={false} /></Quadro>
-          <Quadro ref={refs[1]} titulo={titulos[1] ?? ''} className={quadro}><SaldoMes dados={serie} p={PALETA_IMPRESSAO} altura={280} animar={false} /></Quadro>
-          <Quadro ref={refs[2]} titulo={titulos[2] ?? ''} className={quadro}><StatusBarras dados={ind.porStatus} p={PALETA_IMPRESSAO} animar={false} /></Quadro>
+          <Quadro ref={refs[0]} titulo={titulos[0] ?? ''} className={quadro}
+            nota="Verde: projetos com planejamento concluído desde janeiro, somados mês a mês. Laranja: projetos ainda em planejamento no fim de cada mês.">
+            <EvolucaoEmpilhada dados={evolucao} p={EVOL_IMPRESSAO} altura={340} animar={false} />
+          </Quadro>
+          <Quadro ref={refs[1]} titulo={titulos[1] ?? ''} className={quadro}><OrcPlanMes dados={serie} p={PALETA_IMPRESSAO} altura={320} animar={false} /></Quadro>
+          <Quadro ref={refs[2]} titulo={titulos[2] ?? ''} className={quadro}><SaldoMes dados={serie} p={PALETA_IMPRESSAO} altura={280} animar={false} /></Quadro>
+          <Quadro ref={refs[3]} titulo={titulos[3] ?? ''} className={quadro}><StatusBarras dados={ind.porStatus} p={PALETA_IMPRESSAO} animar={false} /></Quadro>
         </div>
 
         <section>
