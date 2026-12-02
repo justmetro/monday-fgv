@@ -12,8 +12,8 @@ export function resumoMes(mes: string, ind: Indicadores, ant: Indicadores | null
   let s = `Até ${rotuloMesLongo(mes)}, ${plural(ind.n, 'projeto está', 'projetos estão')} na base Res. Acumulado do ano (início e conclusão do planejamento até o fim do mês), com orçado ${fmtBRL(f.orc)}, planejado ${fmtBRL(f.plan)} e saldo ${fmtBRL(f.saldo)} (${fmtPct(f.pct)}).`;
   s += neg.n ? ` ${plural(neg.n, 'projeto está', 'projetos estão')} com saldo total negativo, somando ${fmtBRL(neg.soma)}.` : ' Nenhum projeto com saldo total negativo.';
   if (ind.semOrc.total) s += ` ${plural(ind.semOrc.total, 'projeto aparece', 'projetos aparecem')} sem orçamento.`;
-  if (ind.it11.pct !== null) s += ` Conclusão do planejamento em até 15 dias (IT1.1): ${fmtPct(ind.it11.pct)}, meta ${METAS.it11}%.`;
-  if (ind.it12.pct !== null) s += ` Registro no SGI em até 21 dias (IT1.2): ${fmtPct(ind.it12.pct)}, meta ${METAS.it12}%.`;
+  if (ind.it11.pct !== null) s += ` Aderência ao prazo de planejamento (até 15 dias): ${fmtPct(ind.it11.pct)}, meta ${METAS.it11}%.`;
+  if (ind.it12.pct !== null) s += ` Aderência ao prazo de registro no SGI (até 21 dias): ${fmtPct(ind.it12.pct)}, meta ${METAS.it12}%.`;
   if (ant) {
     const d = (a: number, b: number) => (b ? `${a >= b ? '+' : ''}${fmtPct(((a - b) / Math.abs(b)) * 100)}` : 'sem base');
     s += ` Em relação a ${rotuloMesLongo(mesAnt)}: ${plural(ant.n, 'projeto', 'projetos')} até o mês anterior; orçado ${d(f.orc, ant.fin.total.orc)}, saldo ${d(f.saldo, ant.fin.total.saldo)}.`;

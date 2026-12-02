@@ -52,6 +52,8 @@ export interface Ponto {
   entradas: number;
   saidas: number;
   emPlanejamento: number;
+  /** Projects with Conclusão do Planejamento from the first bucket up to the end of this one (cumulative). */
+  concluidosAcum: number;
   saldoTotal: number | null;
   saldoInsumo: number | null;
   saldoEquipe: number | null;
@@ -63,7 +65,21 @@ export interface Ponto {
  * snapshots (latest snapshot inside the bucket), so they only exist from the first snapshot on.
  */
 export function serie(items: Projeto[], snaps: SnapshotSemanal[], g: Granularidade): Ponto[] {
-  return buckets(g).map((b) => {
+  return serieDe(items, snaps, buckets(g));
+}
+
+/** Months January → `ate` (yyyy-mm) of that year, as buckets (monthly report). */
+export function bucketsAte(ate: string): Bucket[] {
+  const ano = Number(ate.slice(0, 4));
+  return Array.from({ length: Number(ate.slice(5)) }, (_, i) => {
+    const ini = new Date(ano, i, 1);
+    return { key: `${ano}-${i + 1}`, rotulo: `${MESES[i]}/${String(ano).slice(2)}`, ini, fim: new Date(ano, i + 1, 0, 23, 59, 59) };
+  });
+}
+
+export function serieDe(items: Projeto[], snaps: SnapshotSemanal[], bs: Bucket[]): Ponto[] {
+  const ini0 = bs[0]?.ini ?? new Date(0);
+  return bs.map((b) => {
     const s = [...snaps].filter((x) => em(toDate(x.inicioSemana), b)).sort((a, c) => a.semana.localeCompare(c.semana)).pop();
     return {
       rotulo: b.rotulo,
@@ -74,6 +90,7 @@ export function serie(items: Projeto[], snaps: SnapshotSemanal[], g: Granularida
         const fim = toDate(p.conclusoDoPlanejamento);
         return !!ini && ini <= b.fim && (!fim || fim > b.fim);
       }).length,
+      concluidosAcum: items.filter((p) => { const d = toDate(p.conclusoDoPlanejamento); return !!d && d >= ini0 && d <= b.fim; }).length,
       saldoTotal: s?.saldoTotal ?? null,
       saldoInsumo: s?.saldoInsumo ?? null,
       saldoEquipe: s?.saldoEquipe ?? null,

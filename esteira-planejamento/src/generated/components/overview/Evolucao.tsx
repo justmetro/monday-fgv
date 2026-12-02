@@ -8,12 +8,12 @@ import { type Granularidade, historicoDesde, metricasAtuais, serie } from '@gene
 import { snapshotsSemanais } from '@generated/models';
 import { listarSnapshots, gravarSnapshot } from '@generated/server/snapshots';
 import { Panel, InfoDica } from '@generated/components/ui-bits';
+import { EvolucaoEmpilhada } from '@generated/components/overview/EvolucaoEmpilhada';
 
 type Metrica = 'fluxo' | 'saldo';
-const METRICAS: { k: Metrica; label: string }[] = [{ k: 'fluxo', label: 'Em planejamento' }, { k: 'saldo', label: 'Saldo financeiro' }];
+const METRICAS: { k: Metrica; label: string }[] = [{ k: 'fluxo', label: 'Esteira acumulada' }, { k: 'saldo', label: 'Saldo financeiro' }];
 const NOVOS = 'Novos projetos na esteira de planejamento';
 const CONCLUIDOS = 'Projetos com planejamento concluído e validado no SGI';
-const dec = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 const seg = (on: boolean) => cn('h-11 rounded-[var(--radius-sm)] px-2.5 text-xs md:h-7', on ? 'bg-[hsl(var(--surface-3))] text-foreground' : 'text-muted-foreground hover:text-foreground');
 
 function Comparativo({ label, atual, anterior, fmt, regra, menorMelhor, escopo }: {
@@ -83,32 +83,35 @@ export function Evolucao({ items, baseSnapshot }: { items: Projeto[]; baseSnapsh
         <Comparativo label={`${CONCLUIDOS} · ${fechado}`} atual={ult?.saidas ?? null} anterior={ant?.saidas ?? null} fmt={(v) => fmtInt(v)}
           escopo="Filtros do topo aplicados"
           regra={`${CONCLUIDOS}: projetos com Conclusão do Planejamento no último ${per} fechado (${fechado}), comparado ao ${per} anterior. O ${per} atual (parcial) não aparece. Filtros do topo aplicados.`} />
-        <Comparativo label={`Saldo total · ${fechado}`} atual={ult?.saldoTotal ?? null} anterior={ant?.saldoTotal ?? null} fmt={(v) => fmtBRLCompact(v)}
+        <Comparativo label={`Saldo total (equipe + insumos) · ${fechado}`} atual={ult?.saldoTotal ?? null} anterior={ant?.saldoTotal ?? null} fmt={(v) => fmtBRLCompact(v)}
           escopo="Esteira inteira, sem filtros"
-          regra={`R$ Saldo Total (mesma base do Financeiro) no último retrato semanal do ${per} fechado. ${ESTEIRA}`} />
+          regra={`Saldo total = saldo de equipe + saldo de insumos (Orçado − Planejado; mesma base do Financeiro), no último retrato semanal do ${per} fechado. ${ESTEIRA}`} />
       </div>
       <div className="flex flex-wrap gap-1 px-4 pt-3">
         {METRICAS.map((x) => <button key={x.k} type="button" aria-pressed={m === x.k} className={seg(m === x.k)} onClick={() => setM(x.k)}>{x.label}</button>)}
       </div>
-      <figure className="m-0 h-64 px-2 pb-3 pt-2" aria-label={`Evolução da esteira: ${METRICAS.find((x) => x.k === m)?.label} por ${per}`}>
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={grafico} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-            <CartesianGrid stroke="hsl(var(--border))" vertical={false} />
-            <XAxis dataKey="rotulo" tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} width={m === 'saldo' ? 64 : 36}
-              tickFormatter={(v: number) => (m === 'saldo' ? fmtBRLCompact(v) : dec.format(v))} />
-            <Tooltip contentStyle={{ background: 'hsl(var(--popover))', border: '1px solid hsl(var(--border))', borderRadius: 8, fontSize: 12 }}
-              formatter={(v) => (typeof v === 'number' ? (m === 'saldo' ? fmtBRLCompact(v) : dec.format(v)) : '—')} />
-            <Legend wrapperStyle={{ fontSize: 11 }} />
-            {m === 'fluxo' && <Bar dataKey="entradas" name={NOVOS} fill="hsl(var(--chart-1))" radius={[3, 3, 0, 0]} />}
-            {m === 'fluxo' && <Bar dataKey="saidas" name={CONCLUIDOS} fill="hsl(var(--chart-2))" radius={[3, 3, 0, 0]} />}
-            {m === 'fluxo' && <Line dataKey="emPlanejamento" name="Em planejamento" stroke="hsl(var(--chart-3))" strokeWidth={2} dot={false} />}
-            {m === 'saldo' && <Line dataKey="saldoTotal" name="Total" stroke="hsl(var(--chart-1))" strokeWidth={2} connectNulls />}
-            {m === 'saldo' && <Line dataKey="saldoInsumo" name="Insumo" stroke="hsl(var(--chart-2))" strokeWidth={2} connectNulls />}
-            {m === 'saldo' && <Line dataKey="saldoEquipe" name="Equipe" stroke="hsl(var(--chart-4))" strokeWidth={2} connectNulls />}
-          </ComposedChart>
-        </ResponsiveContainer>
+      <figure className="m-0 h-72 px-2 pb-3 pt-2" aria-label={`Evolução da esteira: ${METRICAS.find((x) => x.k === m)?.label} por ${per}`}>
+        {m === 'fluxo' ? <EvolucaoEmpilhada dados={grafico} /> : (
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={grafico} margin={{ top: 8, right: 12, bottom: 0, left: 0 }} stackOffset="sign">
+              <CartesianGrid stroke="hsl(var(--border))" vertical={false} />
+              <XAxis dataKey="rotulo" tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} width={64} tickFormatter={(v: number) => fmtBRLCompact(v)} />
+              <Tooltip contentStyle={{ background: 'hsl(var(--popover))', border: '1px solid hsl(var(--border))', borderRadius: 8, fontSize: 12 }}
+                formatter={(v) => (typeof v === 'number' ? fmtBRLCompact(v) : '—')} />
+              <Legend wrapperStyle={{ fontSize: 11 }} />
+              <Bar dataKey="saldoEquipe" name="Saldo de equipe" stackId="s" fill="hsl(var(--chart-2))" maxBarSize={48} />
+              <Bar dataKey="saldoInsumo" name="Saldo de insumos" stackId="s" fill="hsl(var(--chart-4))" maxBarSize={48} />
+              <Line dataKey="saldoTotal" name="Saldo total (equipe + insumos)" stroke="hsl(var(--foreground))" strokeWidth={2} connectNulls />
+            </ComposedChart>
+          </ResponsiveContainer>
+        )}
       </figure>
+      {m === 'fluxo' && (
+        <p className="px-4 pb-3 text-[11px] text-[hsl(var(--fg-subtle))]">
+          Barra inteira = projetos que passaram pela esteira. Verde: Conclusão do Planejamento desde {grafico[0]?.rotulo ?? 'o primeiro período'}, somada mês a mês. Laranja: projetos ainda em planejamento no fim do {per}. Filtros do topo aplicados.
+        </p>
+      )}
       {m === 'saldo' && (
         <p className="px-4 pb-3 text-[11px] text-[hsl(var(--fg-subtle))]">
           Esteira inteira, sem filtros. Esta métrica não pode ser reconstruída pelas datas do quadro: vem dos retratos semanais gravados pelo app{snaps.length ? ` (${snaps.length} semana${snaps.length === 1 ? '' : 's'})` : ' — o primeiro foi gravado agora'}.

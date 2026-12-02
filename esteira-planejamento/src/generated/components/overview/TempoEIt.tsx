@@ -46,7 +46,7 @@ function LinhaIt({ rotulo, items }: { rotulo: string; items: Projeto[] }) {
       {it.map((x, i) => (
         <div key={x.key} className={cn('flex min-w-0 items-center gap-2.5 border-t border-border px-4 py-2 lg:border-t-0', i % 2 === 1 && 'border-l', i > 0 && 'lg:border-l')}>
           <Anel valor={x.media} size={32} espessura={4} label={`${x.label}: ${fmtIt(x.media)}`} />
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{x.label}</span>
+          <span className="line-clamp-2 min-w-0 flex-1 text-xs leading-tight text-muted-foreground" title={x.label}>{x.label}</span>
           <span className="flex items-baseline gap-1.5">
             <span className={cn('tnum text-lg font-light', (x.media ?? 0) < 0 ? 'text-[hsl(var(--danger))]' : 'text-foreground')}>{fmtIt(x.media)}</span>
             <span className="tnum text-[11px] text-[hsl(var(--fg-subtle))]">n = {x.n}</span>
@@ -62,18 +62,18 @@ export function ItLinhas({ res, mes, setMes }: { res: ResAcumulado; mes: number;
   const doMes = useMemo(() => res.items.filter((p) => mesReferencia(p) === mes), [res.items, mes]);
   const acumulado = useMemo(() => res.items.filter((p) => { const m = mesReferencia(p); return m !== null && m <= mes; }), [res.items, mes]);
   const ano2 = String(res.ano).slice(2);
-  const regra = `Média de cada indicador IT dos projetos da base Res. Acumulado ${res.ano}. Linha de cima: Mês Referência Resultado = mês escolhido. Linha de baixo: Mês Referência de janeiro até o mês escolhido. Projetos com Mês Referência N/A não entram. n = projetos com valor no indicador.`;
+  const regra = `Média de cada indicador de resultado dos projetos da base Res. Acumulado ${res.ano}. Linha de cima: Mês Referência Resultado = mês escolhido. Linha de baixo: Mês Referência de janeiro até o mês escolhido. Projetos com Mês Referência N/A não entram. n = projetos com valor no indicador.`;
   return (
     <div className="border-t border-border">
       <div className="flex flex-wrap items-center gap-2 px-4 pt-2.5 sm:px-5">
         <span className="text-xs text-muted-foreground">Mês</span>
         <Select value={String(mes)} onValueChange={(v) => setMes(Number(v))}>
-          <SelectTrigger aria-label="Mês dos indicadores IT" className="h-11 w-28 text-xs md:h-7"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Mês dos indicadores de resultado" className="h-11 w-28 text-xs md:h-7"><SelectValue /></SelectTrigger>
           <SelectContent>
             {MESES_CURTOS.map((m, i) => <SelectItem key={m} value={String(i + 1)} className="text-[13px]">{m}/{ano2}</SelectItem>)}
           </SelectContent>
         </Select>
-        <p className="ml-1 text-xs font-semibold text-foreground">Indicadores IT</p>
+        <p className="ml-1 text-xs font-semibold text-foreground">Indicadores de resultado</p>
         <InfoDica texto={regra} />
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-[auto_repeat(4,minmax(0,1fr))]">

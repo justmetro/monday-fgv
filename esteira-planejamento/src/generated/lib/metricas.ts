@@ -66,7 +66,13 @@ export function tempoPorTrimestre(items: Projeto[], mesDe: (p: Projeto) => numbe
 
 export const IT_KEYS = ['it11', 'it12', 'it13', 'it14'] as const;
 export type ItKey = (typeof IT_KEYS)[number];
-export const IT_LABEL: Record<ItKey, string> = { it11: 'IT1.1', it12: 'IT1.2', it13: 'IT1.3', it14: 'IT1.4' };
+/** Indicator names (as in the 01.02 Indicadores board); the codes IT1.1–IT1.4 are not shown on screen. */
+export const IT_LABEL: Record<ItKey, string> = {
+  it11: 'Aderência ao prazo de planejamento (até 15 dias)',
+  it12: 'Aderência ao prazo de registro no SGI (até 21 dias)',
+  it13: 'Margem de reserva orçamentária da equipe',
+  it14: 'Margem de reserva orçamentária de insumos',
+};
 
 export function itValor(raw: string | null | undefined): number | null {
   return semValor(raw) ? null : parseNum(raw);
