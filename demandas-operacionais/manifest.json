@@ -1,0 +1,36 @@
+{
+  "version": "1.0.0",
+  "app": {
+    "name": "Painel de Demandas Operacionais",
+    "description": "Visão por tipo de demanda (contratação, realocação, progressão, desligamento, renovação, monitoramento, corporativo, DRH) com comentários",
+    "oauth": {
+      "scopes": [
+        "boards:read",
+        "boards:write",
+        "updates:read",
+        "updates:write",
+        "users:read",
+        "me:read",
+        "account:read"
+      ]
+    },
+    "features": [
+      {
+        "key": "painel_demandas",
+        "type": "AppFeatureBoardView",
+        "name": "Painel de Demandas",
+        "schemaVersion": "18",
+        "data": {
+          "name": "Painel de Demandas",
+          "mode": "iframe",
+          "hideSidekick": false,
+          "query_parmas": true,
+          "hideBoardControls": false,
+          "isMobileSupported": false
+        }
+      }
+    ],
+    "slug": "fgvdgpe-projetos_demandas_operacionais",
+    "color": "#1F4E8C"
+  }
+}

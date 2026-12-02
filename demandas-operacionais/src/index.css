@@ -1,0 +1,29 @@
+@import "tailwindcss";
+@source "./generated";
+@source "./shims";
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-border: hsl(var(--border));
+  --color-danger: hsl(var(--danger));
+  --color-warn: hsl(var(--warn));
+  --color-ok: hsl(var(--ok));
+}
+
+@layer base {
+  * { border-color: hsl(var(--border)); }
+  body { background: hsl(var(--background)); color: hsl(var(--foreground)); font-family: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; }
+}
+
+.rich a { color: hsl(var(--primary)); text-decoration: underline; }
+.rich p { margin: 0 0 .4rem; }
+.rich ul, .rich ol { padding-left: 1.2rem; margin: 0 0 .4rem; list-style: disc; }
+.rich img { max-width: 100%; border-radius: 6px; }
+.rich .user_mention_editor, .rich .mention { color: hsl(var(--primary)); font-weight: 500; }

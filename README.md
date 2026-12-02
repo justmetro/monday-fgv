@@ -14,6 +14,7 @@ Cada pasta é um app do Developer Center (conta fgvdgpe-projetos, account 296697
 | esteira-planejamento | 12703980 | 20376895 | 129159264 | 18412010674 / view 292153406 |
 | conferencia-datas | 12846014 | 20701222 | 130430932 | 18441325686 / view 293737785 |
 | hub-planejamento | 12877701 | 20832427 | 130721424 | 18441661190 / view 294170734 |
+| demandas-operacionais | 12936880 | 21079465 | 131270719 | 18424145051 / view 295060271 |
 
 Cada pasta tem um NOTAS.md com servidor, variáveis e o comando de build específico. Os comandos abaixo valem para as pastas com `deploy/`.
 
