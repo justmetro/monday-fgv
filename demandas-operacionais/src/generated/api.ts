@@ -184,10 +184,10 @@ export async function carregarDetalhe(itemId: string): Promise<{ comentarios: Co
   };
 }
 
-export async function comentar(itemId: string, body: string, parentId?: string) {
+export async function comentar(itemId: string, body: string, parentId?: string, mencoes: string[] = []) {
   const d = await gql(
-    `mutation ($i: ID!, $b: String!, $p: ID) { create_update(item_id: $i, body: $b, parent_id: $p) { id } }`,
-    { i: itemId, b: body, p: parentId ?? null },
+    `mutation ($i: ID!, $b: String!, $p: ID, $m: [UpdateMention]) { create_update(item_id: $i, body: $b, parent_id: $p, mentions_list: $m) { id } }`,
+    { i: itemId, b: body, p: parentId ?? null, m: mencoes.map((id) => ({ id, type: 'User' })) },
   );
   return d.create_update?.id as string;
 }

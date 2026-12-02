@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
-import { ExternalLink, MessageSquare, Paperclip, Reply, Send, Sparkles, X } from 'lucide-react';
+import { ExternalLink, MessageSquare, Paperclip, Reply, Sparkles, X } from 'lucide-react';
 import { SECOES } from './config';
-import { carregarDetalhe, comentar, mudarResponsaveis, mudarStatus, type Arquivo, type Comentario, type Demanda, type Meta } from './api';
+import { carregarDetalhe, comentar, mudarResponsaveis, mudarStatus, type Arquivo, type Comentario, type Demanda, type Meta, type Usuario } from './api';
+import { Compositor, type Envio } from './Compositor';
 import { Avatar, Card, StatusPill, cx, fmtData, fmtDataHora } from './ui';
 
 const limpar = (html: string) => DOMPurify.sanitize(html, { ADD_ATTR: ['target'] });
@@ -18,10 +19,8 @@ function Valor({ tipo, text, value }: { tipo: string; text: string; value: any }
   return <>{text}</>;
 }
 
-function Bloco({ c, onResponder }: { c: Comentario; onResponder: (texto: string) => Promise<void> }) {
+function Bloco({ c, usuarios, conta, onResponder }: { c: Comentario; usuarios: Usuario[]; conta: string; onResponder: (e: Envio) => Promise<void> }) {
   const [aberto, setAberto] = useState(false);
-  const [txt, setTxt] = useState('');
-  const [env, setEnv] = useState(false);
   return (
     <div className="anim-entrar rounded-2xl bg-card p-3.5 shadow-sm dark:ring-1 dark:ring-white/[0.06]">
       <div className="flex items-center gap-2">
@@ -45,13 +44,8 @@ function Bloco({ c, onResponder }: { c: Comentario; onResponder: (texto: string)
         </div>
       )}
       {aberto ? (
-        <div className="mt-3 flex gap-2">
-          <textarea value={txt} onChange={(e) => setTxt(e.target.value)} rows={2} placeholder="Responder" className="flex-1 resize-y rounded-xl bg-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40" />
-          <button
-            disabled={!txt.trim() || env}
-            onClick={async () => { setEnv(true); try { await onResponder(txt); setTxt(''); setAberto(false); } finally { setEnv(false); } }}
-            className="self-end rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background disabled:opacity-50"
-          >{env ? '...' : 'Enviar'}</button>
+        <div className="mt-3">
+          <Compositor usuarios={usuarios} conta={conta} variante="muted" autoFocus placeholder="Responder (use @ para marcar alguém)" onEnviar={async (e) => { await onResponder(e); setAberto(false); }} />
         </div>
       ) : (
         <button onClick={() => setAberto(true)} className="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary"><Reply className="h-3.5 w-3.5" /> Responder</button>
@@ -60,7 +54,6 @@ function Bloco({ c, onResponder }: { c: Comentario; onResponder: (texto: string)
   );
 }
 
-const paraHtml = (t: string) => t.split(/\n/).map((l) => `<p>${l.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`).join('');
 
 export function Detalhe({ d, meta, boardId, conta, onFechar, onAlterado }: {
   d: Demanda; meta: Meta; boardId: number; conta: string; onFechar: () => void; onAlterado: (parcial: Partial<Demanda>) => void;
@@ -68,8 +61,6 @@ export function Detalhe({ d, meta, boardId, conta, onFechar, onAlterado }: {
   const [comentarios, setComentarios] = useState<Comentario[] | null>(null);
   const [arquivos, setArquivos] = useState<Arquivo[]>([]);
   const [erro, setErro] = useState('');
-  const [novo, setNovo] = useState('');
-  const [enviando, setEnviando] = useState(false);
   const [salvando, setSalvando] = useState('');
 
   const recarregar = async () => {
@@ -157,19 +148,17 @@ export function Detalhe({ d, meta, boardId, conta, onFechar, onAlterado }: {
 
           <section>
             <div className="mb-2 flex items-center gap-2 px-1 font-mono text-[11px] uppercase tracking-wider text-muted-foreground"><MessageSquare className="h-4 w-4" /> Comentários {comentarios ? `(${comentarios.length})` : ''}</div>
-            <div className="flex gap-2">
-              <textarea value={novo} onChange={(e) => setNovo(e.target.value)} rows={2} placeholder="Escrever um comentário" className="flex-1 resize-y rounded-xl bg-card px-3 py-2 text-sm shadow-sm outline-none focus:ring-2 focus:ring-primary/40 dark:ring-1 dark:ring-white/[0.06]" />
-              <button
-                disabled={!novo.trim() || enviando}
-                onClick={async () => { setEnviando(true); setErro(''); try { await comentar(d.id, paraHtml(novo)); setNovo(''); await recarregar(); } catch (e) { setErro((e as Error).message); } finally { setEnviando(false); } }}
-                className="inline-flex items-center gap-1 self-end rounded-md bg-foreground px-3.5 py-2 text-sm font-medium text-background disabled:opacity-50"
-              ><Send className="h-3.5 w-3.5" />{enviando ? '...' : 'Enviar'}</button>
-            </div>
+            <Compositor
+              usuarios={meta.usuarios}
+              conta={conta}
+              placeholder="Escrever um comentário (use @ para marcar alguém)"
+              onEnviar={async (e) => { setErro(''); try { await comentar(d.id, e.html, undefined, e.mencoes); await recarregar(); } catch (x) { setErro((x as Error).message); throw x; } }}
+            />
             <div className="mt-3 space-y-2">
               {comentarios === null && <div className="text-sm text-muted-foreground">Carregando comentários...</div>}
               {comentarios?.length === 0 && <div className="text-sm text-muted-foreground">Nenhum comentário ainda.</div>}
               {comentarios?.map((c) => (
-                <Bloco key={c.id} c={c} onResponder={async (t) => { await comentar(d.id, paraHtml(t), c.id); await recarregar(); }} />
+                <Bloco key={c.id} c={c} usuarios={meta.usuarios} conta={conta} onResponder={async (e) => { setErro(''); try { await comentar(d.id, e.html, c.id, e.mencoes); await recarregar(); } catch (x) { setErro((x as Error).message); throw x; } }} />
               ))}
             </div>
           </section>
