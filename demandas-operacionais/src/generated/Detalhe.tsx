@@ -23,7 +23,7 @@ function Bloco({ c, onResponder }: { c: Comentario; onResponder: (texto: string)
   const [txt, setTxt] = useState('');
   const [env, setEnv] = useState(false);
   return (
-    <div className="rounded-lg border border-border bg-card p-3">
+    <div className="anim-entrar rounded-2xl bg-card p-3.5 shadow-sm dark:ring-1 dark:ring-white/[0.06]">
       <div className="flex items-center gap-2">
         <Avatar nome={c.autor} foto={c.foto} />
         <span className="text-sm font-medium">{c.autor}</span>
@@ -46,11 +46,11 @@ function Bloco({ c, onResponder }: { c: Comentario; onResponder: (texto: string)
       )}
       {aberto ? (
         <div className="mt-3 flex gap-2">
-          <textarea value={txt} onChange={(e) => setTxt(e.target.value)} rows={2} placeholder="Responder" className="flex-1 resize-y rounded-md border border-border bg-background px-2 py-1.5 text-sm outline-none focus:border-primary" />
+          <textarea value={txt} onChange={(e) => setTxt(e.target.value)} rows={2} placeholder="Responder" className="flex-1 resize-y rounded-xl bg-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40" />
           <button
             disabled={!txt.trim() || env}
             onClick={async () => { setEnv(true); try { await onResponder(txt); setTxt(''); setAberto(false); } finally { setEnv(false); } }}
-            className="self-end rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-50"
+            className="self-end rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background disabled:opacity-50"
           >{env ? '...' : 'Enviar'}</button>
         </div>
       ) : (
@@ -99,9 +99,9 @@ export function Detalhe({ d, meta, boardId, conta, onFechar, onAlterado }: {
   const url = conta ? `https://${conta}.monday.com/boards/${boardId}/pulses/${d.id}` : '';
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/25" onClick={onFechar}>
-      <aside className="flex h-full w-full max-w-[720px] flex-col bg-background shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <header className="border-b border-border bg-card px-5 py-4">
+    <div className="anim-aparecer fixed inset-0 z-40 flex justify-end bg-black/30 backdrop-blur-[2px]" onClick={onFechar}>
+      <aside className="anim-deslizar flex h-full w-full max-w-[720px] flex-col bg-background shadow-2xl dark:ring-1 dark:ring-white/10" onClick={(e) => e.stopPropagation()}>
+        <header className="border-b border-border/70 bg-card px-5 py-4">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <div className="text-xs text-muted-foreground">{d.area || 'Sem área'}{d.tipo ? ` · ${d.tipo}` : ''}{d.historico ? ' · Histórico' : ''}</div>
@@ -117,16 +117,16 @@ export function Detalhe({ d, meta, boardId, conta, onFechar, onAlterado }: {
                 value={d.status}
                 disabled={!!salvando}
                 onChange={(e) => { const v = e.target.value; void salvar('status', async () => { await mudarStatus(boardId, d.id, v); onAlterado({ status: v }); }); }}
-                className="mt-1 block w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground"
+                className="mt-1 block w-full rounded-xl bg-muted px-2.5 py-2 text-sm text-foreground outline-none"
               >
                 {!d.status && <option value="">Sem status</option>}
                 {statusLabels.map((l) => <option key={l}>{l}</option>)}
               </select>
             </label>
             <div className="text-xs text-muted-foreground">Responsável pelo atendimento
-              <div className="mt-1 flex min-h-[34px] flex-wrap items-center gap-1 rounded-md border border-border bg-background px-1.5 py-1">
+              <div className="mt-1 flex min-h-[36px] flex-wrap items-center gap-1 rounded-xl bg-muted px-1.5 py-1">
                 {d.responsaveis.map((id) => (
-                  <span key={id} className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pl-0.5 pr-1.5 text-xs text-foreground">
+                  <span key={id} className="inline-flex items-center gap-1 rounded-full bg-card py-0.5 pl-0.5 pr-1.5 text-xs text-foreground">
                     <Avatar nome={nomes.get(id)?.name ?? id} foto={nomes.get(id)?.photo} size={18} />{nomes.get(id)?.name ?? id}
                     <button disabled={!!salvando} onClick={() => { const ids = d.responsaveis.filter((x) => x !== id); void salvar('resp', async () => { await mudarResponsaveis(boardId, d.id, ids); onAlterado({ responsaveis: ids }); }); }}><X className="h-3 w-3" /></button>
                   </span>
@@ -144,25 +144,25 @@ export function Detalhe({ d, meta, boardId, conta, onFechar, onAlterado }: {
             </div>
           </div>
           {salvando && <div className="mt-2 text-xs text-muted-foreground">Salvando...</div>}
-          {erro && <div className="mt-2 rounded-md bg-rose-50 px-2 py-1 text-xs text-rose-700">{erro}</div>}
+          {erro && <div className="mt-2 rounded-lg bg-danger/10 px-2 py-1 text-xs text-danger">{erro}</div>}
         </header>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {resumo && (
-            <Card className="border-primary/20 bg-accent p-4">
+            <Card className="bg-accent p-4 dark:ring-primary/20">
               <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-primary"><Sparkles className="h-3.5 w-3.5" /> Resumo da demanda (IA)</div>
               <div className="whitespace-pre-wrap text-sm">{resumo}</div>
             </Card>
           )}
 
           <section>
-            <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><MessageSquare className="h-4 w-4" /> Comentários {comentarios ? `(${comentarios.length})` : ''}</div>
+            <div className="mb-2 flex items-center gap-2 px-1 font-mono text-[11px] uppercase tracking-wider text-muted-foreground"><MessageSquare className="h-4 w-4" /> Comentários {comentarios ? `(${comentarios.length})` : ''}</div>
             <div className="flex gap-2">
-              <textarea value={novo} onChange={(e) => setNovo(e.target.value)} rows={2} placeholder="Escrever um comentário" className="flex-1 resize-y rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:border-primary" />
+              <textarea value={novo} onChange={(e) => setNovo(e.target.value)} rows={2} placeholder="Escrever um comentário" className="flex-1 resize-y rounded-xl bg-card px-3 py-2 text-sm shadow-sm outline-none focus:ring-2 focus:ring-primary/40 dark:ring-1 dark:ring-white/[0.06]" />
               <button
                 disabled={!novo.trim() || enviando}
                 onClick={async () => { setEnviando(true); setErro(''); try { await comentar(d.id, paraHtml(novo)); setNovo(''); await recarregar(); } catch (e) { setErro((e as Error).message); } finally { setEnviando(false); } }}
-                className="inline-flex items-center gap-1 self-end rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50"
+                className="inline-flex items-center gap-1 self-end rounded-md bg-foreground px-3.5 py-2 text-sm font-medium text-background disabled:opacity-50"
               ><Send className="h-3.5 w-3.5" />{enviando ? '...' : 'Enviar'}</button>
             </div>
             <div className="mt-3 space-y-2">
@@ -176,7 +176,7 @@ export function Detalhe({ d, meta, boardId, conta, onFechar, onAlterado }: {
 
           {secoes.map((s) => (
             <section key={s.titulo}>
-              <div className="mb-2 text-sm font-semibold">{s.titulo}</div>
+              <div className="mb-2 px-1 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{s.titulo}</div>
               <Card className="divide-y divide-border">
                 {s.campos.map(({ id, col, c }) => (
                   <div key={id} className={cx('grid gap-1 px-4 py-2.5 text-sm', c!.type === 'long_text' ? 'grid-cols-1' : 'grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3')}>
@@ -190,7 +190,7 @@ export function Detalhe({ d, meta, boardId, conta, onFechar, onAlterado }: {
 
           {arquivos.length > 0 && (
             <section>
-              <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><Paperclip className="h-4 w-4" /> Arquivos</div>
+              <div className="mb-2 flex items-center gap-1.5 px-1 font-mono text-[11px] uppercase tracking-wider text-muted-foreground"><Paperclip className="h-4 w-4" /> Arquivos</div>
               <Card className="divide-y divide-border">
                 {arquivos.map((a) => (
                   <a key={a.id} href={a.url} target="_blank" rel="noreferrer" className="block truncate px-4 py-2.5 text-sm text-primary hover:bg-muted">{a.name}</a>

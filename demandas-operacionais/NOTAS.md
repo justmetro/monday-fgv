@@ -13,6 +13,8 @@ Painel do quadro "Demandas Operacionais de Projetos" (Coordenação de Monitoram
 
 Grupos: "Relação de pontos focais" fica de fora; "Histórico - Sharepoint" aparece pelo seletor Atuais / Histórico / Todas. Itens do histórico sem tipo preenchido caem em "Sup. de Projetos > Sem tipo".
 
+Cache: as demandas ficam salvas no IndexedDB do navegador (por quadro). A tela abre pelo cache e busca de novo quando o cache passa de 30 minutos, a cada 30 minutos com a aba aberta ou no botão Recarregar. Edições feitas no painel atualizam o cache. Modo claro e escuro com botão; a escolha fica no localStorage.
+
 Mapeamento das colunas e seções do formulário: src/generated/config.ts. A API desta conta não tem foto de usuário (photo_thumb_small), então os avatares usam iniciais.
 
 ## Build e publicação

@@ -112,7 +112,7 @@ function montar(it: any): Demanda {
     let value: any = null;
     try { value = cv.value ? JSON.parse(cv.value) : null; } catch { value = null; }
     const text = cv.type === 'formula' ? String(cv.display_value ?? cv.text ?? '') : String(cv.text ?? '');
-    campos[cv.id] = { text, value, type: cv.type };
+    if (text.trim()) campos[cv.id] = { text, value, type: cv.type };
   }
   const area = texto(campos[COL.area]);
   const tipoP = texto(campos[COL.tipoProjetos]);
