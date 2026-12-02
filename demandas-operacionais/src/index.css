@@ -2,6 +2,8 @@
 @source "./generated";
 @source "./shims";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
@@ -15,15 +17,32 @@
   --color-danger: hsl(var(--danger));
   --color-warn: hsl(var(--warn));
   --color-ok: hsl(var(--ok));
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 }
 
 @layer base {
   * { border-color: hsl(var(--border)); }
-  body { background: hsl(var(--background)); color: hsl(var(--foreground)); font-family: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; }
+  html { -webkit-font-smoothing: antialiased; }
+  body { background: hsl(var(--background)); color: hsl(var(--foreground)); font-family: var(--font-sans); font-size: 14px; letter-spacing: -0.005em; transition: background-color .2s ease, color .2s ease; }
+  select, input, textarea, button { font: inherit; color: inherit; }
+}
+
+@keyframes entrar { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes deslizar { from { opacity: .6; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
+.anim-entrar { animation: entrar .28s cubic-bezier(.2,.8,.2,1) both; }
+.anim-deslizar { animation: deslizar .26s cubic-bezier(.2,.8,.2,1) both; }
+.anim-aparecer { animation: aparecer .2s ease both; }
+.pressionar { transition: transform .15s ease, box-shadow .2s ease, background-color .2s ease, opacity .2s ease; }
+.pressionar:active { transform: scale(.985); }
+@media (prefers-reduced-motion: reduce) {
+  .anim-entrar, .anim-deslizar, .anim-aparecer { animation: none; }
+  .pressionar, body { transition: none; }
 }
 
 .rich a { color: hsl(var(--primary)); text-decoration: underline; }
 .rich p { margin: 0 0 .4rem; }
 .rich ul, .rich ol { padding-left: 1.2rem; margin: 0 0 .4rem; list-style: disc; }
-.rich img { max-width: 100%; border-radius: 6px; }
-.rich .user_mention_editor, .rich .mention { color: hsl(var(--primary)); font-weight: 500; }
+.rich img { max-width: 100%; border-radius: 8px; }
+.rich .user_mention_editor, .rich .mention { color: hsl(var(--primary)); font-weight: 500; text-decoration: none; }
