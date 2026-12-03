@@ -7,12 +7,29 @@ const col = async () => (await mongo()).collection<Doc>('app_oauth');
 
 let cache: { at: number; token: string | null } | null = null;
 const TTL = 5 * 60 * 1000;
+const TOKEN_URL = 'https://auth.monday.com/oauth_ms/oauth/token';
+
+/** OAuth 2.1: o token de acesso expira; renova com o refresh_token guardado. */
+async function renovar(d: Doc): Promise<string | null> {
+  const c = await (await col()).findOne({ _id: 'cliente' });
+  const r = await fetch(TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: d.refreshToken, client_id: c?.clientId, client_secret: process.env.CLIENT_SECRET }),
+  });
+  const j = (await r.json().catch(() => null)) as { access_token?: string; refresh_token?: string; expires_in?: number } | null;
+  if (!j?.access_token) { console.error('[oauth] renovação falhou', r.status, JSON.stringify(j).slice(0, 300)); return null; }
+  await (await col()).updateOne({ _id: 'token' }, { $set: { accessToken: j.access_token, refreshToken: j.refresh_token ?? d.refreshToken, expiraEm: j.expires_in ? Date.now() + j.expires_in * 1000 : null } });
+  return j.access_token;
+}
 
 export async function tokenOAuth(): Promise<string | null> {
   if (cache && Date.now() - cache.at < TTL) return cache.token;
   try {
     const d = await (await col()).findOne({ _id: 'token' });
-    cache = { at: Date.now(), token: typeof d?.accessToken === 'string' ? d.accessToken : null };
+    let t = typeof d?.accessToken === 'string' ? d.accessToken : null;
+    if (d && t && d.refreshToken && typeof d.expiraEm === 'number' && d.expiraEm - Date.now() < 10 * 60 * 1000) t = (await renovar(d)) ?? t;
+    cache = { at: Date.now(), token: t };
   } catch (e) {
     console.error('[oauth] leitura do token', e);
     cache = { at: Date.now(), token: null };
@@ -72,12 +89,12 @@ export async function oauthCallback(req: http.IncomingMessage, res: http.ServerR
   }
   await x.deleteOne({ _id: 'state' });
   const c = await x.findOne({ _id: 'cliente' });
-  const r = await fetch('https://auth.monday.com/oauth2/token', {
+  const r = await fetch(TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ client_id: c?.clientId, client_secret: process.env.CLIENT_SECRET, code, redirect_uri: retorno(req), code_verifier: s?.verifier, grant_type: 'authorization_code' }),
   });
-  const j = (await r.json().catch(() => null)) as { access_token?: string; error?: string; error_description?: string } | null;
+  const j = (await r.json().catch(() => null)) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string } | null;
   if (!j?.access_token) return pagina(res, 400, `<p>O monday recusou a autorização: ${String(j?.error_description ?? j?.error ?? r.status).replace(/[<>]/g, '')}</p>`);
   const me = await fetch('https://api.monday.com/v2', {
     method: 'POST',
@@ -89,7 +106,7 @@ export async function oauthCallback(req: http.IncomingMessage, res: http.ServerR
     console.error('[oauth] me', JSON.stringify(me).slice(0, 500));
     return pagina(res, 403, '<p>Só um admin da conta FGV DGPE pode autorizar o app.</p>');
   }
-  await x.updateOne({ _id: 'token' }, { $set: { accessToken: j.access_token, userId: String(u.id), nome: u.name, em: new Date().toISOString() } }, { upsert: true });
+  await x.updateOne({ _id: 'token' }, { $set: { accessToken: j.access_token, refreshToken: j.refresh_token ?? null, expiraEm: j.expires_in ? Date.now() + j.expires_in * 1000 : null, userId: String(u.id), nome: u.name, em: new Date().toISOString() } }, { upsert: true });
   cache = null;
   return pagina(res, 200, `<p>App autorizado por ${u.name.replace(/[<>]/g, '')}. Pode fechar esta aba e recarregar o app no monday.</p>`);
 }
