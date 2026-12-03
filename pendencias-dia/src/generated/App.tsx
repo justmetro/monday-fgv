@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Settings, CalendarClock, CheckSquare, AtSign, Bell, AlertTriangle, X, Plus, Trash2 } from 'lucide-react';
+import { RefreshCw, Settings, UserRound, CalendarClock, CheckSquare, AtSign, Bell, AlertTriangle, X, Plus, Trash2 } from 'lucide-react';
 import { useMondayContext } from '@/context/MondayContextProvider';
 import {
-  PADRAO, montarResumo, store, abrirItem, colunasDoQuadro, hojeISO, estaConcluido,
-  type Resumo, type Item, type Mencao, type QuadroCfg, type Historico,
+  PADRAO, montarResumo, store, abrirItem, colunasDoQuadro, hojeISO, estaConcluido, quemSouEu, listarMembros,
+  type Resumo, type Item, type Mencao, type QuadroCfg, type Historico, type Pessoa,
 } from './dados';
 
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
@@ -58,18 +58,18 @@ function Secao({ titulo, icone, total, children }: { titulo: string; icone: Reac
 
 const Vazio = ({ t }: { t: string }) => <p className="py-3 text-sm text-muted-foreground">{t}</p>;
 
-function LinhaItem({ i, feito, alternar, mostrarQuadro, detalhe }: {
-  i: Item; feito?: boolean; alternar?: () => void; mostrarQuadro?: boolean; detalhe?: string;
+function LinhaItem({ i, feito, alternar, mostrarQuadro, detalhe, rotuloMeu = 'sua', travado }: {
+  i: Item; feito?: boolean; alternar?: () => void; mostrarQuadro?: boolean; detalhe?: string; rotuloMeu?: string; travado?: boolean;
 }) {
   return (
     <li className="flex items-center gap-3 py-2">
       {alternar && (
-        <input type="checkbox" checked={!!feito} onChange={alternar} title="Marcar como resolvido hoje" className="h-4 w-4 shrink-0 accent-[hsl(var(--primary))]" />
+        <input type="checkbox" checked={!!feito} onChange={alternar} disabled={travado} title={travado ? 'Só a própria pessoa marca' : 'Marcar como resolvido hoje'} className="h-4 w-4 shrink-0 accent-[hsl(var(--primary))]" />
       )}
       <div className={`min-w-0 flex-1 ${feito ? 'opacity-50' : ''}`}>
         <button onClick={() => abrirItem(i.id)} className={`block max-w-full truncate text-left text-sm hover:text-primary hover:underline ${feito ? 'line-through' : ''}`}>{i.nome}</button>
         <div className="truncate text-xs text-muted-foreground">
-          {[mostrarQuadro ? i.quadro : null, detalhe, i.meu ? 'sua' : i.responsaveis || 'sem responsável'].filter(Boolean).join(' · ')}
+          {[mostrarQuadro ? i.quadro : null, detalhe, i.meu ? rotuloMeu : i.responsaveis || 'sem responsável'].filter(Boolean).join(' · ')}
         </div>
       </div>
       <Status s={i.status} />
@@ -190,18 +190,22 @@ export default function App() {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
   const [config, setConfig] = useState(false);
+  const [eu, setEu] = useState<(Pessoa & { admin: boolean }) | null>(null);
+  const [membros, setMembros] = useState<Pessoa[]>([]);
+  const [alvo, setAlvo] = useState<Pessoa | null>(null);
+  const [busca, setBusca] = useState('');
   const hoje = hojeISO();
   const ehHoje = dia === hoje;
 
-  const atualizar = useCallback(async (c: QuadroCfg[]) => {
+  const atualizar = useCallback(async (c: QuadroCfg[], quem: Pessoa & { admin?: boolean }, de: Pessoa) => {
     setCarregando(true);
     setErro('');
     try {
-      const r = await montarResumo(c);
+      const r = await montarResumo(c, quem, de);
       setResumo(r);
       setDia(r.data);
       setFeitos(await store.feitos(r.usuario.id, r.data));
-      await store.guardar(r);
+      if (r.proprio) await store.guardar(r);
       setHistorico(await store.historico(r.usuario.id));
     } catch (e) {
       setErro((e as Error).message);
@@ -212,28 +216,46 @@ export default function App() {
 
   useEffect(() => {
     if (isLoading) return;
-    store.config().then((c) => {
-      const usar = c?.length ? c : PADRAO;
-      setCfg(usar);
-      void atualizar(usar);
-    });
+    (async () => {
+      try {
+        const [c, quem] = await Promise.all([store.config(), quemSouEu()]);
+        const usar = c?.length ? c : PADRAO;
+        setCfg(usar);
+        setEu(quem);
+        setAlvo(quem);
+        if (quem.admin) listarMembros().then(setMembros).catch(() => null);
+        void atualizar(usar, quem, quem);
+      } catch (e) {
+        setErro((e as Error).message);
+      }
+    })();
   }, [isLoading, atualizar]);
+
+  function verPessoa(p: Pessoa) {
+    if (!eu?.admin || !cfg) return;
+    setAlvo(p);
+    setBusca('');
+    void atualizar(cfg, eu, p);
+  }
+  const recarregar = () => eu && alvo && atualizar(cfg ?? PADRAO, eu, alvo);
 
   async function verDia(d: string) {
     if (!resumo) return;
-    if (d === hoje) { setDia(d); return void atualizar(cfg ?? PADRAO); }
+    if (d === hoje) { setDia(d); return void recarregar(); }
     const uid = resumo.usuario.id;
     const r = await store.resumo(uid, d);
     if (r) { setResumo(r); setDia(d); setFeitos(await store.feitos(uid, d)); }
   }
 
   function alternar(id: string) {
-    if (!resumo) return;
+    if (!resumo || !resumo.proprio) return;
     const n = feitos.includes(id) ? feitos.filter((x) => x !== id) : [...feitos, id];
     setFeitos(n);
     void store.salvarFeitos(resumo.usuario.id, dia, n);
   }
 
+  const primeiro = resumo?.usuario.nome.split(' ')[0] ?? '';
+  const rotuloMeu = resumo?.proprio === false ? primeiro : 'sua';
   const grupos = useMemo(() => agrupar(resumo?.prazosHoje ?? []), [resumo]);
   const naoLidas = resumo?.mencoes.filter((m) => !m.lida) ?? [];
   const lidas = resumo?.mencoes.filter((m) => m.lida) ?? [];
@@ -241,7 +263,7 @@ export default function App() {
   if (!resumo) {
     return (
       <div className="flex h-screen flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
-        {erro ? <><AlertTriangle className="h-6 w-6 text-red-500" /><p>{erro}</p><button onClick={() => atualizar(cfg ?? PADRAO)} className="rounded-md border px-3 py-1.5 hover:bg-muted">Tentar de novo</button></>
+        {erro ? <><AlertTriangle className="h-6 w-6 text-red-500" /><p>{erro}</p><button onClick={() => (eu && alvo ? recarregar() : window.location.reload())} className="rounded-md border px-3 py-1.5 hover:bg-muted">Tentar de novo</button></>
           : <><RefreshCw className="h-5 w-5 animate-spin" /><p>Montando suas pendências do dia…</p></>}
       </div>
     );
@@ -259,12 +281,33 @@ export default function App() {
             <option value={hoje}>Hoje</option>
             {historico.filter((h) => h.data !== hoje).map((h) => <option key={h.data} value={h.data}>{curta(h.data)}/{h.data.slice(0, 4)} · {h.prazos} prazos · {h.mencoes} menções</option>)}
           </select>
-          <button onClick={() => atualizar(cfg ?? PADRAO)} disabled={carregando} className="flex items-center gap-1.5 rounded-md border bg-card px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-60">
+          <button onClick={recarregar} disabled={carregando} className="flex items-center gap-1.5 rounded-md border bg-card px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-60">
             <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} /> Atualizar
           </button>
-          <button onClick={() => setConfig(true)} title="Quadros acompanhados" className="rounded-md border bg-card p-1.5 hover:bg-muted"><Settings className="h-4 w-4" /></button>
+          {eu?.admin && <button onClick={() => setConfig(true)} title="Quadros acompanhados" className="rounded-md border bg-card p-1.5 hover:bg-muted"><Settings className="h-4 w-4" /></button>}
         </div>
       </div>
+
+      {eu?.admin && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card px-4 py-2.5">
+          <UserRound className="h-4 w-4 text-muted-foreground" />
+          <span className="text-sm text-muted-foreground">Ver pendências de</span>
+          <input
+            list="membros"
+            value={busca}
+            onChange={(e) => {
+              const v = e.target.value;
+              setBusca(v);
+              const p = membros.find((m) => m.nome === v);
+              if (p) verPessoa(p);
+            }}
+            placeholder={alvo?.nome ?? 'Buscar membro'}
+            className="min-w-[16rem] flex-1 rounded-md border bg-card px-2 py-1 text-sm"
+          />
+          <datalist id="membros">{membros.map((m) => <option key={m.id} value={m.nome} />)}</datalist>
+          {!resumo.proprio && eu && <button onClick={() => verPessoa(eu)} className="rounded-md border px-3 py-1 text-sm hover:bg-muted">Voltar para as minhas</button>}
+        </div>
+      )}
 
       {!ehHoje && <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">Você está vendo o registro salvo de {curta(dia)}. Escolha "Hoje" para atualizar.</div>}
       {erro && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{erro}</div>}
@@ -272,8 +315,8 @@ export default function App() {
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Contador icone={<CalendarClock className="h-5 w-5" />} n={resumo.prazosHoje.length} rotulo="prazos hoje" />
-        <Contador icone={<CheckSquare className="h-5 w-5" />} n={resumo.minhasHoje.length} rotulo="atividades suas hoje" />
-        <Contador icone={<AlertTriangle className="h-5 w-5" />} n={resumo.atrasadas.length} rotulo="suas atrasadas" alerta />
+        <Contador icone={<CheckSquare className="h-5 w-5" />} n={resumo.minhasHoje.length} rotulo={resumo.proprio ? "atividades suas hoje" : `atividades de ${primeiro} hoje`} />
+        <Contador icone={<AlertTriangle className="h-5 w-5" />} n={resumo.atrasadas.length} rotulo={resumo.proprio ? "suas atrasadas" : "atrasadas"} alerta />
         <Contador icone={<AtSign className="h-5 w-5" />} n={resumo.mencoes.length} rotulo="menções para responder" alerta />
       </div>
 
@@ -282,34 +325,41 @@ export default function App() {
           {grupos.length === 0 ? <Vazio t="Nenhum prazo vence hoje nos quadros acompanhados." /> : grupos.map((g) => (
             <div key={g.quadroId} className="py-1">
               <a href={`https://fgvdgpe-projetos.monday.com/boards/${g.quadroId}`} target="_blank" rel="noreferrer" className="text-xs font-semibold text-muted-foreground hover:text-primary">{g.quadro}</a>
-              <ul className="divide-y">{g.itens.map((i) => <LinhaItem key={i.id} i={i} feito={feitos.includes(i.id)} alternar={() => alternar(i.id)} />)}</ul>
+              <ul className="divide-y">{g.itens.map((i) => <LinhaItem key={i.id} i={i} feito={feitos.includes(i.id)} alternar={() => alternar(i.id)} rotuloMeu={rotuloMeu} travado={!resumo.proprio} />)}</ul>
             </div>
           ))}
         </Secao>
 
-        <Secao titulo="Minhas atividades" icone={<CheckSquare className="h-4 w-4" />} total={resumo.minhasHoje.length + resumo.atrasadas.length + resumo.proximas.length}>
-          {resumo.minhasHoje.length + resumo.atrasadas.length + resumo.proximas.length === 0 && <Vazio t="Nada atribuído a você com prazo próximo." />}
+        <Secao titulo={resumo.proprio ? "Minhas atividades" : `Atividades de ${primeiro}`} icone={<CheckSquare className="h-4 w-4" />} total={resumo.minhasHoje.length + resumo.atrasadas.length + resumo.proximas.length}>
+          {resumo.minhasHoje.length + resumo.atrasadas.length + resumo.proximas.length === 0 && <Vazio t={resumo.proprio ? "Nada atribuído a você com prazo próximo." : `Nada atribuído a ${primeiro} com prazo próximo.`} />}
           {resumo.minhasHoje.length > 0 && (
-            <ul className="divide-y">{resumo.minhasHoje.map((i) => <LinhaItem key={i.id} i={i} mostrarQuadro feito={feitos.includes(i.id)} alternar={() => alternar(i.id)} />)}</ul>
+            <ul className="divide-y">{resumo.minhasHoje.map((i) => <LinhaItem key={i.id} i={i} mostrarQuadro feito={feitos.includes(i.id)} alternar={() => alternar(i.id)} rotuloMeu={rotuloMeu} travado={!resumo.proprio} />)}</ul>
           )}
           {resumo.atrasadas.length > 0 && (
             <>
               <p className="mt-3 text-xs font-semibold text-red-600">Atrasadas</p>
-              <ul className="divide-y">{resumo.atrasadas.map((i) => <LinhaItem key={i.id} i={i} mostrarQuadro detalhe={`prazo ${curta(i.prazo)}`} feito={feitos.includes(i.id)} alternar={() => alternar(i.id)} />)}</ul>
+              <ul className="divide-y">{resumo.atrasadas.map((i) => <LinhaItem key={i.id} i={i} mostrarQuadro detalhe={`prazo ${curta(i.prazo)}`} feito={feitos.includes(i.id)} alternar={() => alternar(i.id)} rotuloMeu={rotuloMeu} travado={!resumo.proprio} />)}</ul>
             </>
           )}
           {resumo.proximas.length > 0 && (
             <>
               <p className="mt-3 text-xs font-semibold text-muted-foreground">Prazo nos próximos 3 dias</p>
-              <ul className="divide-y">{resumo.proximas.map((i) => <LinhaItem key={i.id} i={i} mostrarQuadro detalhe={`prazo ${curta(i.prazo)}`} feito={feitos.includes(i.id)} alternar={() => alternar(i.id)} />)}</ul>
+              <ul className="divide-y">{resumo.proximas.map((i) => <LinhaItem key={i.id} i={i} mostrarQuadro detalhe={`prazo ${curta(i.prazo)}`} feito={feitos.includes(i.id)} alternar={() => alternar(i.id)} rotuloMeu={rotuloMeu} travado={!resumo.proprio} />)}</ul>
             </>
           )}
         </Secao>
 
         <Secao titulo="Menções para responder" icone={<AtSign className="h-4 w-4" />} total={resumo.mencoes.length}>
-          {resumo.mencoes.length === 0 && <Vazio t="Nenhuma menção pendente nos últimos 14 dias." />}
+          {!resumo.proprio && (
+            <p className="py-2 text-xs text-amber-700">
+              {resumo.notifEm
+                ? `A monday só mostra as notificações para a própria pessoa. Este é o registro de quando ${primeiro} abriu o app (${new Date(resumo.notifEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}).`
+                : `A monday só mostra as notificações para a própria pessoa. ${primeiro} ainda não abriu este app, então não há registro.`}
+            </p>
+          )}
+          {resumo.mencoes.length === 0 && (resumo.proprio || resumo.notifEm) && <Vazio t="Nenhuma menção pendente nos últimos 14 dias." />}
           {naoLidas.length > 0 && (<><p className="mt-1 text-xs font-semibold text-red-600">Não visualizadas</p><ul className="divide-y">{naoLidas.map((m) => <LinhaMencao key={m.id} m={m} />)}</ul></>)}
-          {lidas.length > 0 && (<><p className="mt-3 text-xs font-semibold text-muted-foreground">Visualizadas, sem resposta sua</p><ul className="divide-y">{lidas.map((m) => <LinhaMencao key={m.id} m={m} />)}</ul></>)}
+          {lidas.length > 0 && (<><p className="mt-3 text-xs font-semibold text-muted-foreground">Visualizadas, sem resposta</p><ul className="divide-y">{lidas.map((m) => <LinhaMencao key={m.id} m={m} />)}</ul></>)}
           {resumo.respondidas > 0 && <p className="mt-2 text-xs text-muted-foreground">{resumo.respondidas} menções já respondidas ficaram de fora.</p>}
         </Secao>
 
@@ -333,7 +383,7 @@ export default function App() {
           setConfig(false);
           setCfg(c);
           await store.salvarConfig(c);
-          void atualizar(c);
+          if (eu && alvo) void atualizar(c, eu, alvo);
         }} />
       )}
     </div>
