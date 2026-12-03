@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import type http from 'node:http';
 import { mongo } from './mongo';
 
@@ -49,11 +49,15 @@ export async function oauthStart(req: http.IncomingMessage, res: http.ServerResp
   const c = await (await col()).findOne({ _id: 'cliente' });
   if (!c?.clientId) return pagina(res, 409, '<p>Abra o app uma vez dentro do monday e depois volte a este link.</p>');
   const state = randomBytes(24).toString('hex');
-  await (await col()).updateOne({ _id: 'state' }, { $set: { state, at: Date.now() } }, { upsert: true });
+  const verifier = randomBytes(48).toString('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  await (await col()).updateOne({ _id: 'state' }, { $set: { state, verifier, at: Date.now() } }, { upsert: true });
   const url = new URL('https://auth.monday.com/oauth2/authorize');
   url.searchParams.set('client_id', String(c.clientId));
   url.searchParams.set('redirect_uri', retorno(req));
   url.searchParams.set('state', state);
+  url.searchParams.set('code_challenge', challenge);
+  url.searchParams.set('code_challenge_method', 'S256');
   res.writeHead(302, { Location: url.toString(), 'Cache-Control': 'no-store' });
   res.end();
 }
@@ -71,7 +75,7 @@ export async function oauthCallback(req: http.IncomingMessage, res: http.ServerR
   const r = await fetch('https://auth.monday.com/oauth2/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ client_id: c?.clientId, client_secret: process.env.CLIENT_SECRET, code, redirect_uri: retorno(req) }),
+    body: JSON.stringify({ client_id: c?.clientId, client_secret: process.env.CLIENT_SECRET, code, redirect_uri: retorno(req), code_verifier: s?.verifier, grant_type: 'authorization_code' }),
   });
   const j = (await r.json().catch(() => null)) as { access_token?: string; error?: string; error_description?: string } | null;
   if (!j?.access_token) return pagina(res, 400, `<p>O monday recusou a autorização: ${String(j?.error_description ?? j?.error ?? r.status).replace(/[<>]/g, '')}</p>`);
