@@ -1,0 +1,32 @@
+{
+  "version": "1.0.0",
+  "app": {
+    "slug": "fgvdgpe-projetos_pendencias-do-dia",
+    "name": "Pendências do Dia",
+    "description": "Resumo diário de cada pessoa: prazos de hoje, atividades, menções e notificações.",
+    "oauth": {
+      "scopes": [
+        "boards:read",
+        "me:read",
+        "users:read",
+        "updates:read"
+      ]
+    },
+    "features": [
+      {
+        "key": "pendencias",
+        "type": "AppFeatureBoardView",
+        "name": "Pendências do Dia",
+        "schemaVersion": "18",
+        "data": {
+          "name": "Pendências do Dia",
+          "mode": "iframe",
+          "hideSidekick": false,
+          "query_parmas": true,
+          "hideBoardControls": false,
+          "isMobileSupported": false
+        }
+      }
+    ]
+  }
+}
