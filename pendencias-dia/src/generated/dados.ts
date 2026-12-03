@@ -67,8 +67,14 @@ export async function quemSouEu(): Promise<Pessoa & { admin: boolean }> {
 }
 
 export async function listarMembros(): Promise<Pessoa[]> {
-  const d = await api(`{ users(kind: non_guests, limit: 1000) { id name } }`);
-  return (d.users ?? [])
+  const todos: any[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const d = await api(`query ($p: Int!) { users(kind: non_guests, limit: 500, page: $p) { id name } }`, { p: page });
+    const lote: any[] = d.users ?? [];
+    todos.push(...lote);
+    if (lote.length < 500) break;
+  }
+  return todos
     .map((u: any) => ({ id: String(u.id), nome: u.name }))
     .sort((a: Pessoa, b: Pessoa) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
@@ -346,7 +352,7 @@ async function gravar(k: string, v: unknown): Promise<boolean> {
 export interface Historico { data: string; prazos: number; minhas: number; atrasadas: number; mencoes: number }
 
 export const store = {
-  config: () => ler<QuadroCfg[]>('config'),
+  config: () => ler<QuadroCfg[]>('config').then((c) => (Array.isArray(c) ? c.filter((q) => q?.id && q?.data) : null)),
   salvarConfig: (c: QuadroCfg[]) => gravar('config', c),
   historico: (uid: string) => ler<Historico[]>(`hist:${uid}`).then((h) => h ?? []),
   resumo: (uid: string, data: string) => ler<Resumo>(`snap:${uid}:${data}`),
