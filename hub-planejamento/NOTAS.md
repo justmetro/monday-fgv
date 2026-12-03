@@ -61,6 +61,11 @@ Hub de IA do planejamento de projetos. Parte do item do projeto no 02.01 Projeto
 - `lib/privacidade.ts`: CPF, CNPJ, e-mail e telefone (com DDD e hífen) viram marcadores em `blocoDocumentos`, para todas as IAs.
 - Os documentos vão no início do pedido (`Prompt.documentos`, primeira mensagem de sistema, igual em todas as etapas) e as instruções da etapa na mensagem seguinte, para o cache implícito dos modelos.
 
+## Gerar tudo e excluir planejamento (dez/2026)
+
+- Botão "Gerar tudo" (`server/acoes.ts`, `gerarTudo`): roda no servidor em ondas. Análise e Produtos juntos; com os Produtos prontos, EAP, Riscos e Indicadores juntos; Partes logo depois dos Riscos (com os títulos dos riscos incluídos). Pula etapas gravadas e, sem "refazer", as que já têm prévia. Estado em `run.tudo` (ativo, etapas, falhas); `estadoEtapas` marca como interrompido depois de 90 s sem o job. Cada etapa usa `iniciarGeracao`, então trocas de IA, reserva e continuação funcionam igual.
+- Botão "Excluir planejamento" (`components/ExcluirPlanejamento.tsx`, `previaExclusao` e `excluirPlanejamento`, confirmação EXCLUIR): exclui os quadros da pasta do projeto ([PLAN] e os workflows do modelo), as subpastas e a pasta (só se o nome da pasta de topo tiver o código do projeto), o projeto no 09.1 e os riscos dele no 09.4, o registro no 09.0, as execuções e documentos do hub e limpa o link "Quadro do Planejamento" no 02.01. Quadros e pastas vão para a lixeira da monday (30 dias). Anexos do 02.01 ficam. Recusa se houver geração ou gravação em andamento.
+
 ## Build e publicação
 
 ```bash

@@ -42,7 +42,7 @@ export function HubProvider({ projeto, run, setRun, userId, children }: { projet
   }, [setRun]);
 
   // Enquanto alguma etapa estiver gerando ou gravando, consulta o servidor a cada 4 s.
-  const gerando = !!run && Object.values(run.etapas ?? {}).some((x) => x?.status === 'gerando' || x?.gravando);
+  const gerando = !!run && (!!run.tudo?.ativo || Object.values(run.etapas ?? {}).some((x) => x?.status === 'gerando' || x?.gravando));
   useEffect(() => {
     if (!gerando) return;
     const t = window.setInterval(() => { recarregar().catch(() => null); }, 4000);

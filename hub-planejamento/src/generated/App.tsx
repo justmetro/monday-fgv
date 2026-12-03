@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Moon, Sun, Search, RefreshCw, Plus, ExternalLink, Check, CircleDashed, Loader2, AlertTriangle, KeyRound, Download, Upload } from 'lucide-react';
+import { Moon, Sun, Search, RefreshCw, Plus, ExternalLink, Check, CircleDashed, Loader2, AlertTriangle, KeyRound, Download, Upload, Sparkles, Trash2 } from 'lucide-react';
 import { mondayClient } from '@/context/MondayContextProvider';
 import { listarProjetos, ehAtivo, type Projeto } from '@generated/lib/quadros';
 import { errorMessage } from '@generated/lib/monday';
@@ -8,6 +8,8 @@ import { HubProvider } from '@generated/lib/estado';
 import { MODELOS } from '@generated/lib/modelos';
 import { ChaveGemini } from '@generated/components/ChaveGemini';
 import { exportarPlanilha, importarPlanilha } from '@generated/server/planilha';
+import { gerarTudo } from '@generated/server/acoes';
+import { ExcluirPlanejamento } from '@generated/components/ExcluirPlanejamento';
 import { paraBase64 } from '@generated/lib/documentos';
 import { ROTULO_ETAPA } from '@generated/lib/rotulos';
 import { Botao, Cartao, Selo, Campo, Aviso, cx, dataBR } from '@generated/components/ui';
@@ -53,8 +55,10 @@ export default function App() {
   const espera = useRef<number | undefined>(undefined);
   const [abrindo, setAbrindo] = useState(false);
   const [planilha, setPlanilha] = useState<'' | 'exportando' | 'importando'>('');
-  const [aviso, setAviso] = useState<{ tom: 'ok' | 'erro' | 'info'; texto: string; url?: string; blob?: string; nome?: string } | null>(null);
+  const [aviso, setAviso] = useState<{ tom: 'ok' | 'erro' | 'info'; texto: string; url?: string; blob?: string; nome?: string; refazer?: boolean } | null>(null);
   const arquivoPlanilha = useRef<HTMLInputElement>(null);
+  const [excluir, setExcluir] = useState(false);
+  const [disparando, setDisparando] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', tema === 'escuro');
@@ -104,7 +108,7 @@ export default function App() {
   }, [projetos, busca, soAtivos]);
 
   const escolher = async (p: Projeto) => {
-    setProjeto(p); setRun(null); setRuns([]); setAbrindo(true); setErro('');
+    setProjeto(p); setRun(null); setRuns([]); setAbrindo(true); setErro(''); setExcluir(false); setAviso(null);
     try {
       const rs = (await listarExecucoes({ data: { itemId: p.id } })) as Execucao[];
       setRuns(rs);
@@ -123,6 +127,26 @@ export default function App() {
       } })) as Execucao;
       setRuns((x) => [r, ...x]); setRun(r); setAba(projeto.quadroId ? 'documentos' : 'quadro');
     } catch (e) { setErro(errorMessage(e)); } finally { setAbrindo(false); }
+  };
+
+  // Gera Análise, Produtos, EAP, Riscos, Indicadores e Partes em ondas no servidor (pode fechar a aba).
+  const tudo = async (refazer = false) => {
+    if (!run) return;
+    setDisparando(true); setAviso(null);
+    try {
+      const r = (await gerarTudo({ data: { runId: run._id, refazer } })) as { iniciada: boolean; motivo?: string };
+      setRun((await estadoEtapas({ data: { runId: run._id } })) as Execucao);
+      if (!r.iniciada) setAviso({ tom: 'info', texto: r.motivo ?? 'Nada para gerar.', ...(r.motivo?.includes('refazer') ? { refazer: true } : {}) });
+    } catch (e) { setAviso({ tom: 'erro', texto: errorMessage(e) }); } finally { setDisparando(false); }
+  };
+
+  const excluido = (r: { feito: string[]; falhas: string[] }) => {
+    setExcluir(false); setRun(null); setRuns([]);
+    if (projeto) {
+      const p = { ...projeto, quadroId: null, quadroUrl: '' };
+      setProjeto(p); setProjetos((xs) => xs?.map((x) => (x.id === p.id ? p : x)) ?? xs);
+    }
+    setAviso({ tom: r.falhas.length ? 'erro' : 'ok', texto: `Planejamento excluído: ${r.feito.join('; ')}.${r.falhas.length ? ` Não deu certo: ${r.falhas.join('; ')}.` : ''} Para recomeçar, clique em Nova execução.` });
   };
 
   const abrirRun = async (id: string) => {
@@ -264,6 +288,7 @@ export default function App() {
                     </select>
                   )}
                   <Botao className="whitespace-nowrap" variante={run ? 'secundario' : 'primario'} onClick={nova} carregando={abrindo}><Plus className="h-4 w-4" /> Nova execução</Botao>
+                  <Botao className="whitespace-nowrap" variante="fantasma" onClick={() => setExcluir((x) => !x)} title="Excluir execuções, quadro [PLAN], pasta, calculadora e link no 02.01 para recomeçar do zero"><Trash2 className="h-4 w-4" /> Excluir planejamento</Botao>
                 </div>
               </div>
               {/* Barra de ferramentas da execução, numa linha própria para o título não ser espremido. */}
@@ -285,6 +310,12 @@ export default function App() {
                     </select>
                   </label>
                 )}
+                {run && (
+                  <Botao className="whitespace-nowrap" variante="primario" onClick={() => tudo()} carregando={disparando} disabled={!run.docs?.length || !!run.tudo?.ativo}
+                    title="Gera Análise e Produtos juntos; com os Produtos prontos, EAP, Riscos e Indicadores juntos; Partes logo depois dos Riscos. Roda no servidor, pode fechar a aba.">
+                    <Sparkles className="h-4 w-4" /> {run.tudo?.ativo ? 'Gerando tudo…' : 'Gerar tudo'}
+                  </Botao>
+                )}
                 <div className="flex-1" />
                 <ChaveGemini modelos={[run?.modelo, run?.modeloReserva]} />
                 {run && (
@@ -300,10 +331,20 @@ export default function App() {
                   <Aviso tom={aviso.tom}>
                     {aviso.texto}
                     {aviso.blob && <> Se não baixou, <a className="underline" href={aviso.blob} download={aviso.nome}>baixe por aqui</a> ou <a className="underline" href={aviso.url} target="_blank" rel="noreferrer">abra o link</a> (vale 15 minutos).</>}
+                    {aviso.refazer && <button className="ml-2 underline text-[12px]" onClick={() => tudo(true)}>refazer todas as prévias</button>}
                     <button className="ml-2 underline text-[12px]" onClick={() => setAviso(null)}>fechar</button>
                   </Aviso>
                 </div>
               )}
+              {run?.tudo && (run.tudo.ativo || run.tudo.falhas?.length) ? (
+                <div className="mt-3">
+                  <Aviso tom={run.tudo.ativo ? 'info' : 'erro'}>
+                    {run.tudo.ativo
+                      ? `Gerando tudo: ${run.tudo.etapas.filter((e) => run.etapas?.[e as Etapa]?.status === 'pronta').length} de ${run.tudo.etapas.length} etapas prontas. Pode fechar a aba.`
+                      : `Gerar tudo terminou com falhas: ${run.tudo.falhas.join('; ')}`}
+                  </Aviso>
+                </div>
+              ) : null}
               {run && (
                 <nav className="mt-4 flex flex-wrap gap-1">
                   {ABAS.map((a) => (
@@ -316,6 +357,8 @@ export default function App() {
               )}
             </Cartao>
           )}
+
+          {projeto && excluir && <ExcluirPlanejamento projeto={projeto} onFechar={() => setExcluir(false)} onExcluido={excluido} />}
 
           {projeto && !run && !abrindo && (
             <Aviso tom="info">Este projeto ainda não tem execução no hub. Clique em Nova execução para começar.</Aviso>
