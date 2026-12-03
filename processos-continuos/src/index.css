@@ -2,6 +2,8 @@
 @source "./generated";
 @source "./shims";
 
+@custom-variant dark (&:is(.dark *));
+
 @theme inline {
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
@@ -11,13 +13,28 @@
   --color-muted: hsl(var(--muted));
   --color-muted-foreground: hsl(var(--muted-foreground));
   --color-border: hsl(var(--border));
+  --color-accent: hsl(var(--accent));
   --color-destructive: hsl(var(--destructive));
   --color-success: hsl(var(--success));
+  --color-warning: hsl(var(--warning));
   --radius-md: var(--radius-md);
   --radius-lg: var(--radius-lg);
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 }
 
 @layer base {
   * { border-color: hsl(var(--border)); }
-  body { background: hsl(var(--background)); color: hsl(var(--foreground)); font-family: Figtree, Roboto, system-ui, sans-serif; }
+  html, body { background: hsl(var(--background)); color: hsl(var(--foreground)); }
+  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Figtree, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; transition: background-color .25s ease, color .25s ease; }
+}
+
+@keyframes subir { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes crescer { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.entrar { animation: subir .4s cubic-bezier(.2,.7,.2,1) both; }
+.barra { transform-origin: left; animation: crescer .5s cubic-bezier(.2,.7,.2,1) both; }
+.card { transition: transform .2s ease, box-shadow .2s ease, background-color .25s ease; }
+.card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px -12px rgb(0 0 0 / .18); }
+@media (prefers-reduced-motion: reduce) {
+  .entrar, .barra { animation: none; }
+  .card, .card:hover { transition: none; transform: none; }
 }
