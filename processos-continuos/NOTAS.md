@@ -1,0 +1,20 @@
+# Processos Contínuos (app 12949696)
+
+Cria todo mês, no 1º dia útil, as atividades recorrentes do quadro 01.01 Mapa de Atividades (18410386296) a partir dos itens do grupo "Modelos de Processos Contínuos" (group_mm9pbsz7).
+
+- Versão v1 21133234, feature 131390980, aba 295286097 no 01.01.
+- Servidor: https://b4474-service-29669755-a58bc2d8.us.monday.app
+- Variáveis no monday code: CLIENT_SECRET, CRON_KEY. Leitura e rotina agendada usam o token OAuth do app (autorizar em /oauth/start); o botão "Gerar mês agora" grava pelo login de quem clica (relay).
+- Agendamento `geracaomensal`: `0 10 1-7 * 1-5` (UTC, 7h em Brasília), rota /mensal. O código só gera quando o dia é o 1º dia útil do mês (fins de semana e feriados nacionais, incluindo Carnaval e Corpus Christi, são pulados).
+
+## Como funciona
+
+- Modelo: item com nome "[MODELO] Nome". Copia Responsável, Frente, Prioridade, Categoria, Estag e Acompanhamento.
+- Subitens do modelo: colunas "Início (dia útil do mês)" (numeric_mm9p7tk8) e "Duração (dias úteis)" (numeric_mm9pkz1m). Sem esses valores o subitem é criado sem data.
+- Item criado: "Nome [Mês-AA]" no grupo Mapa de Atividades (group_mky7j38t), status "A iniciar", cronograma do pai = menor início até maior fim dos subitens.
+- Não duplica: se já existir item com o mesmo nome no quadro, pula.
+- Constantes (quadro, grupos, colunas) em src/generated/server/geracao.ts.
+
+## Build
+
+`npm i --legacy-peer-deps && npm run build`, depois `cd deploy && npm i --package-lock-only`, e `mapps code:push -a 12949696 -i <versão> -d deploy` (com `-f` depois de promovido).

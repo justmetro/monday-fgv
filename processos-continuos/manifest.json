@@ -1,0 +1,32 @@
+{
+  "version": "1.0.0",
+  "app": {
+    "name": "Processos Contínuos",
+    "description": "Cria todo mês, no 1º dia útil, as atividades recorrentes do 01.01 Mapa de Atividades a partir dos modelos, com subitens e cronograma em dias úteis.",
+    "oauth": {
+      "scopes": [
+        "boards:read",
+        "boards:write",
+        "me:read",
+        "users:read"
+      ]
+    },
+    "features": [
+      {
+        "key": "painel",
+        "type": "AppFeatureBoardView",
+        "name": "Processos Contínuos",
+        "schemaVersion": "18",
+        "data": {
+          "name": "Processos Contínuos",
+          "mode": "iframe",
+          "hideSidekick": false,
+          "query_parmas": true,
+          "hideBoardControls": false,
+          "isMobileSupported": false
+        }
+      }
+    ],
+    "slug": "fgvdgpe-projetos_processos-continuos"
+  }
+}
