@@ -1,15 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  RefreshCw, Settings, UserRound, CalendarClock, CheckSquare, AtSign, Bell, AlertTriangle, X, Plus, Trash2,
+  CalendarRange, RefreshCw, Settings, UserRound, CalendarClock, CheckSquare, AtSign, Bell, AlertTriangle, X, Plus, Trash2,
   ArrowUpRight, Check, History, Inbox,
 } from 'lucide-react';
 import { useMondayContext } from '@/context/MondayContextProvider';
 import {
-  PADRAO, montarResumo, store, abrirItem, colunasDoQuadro, hojeISO, estaConcluido, quemSouEu, listarMembros,
+  PADRAO, montarResumo, store, abrirItem, colunasDoQuadro, hojeISO, somaDias, estaConcluido, quemSouEu, listarMembros,
   type Resumo, type Item, type Mencao, type QuadroCfg, type Historico, type Pessoa,
 } from './dados';
 
 type Eu = Pessoa & { admin: boolean };
+type TipoPeriodo = 'hoje' | 'prox7' | 'ult7' | 'custom';
+type Periodo = { tipo: TipoPeriodo; de: string; ate: string };
+function periodoDe(tipo: TipoPeriodo, custom?: { de: string; ate: string }): Periodo {
+  const h = hojeISO();
+  if (tipo === 'prox7') return { tipo, de: h, ate: somaDias(h, 6) };
+  if (tipo === 'ult7') return { tipo, de: somaDias(h, -6), ate: h };
+  if (tipo === 'custom' && custom) return { tipo, de: custom.de <= custom.ate ? custom.de : custom.ate, ate: custom.de <= custom.ate ? custom.ate : custom.de };
+  return { tipo: 'hoje', de: h, ate: h };
+}
+const OPCOES_PERIODO: { tipo: TipoPeriodo; rotulo: string }[] = [
+  { tipo: 'hoje', rotulo: 'Hoje' },
+  { tipo: 'prox7', rotulo: 'Próximos 7 dias' },
+  { tipo: 'ult7', rotulo: 'Últimos 7 dias' },
+  { tipo: 'custom', rotulo: 'Personalizado' },
+];
 
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 function dataLonga(iso: string) {
@@ -299,6 +314,8 @@ export default function App() {
   const [eu, setEu] = useState<Eu | null>(null);
   const [membros, setMembros] = useState<Pessoa[]>([]);
   const [alvo, setAlvo] = useState<Pessoa | null>(null);
+  const [periodo, setPeriodo] = useState<Periodo>(() => periodoDe('hoje'));
+  const [custom, setCustom] = useState(() => ({ de: hojeISO(), ate: somaDias(hojeISO(), 6) }));
   const pedido = useRef(0);
   const iniciou = useRef(false);
 
@@ -310,14 +327,14 @@ export default function App() {
     el.classList.toggle('preto', tema === 'black');
   }, [tema]);
 
-  const atualizar = useCallback(async (c: QuadroCfg[], quem: Eu, de: Pessoa) => {
+  const atualizar = useCallback(async (c: QuadroCfg[], quem: Eu, de: Pessoa, per: Periodo = periodoDe('hoje')) => {
     const meu = ++pedido.current;
     setCarregando(true);
     setErro('');
     try {
-      const r = await montarResumo(c, quem, de);
+      const r = await montarResumo(c, quem, de, per.tipo === 'hoje' ? undefined : { de: per.de, ate: per.ate });
       if (meu !== pedido.current) return; // chegou uma resposta mais nova
-      const [f] = await Promise.all([store.feitos(r.usuario.id, r.data), r.proprio ? store.guardar(r) : Promise.resolve()]);
+      const [f] = await Promise.all([store.feitos(r.usuario.id, r.data), r.proprio && r.de === r.data && r.ate === r.data ? store.guardar(r) : Promise.resolve()]);
       const h = await store.historico(r.usuario.id);
       if (meu !== pedido.current) return;
       setResumo(r);
@@ -349,17 +366,25 @@ export default function App() {
     })();
   }, [isLoading, atualizar]);
 
-  const recarregar = () => { if (eu && alvo) void atualizar(cfg ?? PADRAO, eu, alvo); };
+  const recarregar = (per: Periodo = periodo.tipo === 'custom' ? periodo : periodoDe(periodo.tipo)) => {
+    if (!eu || !alvo) return;
+    setPeriodo(per);
+    void atualizar(cfg ?? PADRAO, eu, alvo, per);
+  };
+  const escolherPeriodo = (tipo: TipoPeriodo) => {
+    if (tipo === 'custom') { setPeriodo({ ...periodoDe('custom', custom) }); return; }
+    recarregar(periodoDe(tipo));
+  };
 
   function verPessoa(p: Pessoa) {
     if (!eu || !cfg || (!eu.admin && p.id !== eu.id)) return;
     setAlvo(p);
-    void atualizar(cfg, eu, p);
+    void atualizar(cfg, eu, p, periodo);
   }
 
   async function verDia(d: string) {
     if (!resumo) return;
-    if (d === hojeISO()) return recarregar();
+    if (d === hojeISO()) return recarregar(periodoDe('hoje'));
     const uid = resumo.usuario.id;
     const meu = ++pedido.current;
     setCarregando(false);
@@ -399,6 +424,11 @@ export default function App() {
   }
 
   const primeiro = primeiroNome(resumo.usuario.nome);
+  const deRes = resumo.de ?? resumo.data;
+  const ateRes = resumo.ate ?? resumo.data;
+  const ehDia = deRes === ateRes;
+  const rotuloPer = ehDia ? (deRes === resumo.data ? 'hoje' : `em ${curta(deRes)}`) : `de ${curta(deRes)} a ${curta(ateRes)}`;
+  const detalheData = (i: Item) => (ehDia ? undefined : curta(i.prazo));
   const rotuloMeu = resumo.proprio ? 'sua' : primeiro;
   const pFeitos = (id: string) => feitos.includes(id);
   const naoLidas = resumo.mencoes.filter((m) => !m.lida);
@@ -420,7 +450,7 @@ export default function App() {
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <label className="flex items-center gap-1.5 rounded-lg border bg-card px-2 py-1.5 text-sm">
+            {ehDia && <label className="flex items-center gap-1.5 rounded-lg border bg-card px-2 py-1.5 text-sm">
               <History className="h-4 w-4 text-muted-foreground" />
               <select value={dia} onChange={(e) => verDia(e.target.value)} className="bg-transparent outline-none">
                 <option value={hoje}>Hoje</option>
@@ -428,14 +458,44 @@ export default function App() {
                   <option key={h.data} value={h.data}>{curta(h.data)} · {h.prazos} prazos · {h.mencoes} menções</option>
                 ))}
               </select>
-            </label>
-            <button onClick={recarregar} disabled={carregando} className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-60">
+            </label>}
+            <button onClick={() => recarregar()} disabled={carregando} className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-60">
               <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} /> Atualizar
             </button>
             {eu?.admin && (
               <button onClick={() => setConfig(true)} title="Quadros acompanhados" className="rounded-lg border bg-card p-2 hover:bg-muted"><Settings className="h-4 w-4" /></button>
             )}
           </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <CalendarRange className="h-4 w-4 text-muted-foreground" />
+          <div className="flex flex-wrap rounded-lg bg-muted p-0.5">
+            {OPCOES_PERIODO.map((o) => (
+              <button
+                key={o.tipo}
+                onClick={() => escolherPeriodo(o.tipo)}
+                className={`rounded-md px-3 py-1 text-sm transition ${periodo.tipo === o.tipo ? 'bg-card font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                {o.rotulo}
+              </button>
+            ))}
+          </div>
+          {periodo.tipo === 'custom' && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <input type="date" value={custom.de} onChange={(e) => setCustom((c) => ({ ...c, de: e.target.value }))} className="rounded-lg border bg-card px-2 py-1" />
+              <span className="text-muted-foreground">até</span>
+              <input type="date" value={custom.ate} onChange={(e) => setCustom((c) => ({ ...c, ate: e.target.value }))} className="rounded-lg border bg-card px-2 py-1" />
+              <button
+                onClick={() => custom.de && custom.ate && recarregar(periodoDe('custom', custom))}
+                disabled={!custom.de || !custom.ate || carregando}
+                className="rounded-lg bg-primary px-3 py-1 font-medium text-primary-foreground disabled:opacity-50"
+              >
+                Aplicar
+              </button>
+            </div>
+          )}
+          {!ehDia && <span className="text-xs text-muted-foreground">Mostrando {rotuloPer}</span>}
         </div>
 
         {progresso.total > 0 && ehHoje && (
@@ -463,29 +523,29 @@ export default function App() {
       {resumo.avisos.map((a) => <div key={a} className={`rounded-xl px-4 py-2 text-xs ring-1 ring-inset ${TONS.ambar}`}>{a}</div>)}
 
       <div className={`grid grid-cols-2 gap-3 transition-opacity md:grid-cols-4 ${carregando ? 'opacity-60' : ''}`}>
-        <Contador icone={<CalendarClock className="h-5 w-5" />} n={resumo.prazosHoje.length} rotulo="prazos hoje" tom={TONS.azul} />
-        <Contador icone={<CheckSquare className="h-5 w-5" />} n={resumo.minhasHoje.length} rotulo={resumo.proprio ? 'atividades suas hoje' : `atividades de ${primeiro} hoje`} tom={TONS.violeta} />
+        <Contador icone={<CalendarClock className="h-5 w-5" />} n={resumo.prazosHoje.length} rotulo={`prazos ${rotuloPer}`} tom={TONS.azul} />
+        <Contador icone={<CheckSquare className="h-5 w-5" />} n={resumo.minhasHoje.length} rotulo={resumo.proprio ? `atividades suas ${rotuloPer}` : `atividades de ${primeiro} ${rotuloPer}`} tom={TONS.violeta} />
         <Contador icone={<AlertTriangle className="h-5 w-5" />} n={resumo.atrasadas.length} rotulo="atrasadas" tom={TONS.vermelho} />
         <Contador icone={<AtSign className="h-5 w-5" />} n={resumo.mencoes.length} rotulo="menções para responder" tom={TONS.ambar} />
       </div>
 
       <div className={`grid gap-4 transition-opacity lg:grid-cols-2 ${carregando ? 'opacity-60' : ''}`}>
-        <Secao titulo="Prazos que vencem hoje" icone={<CalendarClock className="h-4 w-4" />} tom={TONS.azul} total={resumo.prazosHoje.length}>
-          {grupos.length === 0 ? <Vazio t="Nenhum prazo vence hoje nos quadros acompanhados." /> : grupos.map((g) => (
+        <Secao titulo={rotuloPer === 'hoje' ? "Prazos que vencem hoje" : `Prazos ${rotuloPer}`} icone={<CalendarClock className="h-4 w-4" />} tom={TONS.azul} total={resumo.prazosHoje.length}>
+          {grupos.length === 0 ? <Vazio t={`Nenhum prazo ${rotuloPer} nos quadros acompanhados.`} /> : grupos.map((g) => (
             <div key={g.quadroId}>
               <a href={`https://fgvdgpe-projetos.monday.com/boards/${g.quadroId}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 px-2 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-primary">
                 {g.quadro}<ArrowUpRight className="h-3 w-3" />
               </a>
-              <ul>{g.itens.map((i) => linha(i))}</ul>
+              <ul>{g.itens.map((i) => linha(i, { detalhe: detalheData(i) }))}</ul>
             </div>
           ))}
         </Secao>
 
         <Secao titulo={resumo.proprio ? 'Minhas atividades' : `Atividades de ${primeiro}`} icone={<CheckSquare className="h-4 w-4" />} tom={TONS.violeta} total={totalMinhas}>
-          {totalMinhas === 0 && <Vazio t={resumo.proprio ? 'Nada atribuído a você com prazo próximo.' : `Nada atribuído a ${primeiro} com prazo próximo.`} />}
-          {resumo.minhasHoje.length > 0 && (<><Subtitulo>Vence hoje</Subtitulo><ul>{resumo.minhasHoje.map((i) => linha(i, { mostrarQuadro: true }))}</ul></>)}
+          {totalMinhas === 0 && <Vazio t={resumo.proprio ? `Nada atribuído a você com prazo ${rotuloPer}.` : `Nada atribuído a ${primeiro} com prazo ${rotuloPer}.`} />}
+          {resumo.minhasHoje.length > 0 && (<><Subtitulo>{rotuloPer === 'hoje' ? 'Vence hoje' : `Prazo ${rotuloPer}`}</Subtitulo><ul>{resumo.minhasHoje.map((i) => linha(i, { mostrarQuadro: true, detalhe: detalheData(i) }))}</ul></>)}
           {resumo.atrasadas.length > 0 && (
-            <><Subtitulo tom="text-red-500">Atrasadas</Subtitulo><ul>{resumo.atrasadas.map((i) => linha(i, { mostrarQuadro: true, detalhe: `venceu ${curta(i.prazo)}`, tomDetalhe: 'text-red-500' }))}</ul></>
+            <><Subtitulo tom="text-red-500">{ehDia ? 'Atrasadas' : 'Atrasadas antes do período'}</Subtitulo><ul>{resumo.atrasadas.map((i) => linha(i, { mostrarQuadro: true, detalhe: `venceu ${curta(i.prazo)}`, tomDetalhe: 'text-red-500' }))}</ul></>
           )}
           {resumo.proximas.length > 0 && (
             <><Subtitulo>Próximos 3 dias</Subtitulo><ul>{resumo.proximas.map((i) => linha(i, { mostrarQuadro: true, detalhe: `prazo ${curta(i.prazo)}` }))}</ul></>
@@ -545,7 +605,7 @@ export default function App() {
           setConfig(false);
           setCfg(c);
           await store.salvarConfig(c);
-          if (eu && alvo) void atualizar(c, eu, alvo);
+          if (eu && alvo) void atualizar(c, eu, alvo, periodo);
         }} />
       )}
     </div>

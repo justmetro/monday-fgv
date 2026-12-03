@@ -45,6 +45,9 @@ export interface Resumo {
   data: string;
   geradoEm: string;
   usuario: { id: string; nome: string };
+  /** Período consultado (inclusive). Hoje: de = ate = data. */
+  de: string;
+  ate: string;
   prazosHoje: Item[];
   minhasHoje: Item[];
   atrasadas: Item[];
@@ -248,8 +251,12 @@ async function notificacoes(meuId: string, hoje: string): Promise<{ mencoes: Men
   };
 }
 
-export async function montarResumo(cfgs: QuadroCfg[], eu: Pessoa, alvo: Pessoa = eu): Promise<Resumo> {
+export async function montarResumo(cfgs: QuadroCfg[], eu: Pessoa, alvo: Pessoa = eu, periodo?: { de: string; ate: string }): Promise<Resumo> {
   const hoje = hojeISO();
+  const de = periodo?.de ?? hoje;
+  const ate = periodo?.ate ?? hoje;
+  const soHoje = de === hoje && ate === hoje;
+  const noPeriodo = (p: string | null) => !!p && p >= de && p <= ate;
   const avisos: string[] = [];
   const proprio = alvo.id === eu.id;
   const meuId = alvo.id;
@@ -261,7 +268,9 @@ export async function montarResumo(cfgs: QuadroCfg[], eu: Pessoa, alvo: Pessoa =
     try {
       const [doDia, meus] = await Promise.all([
         tipo === 'date'
-          ? buscaItens(cfg, { column_id: cfg.data, compare_value: ['EXACT', hoje], operator: 'any_of' }, meuId, 3)
+          ? buscaItens(cfg, de === ate
+            ? { column_id: cfg.data, compare_value: ['EXACT', de], operator: 'any_of' }
+            : { column_id: cfg.data, compare_value: [de, ate], operator: 'between' }, meuId, soHoje ? 3 : 5)
           : Promise.resolve([] as Item[]),
         cfg.pessoa
           ? buscaItens(cfg, { column_id: cfg.pessoa, compare_value: regraPessoa, operator: 'any_of' }, meuId, 5)
@@ -277,12 +286,12 @@ export async function montarResumo(cfgs: QuadroCfg[], eu: Pessoa, alvo: Pessoa =
   const prazos = new Map<string, Item>();
   const meus = new Map<string, Item>();
   for (const q of porQuadro) {
-    for (const i of q.doDia) if (!estaConcluido(i.status)) prazos.set(i.id, i);
+    for (const i of q.doDia) if (!estaConcluido(i.status) && noPeriodo(i.prazo)) prazos.set(i.id, i);
     for (const i of q.meus) {
       i.meu = true;
       if (estaConcluido(i.status)) continue;
       meus.set(i.id, i);
-      if (i.prazo === hoje) prazos.set(i.id, i);
+      if (noPeriodo(i.prazo)) prazos.set(i.id, i);
     }
   }
   for (const i of prazos.values()) if (meus.has(i.id)) i.meu = true;
@@ -315,12 +324,15 @@ export async function montarResumo(cfgs: QuadroCfg[], eu: Pessoa, alvo: Pessoa =
 
   return {
     data: hoje,
+    de,
+    ate,
     geradoEm: new Date().toISOString(),
     usuario: { id: alvo.id, nome: alvo.nome },
-    prazosHoje: [...prazos.values()].sort((a, b) => a.quadro.localeCompare(b.quadro) || Number(b.meu) - Number(a.meu)),
-    minhasHoje: minhas.filter((i) => i.prazo === hoje).sort(porPrazo),
-    atrasadas: minhas.filter((i) => i.prazo && i.prazo < hoje && i.prazo >= limiteAtraso).sort(porPrazo),
-    proximas: minhas.filter((i) => i.prazo && i.prazo > hoje && i.prazo <= limiteProx).sort(porPrazo),
+    prazosHoje: [...prazos.values()].sort((a, b) => a.quadro.localeCompare(b.quadro) || (a.prazo ?? '').localeCompare(b.prazo ?? '') || Number(b.meu) - Number(a.meu)),
+    // Atividades no período; atrasadas são as anteriores a hoje e fora do período (sem repetir).
+    minhasHoje: minhas.filter((i) => noPeriodo(i.prazo)).sort(porPrazo),
+    atrasadas: minhas.filter((i) => i.prazo && i.prazo < hoje && i.prazo < de && i.prazo >= limiteAtraso).sort(porPrazo),
+    proximas: soHoje ? minhas.filter((i) => i.prazo && i.prazo > hoje && i.prazo <= limiteProx).sort(porPrazo) : [],
     mencoes,
     respondidas,
     outras,
