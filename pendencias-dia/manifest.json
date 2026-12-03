@@ -9,7 +9,8 @@
         "boards:read",
         "me:read",
         "users:read",
-        "updates:read"
+        "updates:read",
+        "notifications:write"
       ]
     },
     "features": [

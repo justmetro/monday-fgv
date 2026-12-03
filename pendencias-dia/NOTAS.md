@@ -5,11 +5,11 @@ Resumo diário de pendências, no lugar do doc "Pendências do dia": prazos que 
 Admins da conta escolhem qualquer membro e veem as pendências dele. Quem não é admin vê só as próprias. Só admins veem a engrenagem de configuração.
 
 - App: 12950649 (slug fgvdgpe-projetos_pendencias-do-dia)
-- Versão: 21137190 (v1, live)
-- Feature: 131399660 (AppFeatureBoardView)
+- Versão: 21141030 (v2, live). v1 21137190 ficou sem notifications:write
+- Feature: 131408277 na v2 (131399660 na v1), AppFeatureBoardView
 - Quadro: Pendências do Dia 18442597158 (workspace Coordenação de Monitoramento), aba 295287770
-- Hospedagem: CDN do monday (code:push -c), sem servidor. URL: https://v02ed4df31596d11029ecb81d15c44ae9.cdn2.monday.app
-- Escopos: boards:read, me:read, users:read, updates:read
+- Hospedagem: CDN do monday (code:push -c), sem servidor. URL: https://v2ee45f5554df7007009ccb1a665a87bc.cdn2.monday.app
+- Escopos: boards:read, me:read, users:read, updates:read, notifications:write (a query notifications exige esse escopo, mesmo só para ler)
 - Variáveis: nenhuma
 
 ## Como funciona
@@ -36,8 +36,8 @@ Regras:
 ```
 npm i --legacy-peer-deps
 npm run build            # gera deploy/public
-mapps code:push -c -a 12950649 -i 21137190 -f -d deploy/public
-printf '\n' | mapps app-features:build -a 12950649 -i 21137190 -d 131399660 -t monday_code_cdn --customUrl=/
+mapps code:push -c -a 12950649 -i 21141030 -f -d deploy/public
+printf '\n' | mapps app-features:build -a 12950649 -i 21141030 -d 131408277 -t monday_code_cdn --customUrl=/
 ```
 
 A conta atingiu o limite de 10 apps no monday code; por isso este app usa o CDN (-c).
