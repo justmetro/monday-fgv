@@ -81,7 +81,16 @@ function linhasTabela(txts: Txt[]): Row[] {
   const legenda = txts.filter((t) => /expectativa|\d{1,2} a \d{1,2} dias/.test(norm(t.s)));
   const piso = legenda.length ? Math.max(...legenda.map((t) => t.y)) + 2 : -Infinity;
   const corpo = txts.filter((t) => t.y < topo && t.y > piso);
-  const lim1 = hEtapa.x - 4;
+  // Headers may be centered over their column: the Etapa column starts at the x shared by most body items between
+  // the Nome header and the Etapa header (fallback: the header's own x).
+  const freq = new Map<number, number>();
+  for (const t of corpo) {
+    if (t.x <= hNome.x + hNome.w || t.x > hEtapa.x + 4 || /^[|+[]/.test(t.s)) continue;
+    const k = Math.round(t.x);
+    freq.set(k, (freq.get(k) ?? 0) + 1);
+  }
+  const moda = [...freq.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+  const lim1 = (moda && moda[1] >= 2 ? Math.min(moda[0], hEtapa.x) : hEtapa.x) - 4;
   const lim2 = hResp ? hResp.x - 4 : Infinity;
   const nome = linhasDe(corpo.filter((t) => t.x < lim1));
   const etapa = linhasDe(corpo.filter((t) => t.x >= lim1 && t.x < lim2));
