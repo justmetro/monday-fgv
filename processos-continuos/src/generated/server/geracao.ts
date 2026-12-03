@@ -9,11 +9,12 @@ export const GRUPO_DESTINO = 'group_mky7j38t';
 const COLS_PAI = ['person', 'color_mm2t442h', 'color_mky7s72t', 'dropdown_mm9phfey', 'multiple_person_mm7fqbph', 'multiple_person_mm7fe9hw'];
 const COL_CRONO_PAI = 'timerange_mky7r5pd';
 const COL_STATUS_PAI = 'color_mky76wje';
-const SUB_PESSOA = 'multiple_person_mky775cp';
-const SUB_INICIO = 'numeric_mm9p7tk8';
-const SUB_DURACAO = 'numeric_mm9pkz1m';
+export const SUB_BOARD = 18410386304;
+export const SUB_PESSOA = 'multiple_person_mky775cp';
+export const SUB_INICIO = 'numeric_mm9p7tk8';
+export const SUB_DURACAO = 'numeric_mm9pkz1m';
 const SUB_CRONO = 'timerange_mky7s3rd';
-const SUB_STATUS = 'color_mky7cx4b';
+export const SUB_STATUS = 'color_mky7cx4b';
 const SUB_DIMENSAO = 'dropdown_mm7g465d';
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -68,7 +69,7 @@ export function rotuloMes(mes: string): string {
 interface Cv { id: string; value: string | null; text: string | null }
 interface ItemApi { id: string; name: string; column_values: Cv[]; subitems?: ItemApi[] }
 
-export interface SubModelo { nome: string; pessoa: unknown; dimensao: unknown; inicio: number | null; duracao: number | null }
+export interface SubModelo { id: string; nome: string; pessoa: unknown; dimensao: unknown; inicio: number | null; duracao: number | null }
 export interface Modelo { id: string; nome: string; valores: Record<string, unknown>; responsavel: string; subitens: SubModelo[] }
 
 const json = (v: string | null) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
@@ -98,6 +99,7 @@ export async function lerModelos(): Promise<Modelo[]> {
     const subitens = (it.subitems ?? []).map((s) => {
       const sc = Object.fromEntries(s.column_values.map((c) => [c.id, c]));
       return {
+        id: String(s.id),
         nome: s.name,
         pessoa: valorGravavel(json(sc[SUB_PESSOA]?.value ?? null)),
         dimensao: valorGravavel(json(sc[SUB_DIMENSAO]?.value ?? null)),
@@ -111,7 +113,7 @@ export async function lerModelos(): Promise<Modelo[]> {
 }
 
 // ---------- plano do mês ----------
-export interface SubPlano { nome: string; de: string | null; ate: string | null }
+export interface SubPlano { id: string; nome: string; inicio: number | null; duracao: number | null; de: string | null; ate: string | null }
 export interface Plano { modeloId: string; nome: string; responsavel: string; de: string | null; ate: string | null; subitens: SubPlano[]; semData: number; existente: { id: string; url: string } | null }
 
 async function procurarExistente(nome: string): Promise<{ id: string; url: string } | null> {
@@ -123,7 +125,7 @@ async function procurarExistente(nome: string): Promise<{ id: string; url: strin
   return it ? { id: String(it.id), url: String(it.url) } : null;
 }
 
-export async function planejar(mes: string, modelos?: Modelo[]): Promise<{ mes: string; rotulo: string; inicio: string; planos: Plano[] }> {
+export async function planejar(mes: string, modelos?: Modelo[]): Promise<{ mes: string; rotulo: string; inicio: string; uteis: string[]; planos: Plano[] }> {
   const [ano, m] = mes.split('-').map(Number);
   const lista = modelos ?? (await lerModelos());
   const uteis = diasUteisDesde(ano, m - 1, 60);
@@ -131,8 +133,9 @@ export async function planejar(mes: string, modelos?: Modelo[]): Promise<{ mes: 
   const planos: Plano[] = [];
   for (const mod of lista) {
     const subitens = mod.subitens.map((s) => {
-      if (!s.inicio || !s.duracao) return { nome: s.nome, de: null, ate: null };
-      return { nome: s.nome, de: uteis[s.inicio - 1], ate: uteis[s.inicio + s.duracao - 2] };
+      const base = { id: s.id, nome: s.nome, inicio: s.inicio, duracao: s.duracao };
+      if (!s.inicio || !s.duracao) return { ...base, de: null, ate: null };
+      return { ...base, de: uteis[s.inicio - 1], ate: uteis[s.inicio + s.duracao - 2] };
     });
     const datas = subitens.filter((s) => s.de).flatMap((s) => [s.de!, s.ate!]).sort();
     const nome = `${mod.nome} [${rotulo}]`;
@@ -143,7 +146,7 @@ export async function planejar(mes: string, modelos?: Modelo[]): Promise<{ mes: 
       existente: await procurarExistente(nome),
     });
   }
-  return { mes, rotulo, inicio: uteis[0], planos };
+  return { mes, rotulo, inicio: uteis[0], uteis, planos };
 }
 
 // ---------- gravação ----------

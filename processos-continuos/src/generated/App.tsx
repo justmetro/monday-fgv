@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Moon, Sun, Play, RotateCw, Check, AlertTriangle, ArrowUpRight } from 'lucide-react';
+import { Moon, Sun, Play, RotateCw, Check, AlertTriangle, ArrowUpRight, Pencil, Trash2, Plus, X } from 'lucide-react';
 import { useMondayContext } from '@/context/MondayContextProvider';
 import { Previa, GerarMes, Historico } from './server/recorrentes';
+import { SalvarModelo, CriarModelo } from './server/edicao';
 
-type SubPlano = { nome: string; de: string | null; ate: string | null };
+type SubPlano = { id: string; nome: string; inicio: number | null; duracao: number | null; de: string | null; ate: string | null };
 type Plano = { modeloId: string; nome: string; responsavel: string; de: string | null; ate: string | null; subitens: SubPlano[]; semData: number; existente: { id: string; url: string } | null };
-type PreviaR = { mes: string; rotulo: string; inicio: string; planos: Plano[]; hoje: string };
+type PreviaR = { mes: string; rotulo: string; inicio: string; uteis: string[]; planos: Plano[]; hoje: string };
 type Exec = { em: string; origem: string; mes: string; criados: { nome: string }[]; pulados: { nome: string; motivo: string }[] };
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -58,6 +59,116 @@ function Linha({ plano }: { plano: Plano }) {
   );
 }
 
+type LinhaEd = { id?: string; nome: string; inicio: number | null; duracao: number | null; removido?: boolean };
+
+function CardModelo({ plano, uteis, atraso, onSalvo }: { plano: Plano; uteis: string[]; atraso: number; onSalvo: () => void }) {
+  const [editando, setEditando] = useState(false);
+  const [nome, setNome] = useState(nomeBase(plano.nome));
+  const [linhas, setLinhas] = useState<LinhaEd[]>([]);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
+
+  function abrir() {
+    setNome(nomeBase(plano.nome));
+    setLinhas(plano.subitens.map((s) => ({ id: s.id, nome: s.nome, inicio: s.inicio, duracao: s.duracao })));
+    setErro(''); setEditando(true);
+  }
+  const mudar = (i: number, p: Partial<LinhaEd>) => setLinhas((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)));
+  const idxDe = (d: string) => { const i = uteis.findIndex((u) => u >= d); return i < 0 ? uteis.length - 1 : i; };
+  const idxAte = (d: string) => { let i = -1; uteis.forEach((u, j) => { if (u <= d) i = j; }); return Math.max(i, 0); };
+  const dataDe = (l: LinhaEd) => (l.inicio ? uteis[l.inicio - 1] ?? '' : '');
+  const dataAte = (l: LinhaEd) => (l.inicio && l.duracao ? uteis[l.inicio + l.duracao - 2] ?? '' : '');
+
+  async function salvar() {
+    setSalvando(true); setErro('');
+    try {
+      const orig = new Map(plano.subitens.map((s) => [s.id, s]));
+      const subitens = linhas.filter((l) => l.id && !l.removido).map((l) => {
+        const o = orig.get(l.id!)!;
+        return { id: l.id!, ...(l.nome.trim() !== o.nome ? { nome: l.nome.trim() } : {}), ...(l.inicio !== o.inicio ? { inicio: l.inicio } : {}), ...(l.duracao !== o.duracao ? { duracao: l.duracao } : {}) };
+      }).filter((x) => Object.keys(x).length > 1);
+      const novos = linhas.filter((l) => !l.id && !l.removido && l.nome.trim()).map((l) => ({ nome: l.nome.trim(), inicio: l.inicio, duracao: l.duracao }));
+      const excluir = linhas.filter((l) => l.id && l.removido).map((l) => l.id!);
+      if (excluir.length && !window.confirm(`Excluir ${excluir.length} etapa(s) do modelo?`)) { setSalvando(false); return; }
+      await SalvarModelo({ data: { id: plano.modeloId, ...(nome.trim() !== nomeBase(plano.nome) ? { nome: nome.trim() } : {}), subitens, novos, excluir } });
+      setEditando(false);
+      onSalvo();
+    } catch (e) { setErro((e as Error).message); }
+    setSalvando(false);
+  }
+
+  const campo = 'w-full rounded-md border bg-background px-2 py-1.5 text-[13px] outline-none focus:border-foreground/40';
+
+  return (
+    <article className="card entrar rounded-[var(--radius-lg)] bg-card p-5" style={{ animationDelay: `${atraso}ms` }}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          {editando
+            ? <input value={nome} onChange={(e) => setNome(e.target.value)} className={`${campo} text-[15px] font-semibold`} />
+            : <h2 className="truncate text-[17px] font-semibold tracking-tight">{nomeBase(plano.nome)}</h2>}
+          <p className="mt-0.5 text-[13px] text-muted-foreground">{plano.responsavel || 'Sem responsável'}</p>
+        </div>
+        {!editando && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            {plano.existente ? (
+              <a href={plano.existente.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-full bg-success/12 px-2.5 py-1 text-[12px] font-medium text-success">
+                <Check className="h-3 w-3" />Criado<ArrowUpRight className="h-3 w-3" />
+              </a>
+            ) : <span className="rounded-full bg-muted px-2.5 py-1 text-[12px] font-medium text-muted-foreground">A criar</span>}
+            <button onClick={abrir} title="Editar modelo" className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><Pencil className="h-3.5 w-3.5" /></button>
+          </div>
+        )}
+      </div>
+
+      {editando ? (
+        <div className="mt-4">
+          <div className="hidden grid-cols-[minmax(0,1fr)_8.5rem_8.5rem_1.75rem] gap-2 px-0.5 pb-1 text-[11px] text-muted-foreground sm:grid">
+            <span>Etapa</span><span>Início</span><span>Fim</span><span />
+          </div>
+          <div className="space-y-2">
+            {linhas.map((l, i) => !l.removido && (
+              <div key={l.id ?? `n${i}`} className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_8.5rem_8.5rem_1.75rem]">
+                <input value={l.nome} onChange={(e) => mudar(i, { nome: e.target.value })} placeholder="Nome da etapa" className={`${campo} col-span-2 sm:col-span-1`} />
+                <input type="date" value={dataDe(l)} min={uteis[0]} max={uteis[uteis.length - 1]} onChange={(e) => {
+                  if (!e.target.value) return mudar(i, { inicio: null });
+                  const ini = idxDe(e.target.value) + 1;
+                  mudar(i, { inicio: ini, duracao: l.duracao ?? 1 });
+                }} className={`${campo} font-mono`} />
+                <input type="date" value={dataAte(l)} min={dataDe(l) || uteis[0]} max={uteis[uteis.length - 1]} disabled={!l.inicio} onChange={(e) => {
+                  if (!e.target.value || !l.inicio) return;
+                  mudar(i, { duracao: Math.max(1, idxAte(e.target.value) - (l.inicio - 1) + 1) });
+                }} className={`${campo} font-mono disabled:opacity-40`} />
+                <button onClick={() => (l.id ? mudar(i, { removido: true }) : setLinhas((ls) => ls.filter((_, j) => j !== i)))} title="Excluir etapa" className="grid h-8 w-7 place-items-center rounded-md text-muted-foreground hover:text-destructive"><Trash2 className="h-3.5 w-3.5" /></button>
+              </div>
+            ))}
+          </div>
+          <button onClick={() => setLinhas((ls) => [...ls, { nome: '', inicio: null, duracao: null }])} className="mt-3 flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><Plus className="h-3.5 w-3.5" />Adicionar etapa</button>
+          <p className="mt-3 text-[12px] text-muted-foreground">As datas deste mês viram posição em dias úteis (ex.: 3º dia útil, dura 2) e valem para todos os meses seguintes. Para mudar pessoas, edite o subitem no grupo de modelos.</p>
+          {erro && <p className="mt-2 text-[12px] text-destructive">{erro}</p>}
+          <div className="mt-4 flex justify-end gap-2">
+            <button onClick={() => setEditando(false)} disabled={salvando} className="flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] text-muted-foreground hover:bg-muted"><X className="h-3.5 w-3.5" />Cancelar</button>
+            <button onClick={salvar} disabled={salvando} className="flex h-8 items-center gap-1.5 rounded-full bg-primary px-4 text-[13px] font-medium text-primary-foreground disabled:opacity-50"><Check className="h-3.5 w-3.5" />{salvando ? 'Salvando…' : 'Salvar'}</button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className="mt-4 font-mono text-[22px] font-medium tabular-nums tracking-tight">
+            {br(plano.de)} <span className="text-muted-foreground">→</span> {br(plano.ate)}
+          </p>
+          {plano.de ? <Linha plano={plano} /> : (
+            <ul className="mt-4 space-y-1.5 text-[13px]">
+              {plano.subitens.map((s, j) => <li key={j} className="flex justify-between gap-3"><span className="truncate">{s.nome}</span><span className="font-mono text-[12px] text-muted-foreground">sem data</span></li>)}
+            </ul>
+          )}
+          {plano.semData > 0 && (
+            <p className="mt-4 flex items-center gap-1.5 text-[12px] text-warning"><AlertTriangle className="h-3.5 w-3.5" />{plano.semData} etapa(s) sem data. Clique no lápis para definir.</p>
+          )}
+        </>
+      )}
+    </article>
+  );
+}
+
 export default function App() {
   const { escuro, alternar } = useTema();
   const opcoes = useMemo(mesesOpcoes, []);
@@ -95,6 +206,14 @@ export default function App() {
       await carregar(mes);
     } catch (e) { setErro((e as Error).message); }
     setGerando(false);
+  }
+
+  async function novoModelo() {
+    const nome = window.prompt('Nome do novo processo contínuo:')?.trim();
+    if (!nome) return;
+    setErro('');
+    try { await CriarModelo({ data: { nome } }); await carregar(mes); setAviso(`Processo "${nome}" criado. Clique em Editar no cartão para adicionar as etapas.`); }
+    catch (e) { setErro((e as Error).message); }
   }
 
   return (
@@ -149,33 +268,13 @@ export default function App() {
         <section className="mt-4 grid gap-3 md:grid-cols-2">
           {!previa && carregando && [0, 1].map((i) => <div key={i} className="h-56 animate-pulse rounded-[var(--radius-lg)] bg-card" />)}
           {planos.map((p, i) => (
-            <article key={p.modeloId} className="card entrar rounded-[var(--radius-lg)] bg-card p-5" style={{ animationDelay: `${120 + i * 60}ms` }}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="truncate text-[17px] font-semibold tracking-tight">{nomeBase(p.nome)}</h2>
-                  <p className="mt-0.5 text-[13px] text-muted-foreground">{p.responsavel || 'Sem responsável'}</p>
-                </div>
-                {p.existente ? (
-                  <a href={p.existente.url} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1 rounded-full bg-success/12 px-2.5 py-1 text-[12px] font-medium text-success">
-                    <Check className="h-3 w-3" />Criado<ArrowUpRight className="h-3 w-3" />
-                  </a>
-                ) : (
-                  <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[12px] font-medium text-muted-foreground">A criar</span>
-                )}
-              </div>
-              <p className="mt-4 font-mono text-[22px] font-medium tabular-nums tracking-tight">
-                {br(p.de)} <span className="text-muted-foreground">→</span> {br(p.ate)}
-              </p>
-              {p.de ? <Linha plano={p} /> : (
-                <ul className="mt-4 space-y-1.5 text-[13px]">
-                  {p.subitens.map((s, j) => <li key={j} className="flex justify-between gap-3"><span className="truncate">{s.nome}</span><span className="font-mono text-[12px] text-muted-foreground">sem data</span></li>)}
-                </ul>
-              )}
-              {p.semData > 0 && (
-                <p className="mt-4 flex items-center gap-1.5 text-[12px] text-warning"><AlertTriangle className="h-3.5 w-3.5" />Preencha início e duração desses subitens no modelo.</p>
-              )}
-            </article>
+            <CardModelo key={p.modeloId} plano={p} uteis={previa?.uteis ?? []} atraso={120 + i * 60} onSalvo={() => carregar(mes)} />
           ))}
+          {previa && (
+            <button onClick={novoModelo} className="card entrar flex min-h-40 items-center justify-center gap-2 rounded-[var(--radius-lg)] border border-dashed bg-transparent text-[13px] text-muted-foreground hover:text-foreground">
+              <Plus className="h-4 w-4" />Novo processo
+            </button>
+          )}
         </section>
 
         {hist.length > 0 && (
