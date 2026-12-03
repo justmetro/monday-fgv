@@ -53,6 +53,24 @@ export interface Resumo {
   respondidas: number;
   outras: Outras;
   avisos: string[];
+  /** false quando um admin está vendo as pendências de outra pessoa. */
+  proprio: boolean;
+  /** Quando as menções e notificações exibidas foram lidas (no caso de outra pessoa, da última vez que ela abriu o app). */
+  notifEm: string | null;
+}
+
+export interface Pessoa { id: string; nome: string }
+
+export async function quemSouEu(): Promise<Pessoa & { admin: boolean }> {
+  const me = (await api(`{ me { id name kind } }`)).me;
+  return { id: String(me.id), nome: me.name, admin: me.kind === 'admin' };
+}
+
+export async function listarMembros(): Promise<Pessoa[]> {
+  const d = await api(`{ users(kind: non_guests, limit: 1000) { id name } }`);
+  return (d.users ?? [])
+    .map((u: any) => ({ id: String(u.id), nome: u.name }))
+    .sort((a: Pessoa, b: Pessoa) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
 const API_VERSION = '2026-10';
@@ -224,11 +242,12 @@ async function notificacoes(meuId: string, hoje: string): Promise<{ mencoes: Men
   };
 }
 
-export async function montarResumo(cfgs: QuadroCfg[]): Promise<Resumo> {
+export async function montarResumo(cfgs: QuadroCfg[], eu: Pessoa, alvo: Pessoa = eu): Promise<Resumo> {
   const hoje = hojeISO();
   const avisos: string[] = [];
-  const me = (await api(`{ me { id name } }`)).me;
-  const meuId = String(me.id);
+  const proprio = alvo.id === eu.id;
+  const meuId = alvo.id;
+  const regraPessoa = proprio ? ['assigned_to_me'] : [`person-${alvo.id}`];
   const tipos = await tiposDasColunas(cfgs).catch(() => new Map<string, string>());
 
   const porQuadro = await Promise.all(cfgs.map(async (cfg) => {
@@ -239,7 +258,7 @@ export async function montarResumo(cfgs: QuadroCfg[]): Promise<Resumo> {
           ? buscaItens(cfg, { column_id: cfg.data, compare_value: ['EXACT', hoje], operator: 'any_of' }, meuId, 3)
           : Promise.resolve([] as Item[]),
         cfg.pessoa
-          ? buscaItens(cfg, { column_id: cfg.pessoa, compare_value: ['assigned_to_me'], operator: 'any_of' }, meuId, 5)
+          ? buscaItens(cfg, { column_id: cfg.pessoa, compare_value: regraPessoa, operator: 'any_of' }, meuId, 5)
           : Promise.resolve([] as Item[]),
       ]);
       return { doDia, meus };
@@ -270,16 +289,28 @@ export async function montarResumo(cfgs: QuadroCfg[]): Promise<Resumo> {
   let mencoes: Mencao[] = [];
   let respondidas = 0;
   let outras: Outras = { total: 0, porAutor: [], itens: [], sistema: 0 };
-  try {
-    ({ mencoes, respondidas, outras } = await notificacoes(meuId, hoje));
-  } catch (e) {
-    avisos.push(`Não consegui ler as notificações: ${(e as Error).message}`);
+  let notifEm: string | null = null;
+  if (proprio) {
+    try {
+      ({ mencoes, respondidas, outras } = await notificacoes(meuId, hoje));
+      notifEm = new Date().toISOString();
+    } catch (e) {
+      avisos.push(`Não consegui ler as notificações: ${(e as Error).message}`);
+    }
+  } else {
+    // A API só entrega as notificações de quem está logado: usa o último registro que a pessoa salvou ao abrir o app.
+    const ult = (await store.historico(alvo.id))[0];
+    const snap = ult ? await store.resumo(alvo.id, ult.data) : null;
+    if (snap && snap.proprio !== false) {
+      ({ mencoes, respondidas, outras } = snap);
+      notifEm = snap.notifEm ?? snap.geradoEm;
+    }
   }
 
   return {
     data: hoje,
     geradoEm: new Date().toISOString(),
-    usuario: { id: meuId, nome: me.name },
+    usuario: { id: alvo.id, nome: alvo.nome },
     prazosHoje: [...prazos.values()].sort((a, b) => a.quadro.localeCompare(b.quadro) || Number(b.meu) - Number(a.meu)),
     minhasHoje: minhas.filter((i) => i.prazo === hoje).sort(porPrazo),
     atrasadas: minhas.filter((i) => i.prazo && i.prazo < hoje && i.prazo >= limiteAtraso).sort(porPrazo),
@@ -288,6 +319,8 @@ export async function montarResumo(cfgs: QuadroCfg[]): Promise<Resumo> {
     respondidas,
     outras,
     avisos,
+    proprio,
+    notifEm,
   };
 }
 
