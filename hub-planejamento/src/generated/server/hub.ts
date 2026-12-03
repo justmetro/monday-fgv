@@ -51,10 +51,12 @@ export interface Execucao {
   hubItemId?: string;
   /** IA de reserva: se a principal ficar sem crédito no meio da geração, o hub troca sozinho e continua. */
   modeloReserva?: string;
+  /** Botão "Gerar tudo": etapas em ondas no servidor. */
+  tudo?: { ativo: boolean; inicio: string; fim?: string; etapas: string[]; puladas: string[]; falhas: string[]; userId: string };
 }
 
 export const colRuns = async () => (await mongo()).collection<Execucao>('hub_runs');
-const colDocs = async () => (await mongo()).collection<{ _id: string; docs: DocTexto[] }>('hub_docs');
+export const colDocs = async () => (await mongo()).collection<{ _id: string; docs: DocTexto[] }>('hub_docs');
 export const agora = () => new Date().toISOString();
 
 export function ctxOuErro() {
@@ -394,6 +396,11 @@ export const estadoEtapas = createServerFn()
         await setEtapa(run._id, e, { gravando: false, erroGravacao: msg, progressoGravacao: '' });
         st.gravando = false; st.erroGravacao = msg;
       }
+    }
+    if (run.tudo?.ativo && !rodando.has(`${run._id}:tudo`) && Date.now() - Date.parse(run.tudo.inicio) > 90_000) {
+      const falhas = [...(run.tudo.falhas ?? []), 'Interrompido (o servidor reiniciou).'];
+      await (await colRuns()).updateOne({ _id: run._id }, { $set: { 'tudo.ativo': false, 'tudo.fim': agora(), 'tudo.falhas': falhas } });
+      run.tudo = { ...run.tudo, ativo: false, falhas };
     }
     return run;
   });
