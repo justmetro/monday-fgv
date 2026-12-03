@@ -9,6 +9,9 @@
         "boards:write",
         "me:read",
         "users:read"
+      ],
+      "redirectUri": [
+        "https://b4474-service-29669755-a58bc2d8.us.monday.app/oauth/callback"
       ]
     },
     "features": [

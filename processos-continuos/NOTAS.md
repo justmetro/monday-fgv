@@ -2,7 +2,7 @@
 
 Cria todo mês, no 1º dia útil, as atividades recorrentes do quadro 01.01 Mapa de Atividades (18410386296) a partir dos itens do grupo "Modelos de Processos Contínuos" (group_mm9pbsz7).
 
-- Versão v1 21133234, feature 131390980, aba 295286097 no 01.01.
+- Versão v1 21133234 (live), feature 131390980, aba 295286097 no 01.01. URL de retorno do OAuth já cadastrada no manifest.
 - Servidor: https://b4474-service-29669755-a58bc2d8.us.monday.app
 - Variáveis no monday code: CLIENT_SECRET, CRON_KEY. Leitura e rotina agendada usam o token OAuth do app (autorizar em /oauth/start); o botão "Gerar mês agora" grava pelo login de quem clica (relay).
 - Agendamento `geracaomensal`: `0 10 1-7 * 1-5` (UTC, 7h em Brasília), rota /mensal. O código só gera quando o dia é o 1º dia útil do mês (fins de semana e feriados nacionais, incluindo Carnaval e Corpus Christi, são pulados).
