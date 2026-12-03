@@ -1,11 +1,28 @@
 :root {
-  --background: 220 20% 97%;
-  --foreground: 222 30% 14%;
+  --background: 220 23% 97%;
+  --foreground: 222 30% 13%;
   --card: 0 0% 100%;
-  --primary: 222 80% 52%;
+  --primary: 224 76% 54%;
   --primary-foreground: 0 0% 100%;
-  --muted: 220 16% 94%;
-  --muted-foreground: 220 10% 44%;
-  --border: 220 14% 89%;
+  --muted: 220 18% 95%;
+  --muted-foreground: 220 10% 45%;
+  --border: 220 15% 90%;
   --destructive: 0 72% 50%;
+}
+.dark {
+  --background: 224 20% 9%;
+  --foreground: 220 15% 92%;
+  --card: 224 18% 12.5%;
+  --primary: 220 90% 66%;
+  --primary-foreground: 224 30% 10%;
+  --muted: 224 15% 18%;
+  --muted-foreground: 220 10% 63%;
+  --border: 224 13% 21%;
+  --destructive: 0 75% 62%;
+}
+.dark.preto {
+  --background: 0 0% 4%;
+  --card: 0 0% 8%;
+  --muted: 0 0% 13%;
+  --border: 0 0% 17%;
 }
