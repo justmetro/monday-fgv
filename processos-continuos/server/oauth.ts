@@ -10,7 +10,7 @@ const TTL = 5 * 60 * 1000;
 const TOKEN_URL = 'https://auth.monday.com/oauth_ms/oauth/token';
 
 /** OAuth 2.1: o token de acesso expira; renova com o refresh_token guardado. */
-async function renovar(d: Doc): Promise<string | null> {
+async function renovar(d: Doc, slot = 'token'): Promise<string | null> {
   const c = await (await col()).findOne({ _id: 'cliente' });
   const r = await fetch(TOKEN_URL, {
     method: 'POST',
@@ -19,8 +19,24 @@ async function renovar(d: Doc): Promise<string | null> {
   });
   const j = (await r.json().catch(() => null)) as { access_token?: string; refresh_token?: string; expires_in?: number } | null;
   if (!j?.access_token) { console.error('[oauth] renovação falhou', r.status, JSON.stringify(j).slice(0, 300)); return null; }
-  await (await col()).updateOne({ _id: 'token' }, { $set: { accessToken: j.access_token, refreshToken: j.refresh_token ?? d.refreshToken, expiraEm: j.expires_in ? Date.now() + j.expires_in * 1000 : null } });
+  await (await col()).updateOne({ _id: slot }, { $set: { accessToken: j.access_token, refreshToken: j.refresh_token ?? d.refreshToken, expiraEm: j.expires_in ? Date.now() + j.expires_in * 1000 : null } });
   return j.access_token;
+}
+
+/** Token da Cobrança de Medições: autorização própria (/oauth/start?alvo=cobranca); sem ela, usa o token do app. */
+let cacheCob: { at: number; token: string | null; nome: string | null } | null = null;
+export async function tokenCobranca(): Promise<{ token: string | null; nome: string | null }> {
+  if (!cacheCob || Date.now() - cacheCob.at >= TTL) {
+    try {
+      const d = await (await col()).findOne({ _id: 'token_cobranca' });
+      let t = typeof d?.accessToken === 'string' ? d.accessToken : null;
+      if (d && t && d.refreshToken && typeof d.expiraEm === 'number' && d.expiraEm - Date.now() < 10 * 60 * 1000) t = (await renovar(d, 'token_cobranca')) ?? t;
+      cacheCob = { at: Date.now(), token: t, nome: typeof d?.nome === 'string' ? d.nome : null };
+    } catch { cacheCob = { at: Date.now(), token: null, nome: null }; }
+  }
+  if (cacheCob.token) return { token: cacheCob.token, nome: cacheCob.nome };
+  const d = await (await col()).findOne({ _id: 'token' }).catch(() => null);
+  return { token: await tokenOAuth(), nome: typeof d?.nome === 'string' ? d.nome : null };
 }
 
 export async function tokenOAuth(): Promise<string | null> {
@@ -66,9 +82,10 @@ export async function oauthStart(req: http.IncomingMessage, res: http.ServerResp
   const c = await (await col()).findOne({ _id: 'cliente' });
   if (!c?.clientId) return pagina(res, 409, '<p>Abra o app uma vez dentro do monday e depois volte a este link.</p>');
   const state = randomBytes(24).toString('hex');
+  const alvo = new URL(req.url ?? '/', 'http://x').searchParams.get('alvo') === 'cobranca' ? 'cobranca' : '';
   const verifier = randomBytes(48).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
-  await (await col()).updateOne({ _id: 'state' }, { $set: { state, verifier, at: Date.now() } }, { upsert: true });
+  await (await col()).updateOne({ _id: 'state' }, { $set: { state, verifier, alvo, at: Date.now() } }, { upsert: true });
   const url = new URL('https://auth.monday.com/oauth2/authorize');
   url.searchParams.set('client_id', String(c.clientId));
   url.searchParams.set('redirect_uri', retorno(req));
@@ -106,14 +123,16 @@ export async function oauthCallback(req: http.IncomingMessage, res: http.ServerR
     console.error('[oauth] me', JSON.stringify(me).slice(0, 500));
     return pagina(res, 403, '<p>Só um admin da conta FGV DGPE pode autorizar o app.</p>');
   }
-  await x.updateOne({ _id: 'token' }, { $set: { accessToken: j.access_token, refreshToken: j.refresh_token ?? null, expiraEm: j.expires_in ? Date.now() + j.expires_in * 1000 : null, userId: String(u.id), nome: u.name, em: new Date().toISOString() } }, { upsert: true });
-  cache = null;
-  return pagina(res, 200, `<p>App autorizado por ${u.name.replace(/[<>]/g, '')}. Pode fechar esta aba e recarregar o app no monday.</p>`);
+  const slot = s?.alvo === 'cobranca' ? 'token_cobranca' : 'token';
+  await x.updateOne({ _id: slot }, { $set: { accessToken: j.access_token, refreshToken: j.refresh_token ?? null, expiraEm: j.expires_in ? Date.now() + j.expires_in * 1000 : null, userId: String(u.id), nome: u.name, em: new Date().toISOString() } }, { upsert: true });
+  cache = null; cacheCob = null;
+  return pagina(res, 200, `<p>${slot === 'token_cobranca' ? 'Cobrança de Medições autorizada' : 'App autorizado'} por ${u.name.replace(/[<>]/g, '')}. Pode fechar esta aba e recarregar o app no monday.</p>`);
 }
 
 export async function oauthStatus(res: http.ServerResponse) {
   const d = await (await col()).findOne({ _id: 'token' });
   const e = await (await col()).findOne({ _id: 'erro' });
+  const cob = await (await col()).findOne({ _id: 'token_cobranca' });
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify({ autorizado: !!d?.accessToken, por: d?.nome ?? null, em: d?.em ?? null, ultimoErro: e ? { status: e.status, texto: e.texto, em: e.em } : null }));
+  res.end(JSON.stringify({ autorizado: !!d?.accessToken, por: d?.nome ?? null, em: d?.em ?? null, cobranca: cob ? { por: cob.nome ?? null, em: cob.em ?? null } : null, ultimoErro: e ? { status: e.status, texto: e.texto, em: e.em } : null }));
 }
