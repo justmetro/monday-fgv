@@ -1,0 +1,58 @@
+{
+  "version": "1.0.0",
+  "app": {
+    "name": "Dashboard de Engajamento",
+    "slug": "fgvdgpe-projetos_engajamento",
+    "description": "Engajamento semanal e comunicação (updates) dos projetos. Substitui o Vibe Dashboard de Engajamento.",
+    "color": "#FFCAE4",
+    "oauth": {
+      "redirectUri": [
+        "https://live1-service-29669755-e1dd88e7.us.monday.app/oauth/callback",
+        ""
+      ],
+      "scopes": [
+        "boards:read",
+        "me:read",
+        "users:read",
+        "boards:write",
+        "updates:read",
+        "workspaces:read",
+        "updates:write"
+      ]
+    },
+    "features": [
+      {
+        "key": "dashboard_engajamento",
+        "type": "AppFeatureBoardView",
+        "name": "Dashboard de Engajamento",
+        "schemaVersion": "18",
+        "build": {
+          "url": "/",
+          "kind": "monday-code"
+        },
+        "data": {
+          "name": "Dashboard de Engajamento",
+          "mode": "iframe",
+          "hideSidekick": false,
+          "query_parmas": true,
+          "hideBoardControls": false,
+          "isMobileSupported": false
+        }
+      },
+      {
+        "key": "cobranca",
+        "type": "AppFeatureBoardView",
+        "name": "Cobrança de Medições",
+        "schemaVersion": "18",
+        "data": {
+          "name": "Cobrança de Medições",
+          "mode": "iframe",
+          "hideSidekick": false,
+          "query_parmas": true,
+          "hideBoardControls": false,
+          "isMobileSupported": false
+        }
+      }
+    ]
+  }
+}

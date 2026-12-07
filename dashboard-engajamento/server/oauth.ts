@@ -10,6 +10,20 @@ const col = async () => (await mongo()).collection<Doc>('app_oauth');
 let cache: { at: number; token: string | null } | null = null;
 const TTL = 5 * 60 * 1000;
 
+/** Token da Cobrança de Medições: autorização própria (/oauth/start?alvo=cobranca); sem ela, usa o token do app. */
+let cacheCob: { at: number; token: string | null; nome: string | null } | null = null;
+export async function tokenCobranca(): Promise<{ token: string | null; nome: string | null }> {
+  if (!cacheCob || Date.now() - cacheCob.at >= TTL) {
+    try {
+      const d = await (await col()).findOne({ _id: 'token_cobranca' });
+      cacheCob = { at: Date.now(), token: typeof d?.accessToken === 'string' ? d.accessToken : null, nome: typeof d?.nome === 'string' ? d.nome : null };
+    } catch { cacheCob = { at: Date.now(), token: null, nome: null }; }
+  }
+  if (cacheCob.token) return { token: cacheCob.token, nome: cacheCob.nome };
+  const d = await (await col()).findOne({ _id: 'token' }).catch(() => null);
+  return { token: await tokenOAuth(), nome: typeof d?.nome === 'string' ? d.nome : null };
+}
+
 export async function tokenOAuth(): Promise<string | null> {
   if (cache && Date.now() - cache.at < TTL) return cache.token;
   try {
@@ -53,7 +67,8 @@ export async function oauthStart(req: http.IncomingMessage, res: http.ServerResp
   const c = await (await col()).findOne({ _id: 'cliente' });
   if (!c?.clientId) return pagina(res, 409, '<p>Abra o app uma vez dentro do monday e depois volte a este link.</p>');
   const state = randomBytes(24).toString('hex');
-  await (await col()).updateOne({ _id: 'state' }, { $set: { state, at: Date.now() } }, { upsert: true });
+  const alvo = new URL(req.url ?? '/', 'http://x').searchParams.get('alvo') === 'cobranca' ? 'cobranca' : '';
+  await (await col()).updateOne({ _id: 'state' }, { $set: { state, alvo, at: Date.now() } }, { upsert: true });
   const url = new URL('https://auth.monday.com/oauth2/authorize');
   url.searchParams.set('client_id', String(c.clientId));
   url.searchParams.set('redirect_uri', retorno(req));
@@ -91,8 +106,9 @@ export async function oauthCallback(req: http.IncomingMessage, res: http.ServerR
     console.error('[oauth] me', JSON.stringify(me).slice(0, 500));
     return pagina(res, 403, '<p>Só um admin da conta FGV DGPE pode autorizar o app.</p>');
   }
-  await x.updateOne({ _id: 'token' }, { $set: { accessToken: j.access_token, userId: String(u.id), nome: u.name, em: new Date().toISOString() } }, { upsert: true });
-  cache = null;
+  const slot = s?.alvo === 'cobranca' ? 'token_cobranca' : 'token';
+  await x.updateOne({ _id: slot }, { $set: { accessToken: j.access_token, userId: String(u.id), nome: u.name, em: new Date().toISOString() } }, { upsert: true });
+  cache = null; cacheCob = null;
   return pagina(res, 200, `<p>App autorizado por ${u.name.replace(/[<>]/g, '')}. Pode fechar esta aba e recarregar o app no monday.</p>`);
 }
 

@@ -2,9 +2,12 @@
 // Registre os jobs do app em JOBS; a tela inicia com startJob e consulta jobState a cada 5s.
 import { mongo } from './mongo';
 import { consolidateWeek } from './communication';
+import { reqCtx } from './context';
+import { executar as cobrancaMedicoes } from '../src/generated/server/cobranca';
 
 export const JOBS: Record<string, (arg?: string) => Promise<unknown>> = {
   weekly: (arg) => consolidateWeek(arg),
+  cobranca: (arg) => reqCtx.run({ userId: 'cron', accountId: '', isAdmin: false, isGuest: false, viaCron: true }, () => cobrancaMedicoes(arg ?? 'agendamento')),
   // Agendamento antigo de acessos diários: o % da equipe agora vem da Base do engajamento
   'daily-activity': async () => ({ skipped: true }),
 };
