@@ -12,8 +12,10 @@ async function exigirAdmin() {
   const ctx = currentCtx();
   if (!ctx) throw new Error('Sessão inválida.');
   if (ctx.isAdmin) return ctx;
-  const d = await gql<any>('query ($ids: [ID!]) { users(ids: $ids) { kind } }', { ids: [ctx.userId] }).catch(() => null);
-  if (d?.users?.[0]?.kind !== 'admin') throw new Error('Só admins da conta podem fazer isso.');
+  // Admins da conta e a equipe Monitoramento (team 1359403) podem enviar e configurar.
+  const d = await gql<any>('query ($ids: [ID!]) { users(ids: $ids) { kind teams { id } } }', { ids: [ctx.userId] }).catch(() => null);
+  const u = d?.users?.[0];
+  if (u?.kind !== 'admin' && !(u?.teams ?? []).some((t: any) => String(t.id) === '1359403')) throw new Error('Só admins da conta e a equipe Monitoramento podem fazer isso.');
   return ctx;
 }
 

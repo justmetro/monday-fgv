@@ -351,7 +351,7 @@ export default function AppCobranca() {
           </div>
           <div className="cm-acoes">
             {estado && (
-              <button className={`cm-modo ${ativo ? 'ativo' : ''}`} onClick={abrirConfig} title="Modo, horário e intervalos (só admins salvam)">
+              <button className={`cm-modo ${ativo ? 'ativo' : ''}`} onClick={abrirConfig} title="Modo, horário e intervalos (admins e equipe Monitoramento)">
                 <i />{ativo ? `Envio automático às ${estado.config.hora}h` : 'Envio manual'}<Settings2 size={14} style={{ color: 'var(--mut)' }} />
               </button>
             )}
