@@ -448,11 +448,31 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
   return { ...resto, avisos: avisos.length };
 }
 
+// ---------- edição do texto na prévia ----------
+/** Troca o texto depois da saudação (que guarda as menções). Parágrafos separados por linha em branco. */
+export async function editarAviso(execId: string, chave: string, corpoNovo: string) {
+  const col = await execCol();
+  const exec = await col.findOne({ _id: execId });
+  const a = exec?.avisos.find((x) => x.chave === chave);
+  if (!exec || !a) throw new Error('Comentário não encontrado. Gere uma nova prévia.');
+  if (a.situacao !== 'previa' && a.situacao !== 'erro') throw new Error('Este comentário já foi enviado.');
+  if (!a.html) throw new Error('Esta prévia foi gerada pela versão anterior do app. Gere uma nova prévia.');
+  const fim = a.html.indexOf('</p>') + 4;
+  const paras = corpoNovo.replace(/\r/g, '').trim().split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  if (!paras.length) throw new Error('O comentário não pode ficar vazio.');
+  a.html = a.html.slice(0, fim) + paras.map((x) => `<p>${esc(x).replace(/\n/g, '<br>')}</p>`).join('');
+  a.texto = textoPlano(a.html);
+  (a as any).editado = true;
+  await col.updateOne({ _id: execId }, { $set: { avisos: exec.avisos } });
+  return { texto: a.texto };
+}
+
 // ---------- envio confirmado pela tela ----------
 async function postar(a: Aviso): Promise<string> {
   const r = await gql<any>(
-    `mutation ($i: ID!, $b: String!, $m: [UpdateMention]) { create_update(item_id: $i, body: $b, mentions_list: $m) { id } }`,
-    { i: a.itemId, b: a.html, m: a.mencoes },
+    // As menções ficam só no corpo (a saudação já notifica); mentions_list duplicaria a notificação.
+    `mutation ($i: ID!, $b: String!) { create_update(item_id: $i, body: $b) { id } }`,
+    { i: a.itemId, b: a.html },
   );
   return String(r?.create_update?.id ?? '');
 }

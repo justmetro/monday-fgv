@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Moon, Sun, RotateCw, Search, ChevronDown, ChevronRight, Check, X, ArrowUpRight, Send, AlertTriangle, Settings2, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { useMondayContext } from '@/context/MondayContextProvider';
-import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca } from './server/cobrancaPainel';
+import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca, EditarComentario } from './server/cobrancaPainel';
 
 type Tipo = 'branco' | 'valor' | 'atraso' | 'dia' | 'vespera';
 type Situacao = 'previa' | 'enviado' | 'erro' | 'ja_enviado' | 'resolvido';
-type Aviso = { chave: string; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; projeto: string; quadroId: string; itemId: string; item: string; url: string; indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string; situacao: Situacao; erro?: string };
+type Aviso = { editado?: boolean; chave: string; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; projeto: string; quadroId: string; itemId: string; item: string; url: string; indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string; situacao: Situacao; erro?: string };
 type Problema = { projeto: string; motivo: string; url?: string };
 type Exec = { _id: string; em: string; hoje: string; origem: string; modo: 'teste' | 'ativo'; pulado?: string; resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number }; avisos?: Aviso[]; problemas?: Problema[] };
 type Job = { kind: string; status: 'rodando' | 'concluido' | 'erro'; startedAt: string; error?: string; result?: any } | null;
@@ -150,9 +150,22 @@ function Caixa({ estado }: { estado: 'on' | 'off' | 'meio' }) {
   return <span className={`cm-cx ${estado === 'on' ? 'on' : estado === 'meio' ? 'meio' : ''}`}>{estado === 'on' && <Check size={12} strokeWidth={3} />}</span>;
 }
 
-function Linha({ a, marcado, podeMarcar, alternar }: { a: Aviso; marcado: boolean; podeMarcar: boolean; alternar: () => void }) {
+function Linha({ a, marcado, podeMarcar, alternar, execId, onEditado }: { a: Aviso; marcado: boolean; podeMarcar: boolean; alternar: () => void; execId: string; onEditado: () => void }) {
   const [aberto, setAberto] = useState(false);
   const c = { ['--c' as string]: `var(--${a.tipo})` } as React.CSSProperties;
+  const [editando, setEditando] = useState(false);
+  const [rascunho, setRascunho] = useState('');
+  const [salv, setSalv] = useState(false);
+  const [erroEd, setErroEd] = useState('');
+  const partes = a.texto.split(/\n\n/);
+  const saud = partes[0];
+  const resto = partes.slice(1).join('\n\n');
+  async function salvar() {
+    setSalv(true); setErroEd('');
+    try { await EditarComentario({ data: { execId, chave: a.chave, corpo: rascunho } }); setEditando(false); onEditado(); }
+    catch (e) { setErroEd((e as Error).message); }
+    setSalv(false);
+  }
   return (
     <div className="cm-item">
       <div className="cm-row">
@@ -173,7 +186,27 @@ function Linha({ a, marcado, podeMarcar, alternar }: { a: Aviso; marcado: boolea
       </div>
       {aberto && (
         <div className="cm-det">
-          <div className="cm-msg">{a.texto}</div>
+          {!editando ? (
+            <>
+              <div className="cm-msg">{a.texto}</div>
+              <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginTop: 10 }}>
+                {podeMarcar && <button className="cm-mini" style={{ textDecoration: 'underline' }} onClick={() => { setRascunho(resto); setEditando(true); }}>Editar texto</button>}
+                {a.editado && <span className="cm-mini">Texto editado</span>}
+              </div>
+            </>
+          ) : (
+            <div style={{ maxWidth: '72ch' }}>
+              <div className="cm-msg" style={{ borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}>{saud}</div>
+              <textarea value={rascunho} onChange={(e) => setRascunho(e.target.value)} rows={7}
+                style={{ width: '100%', font: 'inherit', fontSize: 14, lineHeight: 1.55, color: 'var(--ink)', background: 'var(--sf)', border: '2px solid var(--line)', borderRadius: '0 0 14px 14px', padding: 14, resize: 'vertical' }} />
+              <p className="cm-mini" style={{ margin: '6px 0 0' }}>A saudação com as menções fica fixa. Deixe uma linha em branco entre parágrafos.</p>
+              {erroEd && <p style={{ color: 'var(--atraso)', fontSize: 13 }}>{erroEd}</p>}
+              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                <button className="cm-btn" onClick={salvar} disabled={salv || !rascunho.trim()}>{salv ? 'Salvando…' : 'Salvar texto'}</button>
+                <button className="cm-btn2" onClick={() => setEditando(false)}>Cancelar</button>
+              </div>
+            </div>
+          )}
           {a.erro && <p style={{ color: 'var(--atraso)', fontSize: 13 }}>{a.erro}</p>}
           <a href={a.url} target="_blank" rel="noreferrer" className="cm-mini" style={{ display: 'inline-flex', gap: 4, alignItems: 'center', marginTop: 10, color: 'var(--mut)' }}>Abrir o item no quadro <ArrowUpRight size={14} /></a>
         </div>
@@ -319,7 +352,7 @@ export default function AppCobranca() {
           <div className="cm-acoes">
             {estado && (
               <button className={`cm-modo ${ativo ? 'ativo' : ''}`} onClick={abrirConfig} title="Modo, horário e intervalos (só admins salvam)">
-                <i />{ativo ? `Envio automático às ${estado.config.hora}h` : 'Modo teste'}<Settings2 size={14} style={{ color: 'var(--mut)' }} />
+                <i />{ativo ? `Envio automático às ${estado.config.hora}h` : 'Envio manual'}<Settings2 size={14} style={{ color: 'var(--mut)' }} />
               </button>
             )}
             <button className="cm-ic" onClick={carregar} title="Atualizar"><RotateCw size={16} className={carregando ? 'cm-girar' : ''} /></button>
@@ -443,7 +476,7 @@ export default function AppCobranca() {
                 <a href={`https://fgvdgpe-projetos.monday.com/boards/${g.id}`} target="_blank" rel="noreferrer" title="Abrir o quadro" style={{ color: 'var(--mut)' }}><ArrowUpRight size={16} /></a>
               </div>
               {!fechados.has(g.id) && g.l.map((a) => (
-                <Linha key={a.chave} a={a} marcado={marcados.has(a.chave)} podeMarcar={ehEnviavel(a)} alternar={() => alternarSet(marcados, a.chave, setMarcados)} />
+                <Linha key={a.chave} a={a} marcado={marcados.has(a.chave)} podeMarcar={ehEnviavel(a)} alternar={() => alternarSet(marcados, a.chave, setMarcados)} execId={ult!._id} onEditado={carregar} />
               ))}
             </section>
           );
@@ -488,7 +521,7 @@ export default function AppCobranca() {
             <h2>Como a cobrança roda</h2>
             <p>A rotina verifica os quadros uma vez por dia útil, no horário escolhido.</p>
             <div className="cm-opc">
-              <button className={dlg.modo === 'teste' ? 'on' : ''} onClick={() => setDlg({ ...dlg, modo: 'teste' })}><b>Modo teste</b><span>Monta a prévia. Você confirma o envio nesta tela.</span></button>
+              <button className={dlg.modo === 'teste' ? 'on' : ''} onClick={() => setDlg({ ...dlg, modo: 'teste' })}><b>Envio manual</b><span>Monta a prévia. Você confirma o envio nesta tela.</span></button>
               <button className={dlg.modo === 'ativo' ? 'on' : ''} onClick={() => setDlg({ ...dlg, modo: 'ativo' })}><b>Envio automático</b><span>Posta os comentários sozinho, sem confirmação.</span></button>
             </div>
             <label className="cm-campo">Horário da rotina
