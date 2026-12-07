@@ -50,4 +50,6 @@ Código: src/generated/server/cobranca.ts (rotina), cobrancaPainel.ts (funções
 - Modo envio automático (só admin liga, pela tela): a rotina das 17h posta sem confirmação.
 - Tela: régua clicável por situação (Sem prazo, Em atraso, Vence hoje, Véspera), busca por projeto, item, indicador ou pessoa, filtro de quadros, lista agrupada por projeto com o texto de cada comentário.
 - Autorização própria: /oauth/start?alvo=cobranca (app_oauth, _id token_cobranca). Sem ela, usa o token principal do app. Quem autoriza é o autor dos comentários e precisa ser admin e ter acesso aos quadros dos projetos.
+- Quadros analisados (cob_config.quadros): vazio = projetos ativos do Histórico pelo link; com IDs = só esses quadros, e o gerente vem do Histórico pelo código do projeto (Código do Projeto, text_mm1ask76) encontrado no nome do quadro.
+- Valor Apurado preenchido com Status Medição aberto: aviso próprio (tipo valor), repetido a cada N dias úteis. Com valor preenchido não há cobrança de prazo.
 - Coleções: cob_config, cob_execucoes (últimas 30), cob_avisos_enviados, cob_envios.
