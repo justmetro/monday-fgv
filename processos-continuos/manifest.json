@@ -2,13 +2,14 @@
   "version": "1.0.0",
   "app": {
     "name": "Processos Contínuos",
-    "description": "Cria todo mês, no 1º dia útil, as atividades recorrentes do 01.01 Mapa de Atividades a partir dos modelos, com subitens e cronograma em dias úteis.",
+    "description": "Cria todo mês, no 1º dia útil, as atividades recorrentes do 01.01 Mapa de Atividades e cobra as medições de indicadores dos quadros de projeto.",
     "oauth": {
       "scopes": [
         "boards:read",
         "boards:write",
         "me:read",
-        "users:read"
+        "users:read",
+        "updates:write"
       ],
       "redirectUri": [
         "https://b4474-service-29669755-a58bc2d8.us.monday.app/oauth/callback"
@@ -22,6 +23,20 @@
         "schemaVersion": "18",
         "data": {
           "name": "Processos Contínuos",
+          "mode": "iframe",
+          "hideSidekick": false,
+          "query_parmas": true,
+          "hideBoardControls": false,
+          "isMobileSupported": false
+        }
+      },
+      {
+        "key": "cobranca",
+        "type": "AppFeatureBoardView",
+        "name": "Cobrança de Medições",
+        "schemaVersion": "18",
+        "data": {
+          "name": "Cobrança de Medições",
           "mode": "iframe",
           "hideSidekick": false,
           "query_parmas": true,

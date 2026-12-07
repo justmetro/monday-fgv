@@ -1,9 +1,11 @@
 import { mongo } from './mongo';
 import { reqCtx } from './context';
 import { rotinaMensal } from '../src/generated/server/geracao';
+import { executar as cobrancaMedicoes } from '../src/generated/server/cobranca';
 
 export const JOBS: Record<string, (arg?: string) => Promise<unknown>> = {
   mensal: () => reqCtx.run({ userId: 'cron', accountId: '', isAdmin: false, isGuest: false, viaCron: true }, () => rotinaMensal()),
+  cobranca: (arg) => reqCtx.run({ userId: 'cron', accountId: '', isAdmin: false, isGuest: false, viaCron: true }, () => cobrancaMedicoes(arg ?? 'agendamento')),
 };
 
 export interface JobState { _id: string; kind: string; status: 'rodando' | 'concluido' | 'erro'; startedAt: string; finishedAt?: string; arg?: string; result?: unknown; error?: string }

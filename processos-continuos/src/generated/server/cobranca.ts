@@ -1,0 +1,361 @@
+// Cobrança automática das medições de indicadores nos quadros de projeto.
+// Lê os projetos ativos no Histórico de Projetos, segue o link do quadro principal, verifica o grupo de medição
+// e comenta no item (véspera do prazo, dia do prazo, cada dia útil de atraso e prazo em branco a cada 14 dias).
+import { gql as gqlBase } from '../../../server/monday';
+import { tokenCobranca } from '../../../server/oauth';
+
+// Todas as chamadas da cobrança usam a autorização própria dela (ou a do app, se ainda não houver).
+let TK: string | undefined;
+const gql = <T = any>(q: string, v: Record<string, unknown> = {}) => gqlBase<T>(q, v, TK);
+import { mongo } from '../../../server/mongo';
+
+export const HISTORICO = 18399249920;
+const H_STATUS = 'status';
+const H_LINK = 'link_mm1sc0k6';
+const H_GERENTE = 'dropdown_mm15b621';
+const H_EMAIL = 'email_mm90t3f1';
+const STATUS_ATIVOS = ['Em execução', 'Em encerramento', 'Pagamento pendente'];
+const DIAS_BRANCO = 14;
+const CONTA = 'https://fgvdgpe-projetos.monday.com';
+
+export type Tipo = 'vespera' | 'dia' | 'atraso' | 'branco';
+export type Modo = 'teste' | 'ativo';
+
+export interface Aviso {
+  chave: string; tipo: Tipo; projeto: string; quadroId: string; itemId: string; item: string; url: string;
+  indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string;
+  situacao: 'previa' | 'enviado' | 'erro' | 'ja_enviado'; erro?: string;
+}
+export interface Problema { projeto: string; motivo: string; url?: string }
+export interface Execucao {
+  _id: string; em: string; hoje: string; origem: string; modo: Modo; pulado?: string;
+  resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number };
+  avisos: Aviso[]; problemas: Problema[];
+}
+
+// ---------- calendário ----------
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const dia = (a: number, m: number, d: number) => new Date(Date.UTC(a, m, d));
+const somar = (d: string, n: number) => iso(new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000));
+const diff = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000);
+
+function pascoa(a: number): Date {
+  const b = a % 19, c = Math.floor(a / 100), d = a % 100, e = Math.floor(c / 4), f = c % 4;
+  const g = Math.floor((c + 8) / 25), h = Math.floor((c - g + 1) / 3);
+  const i = (19 * b + c - e - h + 15) % 30, k = Math.floor(d / 4), l = d % 4;
+  const m = (32 + 2 * f + 2 * k - i - l) % 7, n = Math.floor((b + 11 * i + 22 * m) / 451);
+  const mes = Math.floor((i + m - 7 * n + 114) / 31), d2 = ((i + m - 7 * n + 114) % 31) + 1;
+  return dia(a, mes - 1, d2);
+}
+function feriados(a: number): Set<string> {
+  const s = new Set(['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'].map((x) => `${a}-${x}`));
+  const p = pascoa(a).getTime();
+  for (const off of [-48, -47, -2, 60]) s.add(iso(new Date(p + off * 86400000)));
+  return s;
+}
+export function ehDiaUtil(d: string): boolean {
+  const w = new Date(`${d}T00:00:00Z`).getUTCDay();
+  return w !== 0 && w !== 6 && !feriados(Number(d.slice(0, 4))).has(d);
+}
+/** Último dia útil antes da data (é quando sai o aviso de véspera). */
+function diaUtilAnterior(d: string): string {
+  let x = somar(d, -1);
+  while (!ehDiaUtil(x)) x = somar(x, -1);
+  return x;
+}
+export function hojeBrasilia(): string {
+  return new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+}
+const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+const SEMANA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+
+// ---------- nomes ----------
+const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+function dist1(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 4) return false;
+  let i = 0, j = 0, erros = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++erros > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return erros + (a.length - i) + (b.length - j) <= 1;
+}
+const PART = new Set(['da', 'de', 'do', 'dos', 'das', 'e']);
+const tokens = (s: string) => norm(s).split(' ').filter((x) => x && !PART.has(x));
+interface Usuario { id: string; name: string; email: string; n: string[] }
+function acharUsuario(nome: string, users: Usuario[]): Usuario | null | 'ambiguo' {
+  const t = tokens(nome);
+  if (!t.length) return null;
+  if (t.length === 1) {
+    const c = users.filter((u) => u.n[0] === t[0]);
+    return c.length === 1 ? c[0] : c.length > 1 ? 'ambiguo' : null;
+  }
+  const exatos = users.filter((u) => u.n.join(' ') === t.join(' '));
+  if (exatos.length === 1) return exatos[0];
+  const cands = users.filter((u) => t.every((x) => u.n.some((y) => dist1(x, y))));
+  if (cands.length === 1) return cands[0];
+  if (cands.length > 1) return 'ambiguo';
+  // Nome no Histórico mais completo que o do usuário (ex.: "Mariana Holanda Fireman" x "Mariana Fireman").
+  const pl = users.filter((u) => u.n.length >= 2 && dist1(u.n[0], t[0]) && dist1(u.n[u.n.length - 1], t[t.length - 1]) && u.n.every((y) => t.some((x) => dist1(x, y))));
+  return pl.length === 1 ? pl[0] : pl.length > 1 ? 'ambiguo' : null;
+}
+
+// ---------- leitura ----------
+const json = (v: string | null | undefined) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
+interface Projeto { nome: string; quadroId: string; gerentes: string[]; email: string }
+
+async function lerHistorico(): Promise<{ projetos: Projeto[]; problemas: Problema[] }> {
+  const itens: any[] = [];
+  let d = await gql<any>(
+    `query ($b: [ID!], $c: [String!]) { boards(ids: $b) { items_page(limit: 500) { cursor items { id name url column_values(ids: $c) { id text value } } } } }`,
+    { b: [HISTORICO], c: [H_STATUS, H_LINK, H_GERENTE, H_EMAIL] },
+  );
+  let page = d?.boards?.[0]?.items_page;
+  itens.push(...(page?.items ?? []));
+  while (page?.cursor) {
+    d = await gql<any>(`query ($k: String!, $c: [String!]) { next_items_page(limit: 500, cursor: $k) { cursor items { id name url column_values(ids: $c) { id text value } } } }`, { k: page.cursor, c: [H_STATUS, H_LINK, H_GERENTE, H_EMAIL] });
+    page = d?.next_items_page;
+    itens.push(...(page?.items ?? []));
+  }
+  const projetos: Projeto[] = [], problemas: Problema[] = [];
+  for (const it of itens) {
+    const cv = Object.fromEntries((it.column_values ?? []).map((c: any) => [c.id, c]));
+    if (!STATUS_ATIVOS.includes(String(cv[H_STATUS]?.text ?? ''))) continue;
+    const link = String(json(cv[H_LINK]?.value)?.url ?? cv[H_LINK]?.text ?? '');
+    const quadroId = link.match(/\/boards\/(\d+)/)?.[1];
+    const gerentes = String(cv[H_GERENTE]?.text ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (!quadroId) { problemas.push({ projeto: it.name, motivo: 'Sem link em "Quadro do projeto" no Histórico de Projetos', url: it.url }); continue; }
+    if (!gerentes.length) problemas.push({ projeto: it.name, motivo: 'Sem "Gerente atual" no Histórico de Projetos (marca só o responsável)', url: it.url });
+    projetos.push({ nome: it.name, quadroId, gerentes, email: String(cv[H_EMAIL]?.text ?? '').trim().toLowerCase() });
+  }
+  return { projetos, problemas };
+}
+
+async function lerUsuarios(): Promise<Usuario[]> {
+  const out: Usuario[] = [];
+  for (let page = 1; page < 20; page++) {
+    const d = await gql<any>(`query ($p: Int!) { users(limit: 500, page: $p, kind: non_guests) { id name email } }`, { p: page });
+    const l = d?.users ?? [];
+    out.push(...l.map((u: any) => ({ id: String(u.id), name: String(u.name), email: String(u.email ?? '').toLowerCase(), n: tokens(String(u.name)) })));
+    if (l.length < 500) break;
+  }
+  return out;
+}
+
+interface Estrutura { id: string; nome: string; grupos: string[]; prazo?: string; status?: string; resp?: string; indicador?: string }
+const titulo = (cols: any[], t: string) => cols.find((c) => norm(c.title) === norm(t))?.id as string | undefined;
+
+async function lerEstruturas(ids: string[]): Promise<Map<string, Estrutura>> {
+  const m = new Map<string, Estrutura>();
+  for (let i = 0; i < ids.length; i += 25) {
+    const d = await gql<any>(`query ($b: [ID!]) { boards(ids: $b, limit: 25) { id name state columns { id title type } groups { id title } } }`, { b: ids.slice(i, i + 25) });
+    for (const b of d?.boards ?? []) {
+      if (b.state && b.state !== 'active') continue;
+      const cols = b.columns ?? [];
+      m.set(String(b.id), {
+        id: String(b.id), nome: b.name,
+        grupos: (b.groups ?? []).filter((g: any) => /medi[cç][aã]o/i.test(g.title)).map((g: any) => g.id),
+        prazo: titulo(cols, 'Prazo de Medição'), status: titulo(cols, 'Status Medição'),
+        resp: titulo(cols, 'Responsável'), indicador: titulo(cols, 'Indicador Vinculado'),
+      });
+    }
+  }
+  return m;
+}
+
+interface Medicao { id: string; name: string; url: string; prazo: string | null; status: string; pessoas: { id: string; tipo: 'User' | 'Team' }[]; indicador: string }
+
+async function lerMedicoes(e: Estrutura): Promise<Medicao[]> {
+  const cols = [e.prazo!, e.status!, e.resp, e.indicador].filter(Boolean) as string[];
+  const campos = `cursor items { id name url column_values(ids: $c) { id text value ... on BoardRelationValue { display_value } } }`;
+  const brutos: any[] = [];
+  const d = await gql<any>(`query ($b: [ID!], $g: [String], $c: [String!]) { boards(ids: $b) { groups(ids: $g) { items_page(limit: 500) { ${campos} } } } }`, { b: [e.id], g: e.grupos, c: cols });
+  for (const g of d?.boards?.[0]?.groups ?? []) {
+    let page = g.items_page;
+    brutos.push(...(page?.items ?? []));
+    while (page?.cursor) {
+      const n = await gql<any>(`query ($k: String!, $c: [String!]) { next_items_page(limit: 500, cursor: $k) { ${campos} } }`, { k: page.cursor, c: cols });
+      page = n?.next_items_page;
+      brutos.push(...(page?.items ?? []));
+    }
+  }
+  return brutos.map((it) => {
+    const cv = Object.fromEntries((it.column_values ?? []).map((c: any) => [c.id, c]));
+    const pv = json(cv[e.prazo!]?.value);
+    const rv = e.resp ? json(cv[e.resp]?.value) : null;
+    return {
+      id: String(it.id), name: it.name, url: it.url,
+      prazo: typeof pv?.date === 'string' && pv.date ? pv.date : null,
+      status: String(cv[e.status!]?.text ?? ''),
+      pessoas: (rv?.personsAndTeams ?? []).map((p: any) => ({ id: String(p.id), tipo: p.kind === 'team' ? 'Team' : 'User' })),
+      indicador: e.indicador ? String(cv[e.indicador]?.display_value || cv[e.indicador]?.text || '').trim() : '',
+    };
+  });
+}
+
+// ---------- textos ----------
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function mencao(p: { id: string; tipo: 'User' | 'Team'; nome: string }) {
+  const href = p.tipo === 'Team' ? `${CONTA}/teams/${p.id}` : `${CONTA}/users/${p.id}`;
+  return `<a class="user_mention_editor router" href="${href}" data-mention-type="${p.tipo}" data-mention-id="${p.id}" target="_blank" rel="noopener noreferrer">@${esc(p.nome)}</a>`;
+}
+function juntar(l: string[]) { return l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`; }
+
+function corpo(tipo: Tipo, indicador: string, prazo: string | null, hoje: string, pessoas: { id: string; tipo: 'User' | 'Team'; nome: string }[]) {
+  const saud = pessoas.length ? `Olá, ${juntar(pessoas.map(mencao))}!` : 'Olá!';
+  const ind = indicador ? `do indicador ${esc(indicador)}` : 'deste item';
+  let frase = '';
+  if (tipo === 'vespera') {
+    const quando = diff(prazo!, hoje) === 1 ? `amanhã (${br(prazo!)})` : `na ${SEMANA[new Date(`${prazo}T00:00:00Z`).getUTCDay()]}, ${br(prazo!)}`;
+    frase = `Lembramos que o prazo da medição ${ind} vence ${quando}. Se houver algum impedimento, por favor nos avise.`;
+  } else if (tipo === 'dia') {
+    frase = `O prazo da medição ${ind} vence hoje e o valor apurado ainda não foi preenchido. Poderia nos retornar sobre a apuração e o preenchimento dos dados na plataforma?`;
+  } else if (tipo === 'atraso') {
+    frase = `O prazo da medição ${ind} venceu em ${br(prazo!)} e o valor apurado ainda não foi preenchido. Poderia nos atualizar sobre o preenchimento?`;
+  } else {
+    frase = `A medição ${ind} está sem prazo definido. Poderia preencher a coluna Prazo de Medição?`;
+  }
+  return `<p>${saud}</p><p>${frase}</p><p>Atenciosamente,<br>Coordenação de Monitoramento</p>`;
+}
+const textoPlano = (html: string) => html.replace(/<br>/g, '\n').replace(/<\/p><p>/g, '\n\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+// ---------- configuração e histórico ----------
+const cfgCol = async () => (await mongo()).collection<{ _id: string; modo?: Modo; por?: string; em?: string }>('cob_config');
+export async function lerModo(): Promise<Modo> {
+  const c = await (await cfgCol()).findOne({ _id: 'geral' });
+  return c?.modo === 'ativo' ? 'ativo' : 'teste';
+}
+export async function gravarModo(modo: Modo, por: string) {
+  await (await cfgCol()).updateOne({ _id: 'geral' }, { $set: { modo, por, em: new Date().toISOString() } }, { upsert: true });
+}
+const enviadosCol = async () => (await mongo()).collection<{ _id: string; itemId: string; tipo: Tipo; data: string; em: string; updateId?: string }>('cob_avisos_enviados');
+const execCol = async () => (await mongo()).collection<Execucao>('cob_execucoes');
+
+export async function ultimaExecucao(): Promise<Execucao | null> {
+  return (await execCol()).find({}).sort({ em: -1 }).limit(1).next();
+}
+export async function historico() {
+  const l = await (await execCol()).find({}, { projection: { avisos: 0, problemas: 0 } }).sort({ em: -1 }).limit(15).toArray();
+  return l;
+}
+
+// ---------- rotina ----------
+export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' | 'problemas'> & { avisos: number }> {
+  const auth = await tokenCobranca();
+  if (!auth.token) throw new Error('App sem autorização. Um admin precisa abrir /oauth/start?alvo=cobranca no servidor do app.');
+  TK = auth.token;
+  const hoje = hojeBrasilia();
+  const modo = await lerModo();
+  const vazio = { projetos: 0, quadros: 0, medicoes: 0, avisos: { vespera: 0, dia: 0, atraso: 0, branco: 0 }, enviados: 0, erros: 0 };
+  const exec: Execucao = { _id: `${new Date().toISOString()}`, em: new Date().toISOString(), hoje, origem, modo, resumo: vazio, avisos: [], problemas: [] };
+
+  if (origem === 'agendamento' && !ehDiaUtil(hoje)) {
+    exec.pulado = 'Hoje não é dia útil.';
+  } else {
+    const [{ projetos, problemas }, usuarios] = await Promise.all([lerHistorico(), lerUsuarios()]);
+    exec.problemas.push(...problemas);
+    const porId = new Map(usuarios.map((u) => [u.id, u]));
+    const quadros = [...new Set(projetos.map((p) => p.quadroId))];
+    const estr = await lerEstruturas(quadros);
+    exec.resumo.projetos = projetos.length;
+    const enviados = await enviadosCol();
+    const vistos = new Set<string>();
+    const avisados = new Set<string>();
+
+    // Projetos que apontam para o mesmo quadro (ex.: aditivo) viram um só, somando gerentes e e-mails.
+    const unidos = new Map<string, Projeto & { emails: string[] }>();
+    for (const p of projetos) {
+      const u = unidos.get(p.quadroId);
+      if (!u) unidos.set(p.quadroId, { ...p, gerentes: [...p.gerentes], emails: p.email ? [p.email] : [] });
+      else {
+        for (const g of p.gerentes) if (!u.gerentes.includes(g)) u.gerentes.push(g);
+        if (p.email && !u.emails.includes(p.email)) u.emails.push(p.email);
+      }
+    }
+    for (const p of unidos.values()) {
+      if (vistos.has(p.quadroId)) continue;
+      vistos.add(p.quadroId);
+      const e = estr.get(p.quadroId);
+      const urlQ = `${CONTA}/boards/${p.quadroId}`;
+      if (!e) { exec.problemas.push({ projeto: p.nome, motivo: 'Quadro do link não encontrado, arquivado ou sem acesso para quem autorizou o app', url: urlQ }); continue; }
+      if (!e.grupos.length) { exec.problemas.push({ projeto: p.nome, motivo: 'Quadro sem grupo de medição', url: urlQ }); continue; }
+      if (!e.prazo || !e.status) { exec.problemas.push({ projeto: p.nome, motivo: `Coluna ${!e.prazo ? '"Prazo de Medição"' : '"Status Medição"'} não encontrada`, url: urlQ }); continue; }
+      exec.resumo.quadros++;
+
+      const gerentes: { id: string; tipo: 'User'; nome: string }[] = [];
+      for (const em of p.emails) {
+        const u = usuarios.find((x) => x.email === em);
+        if (u && !gerentes.some((x) => x.id === u.id)) gerentes.push({ id: u.id, tipo: 'User', nome: u.name });
+      }
+      const porEmail = gerentes.length > 0;
+      for (const g of p.gerentes) {
+        const u = acharUsuario(g, usuarios);
+        if (u && u !== 'ambiguo') { if (!gerentes.some((x) => x.id === u.id)) gerentes.push({ id: u.id, tipo: 'User', nome: u.name }); }
+        else if (porEmail && p.gerentes.length <= gerentes.length) continue;
+        else exec.problemas.push({ projeto: p.nome, motivo: `Gerente "${g}" ${u === 'ambiguo' ? 'bate com mais de um usuário' : 'não encontrado entre os usuários da monday'}` });
+      }
+
+      let meds: Medicao[];
+      try { meds = await lerMedicoes(e); } catch (err) { exec.problemas.push({ projeto: p.nome, motivo: `Erro ao ler medições: ${(err as Error).message}`, url: urlQ }); continue; }
+      for (const m of meds) {
+        exec.resumo.medicoes++;
+        if (/^(conclu|cancel)/.test(norm(m.status))) continue;
+        let tipo: Tipo | null = null;
+        if (!m.prazo) tipo = 'branco';
+        else if (m.prazo === hoje) tipo = 'dia';
+        else if (m.prazo < hoje) tipo = 'atraso';
+        else if (diaUtilAnterior(m.prazo) === hoje) tipo = 'vespera';
+        if (!tipo) continue;
+
+        const chave = tipo === 'branco' ? `${m.id}:branco:${hoje}` : `${m.id}:${tipo}:${tipo === 'atraso' ? hoje : m.prazo}`;
+        if (avisados.has(chave)) continue;
+        avisados.add(chave);
+        if (tipo === 'branco') {
+          const ult = await enviados.find({ itemId: m.id, tipo: 'branco' }).sort({ data: -1 }).limit(1).next();
+          if (ult && diff(hoje, ult.data) < DIAS_BRANCO) continue;
+        }
+
+        const pessoas: { id: string; tipo: 'User' | 'Team'; nome: string }[] = [];
+        for (const r of m.pessoas) pessoas.push({ ...r, nome: r.tipo === 'User' ? porId.get(r.id)?.name ?? 'responsável' : 'equipe' });
+        for (const g of gerentes) if (!pessoas.some((x) => x.tipo === 'User' && x.id === g.id)) pessoas.push(g);
+        if (!m.pessoas.length) exec.problemas.push({ projeto: p.nome, motivo: `Medição "${m.name}" sem Responsável`, url: m.url });
+
+        const html = corpo(tipo, m.indicador, m.prazo, hoje, pessoas);
+        const aviso: Aviso = {
+          chave, tipo, projeto: p.nome, quadroId: p.quadroId, itemId: m.id, item: m.name, url: m.url, indicador: m.indicador,
+          prazo: m.prazo, diasAtraso: m.prazo && m.prazo < hoje ? diff(hoje, m.prazo) : 0,
+          pessoas: pessoas.map((x) => x.nome), texto: textoPlano(html), situacao: 'previa',
+        };
+        exec.resumo.avisos[tipo]++;
+
+        if (modo === 'ativo') {
+          if (await enviados.findOne({ _id: chave })) { aviso.situacao = 'ja_enviado'; }
+          else {
+            try {
+              const r = await gql<any>(
+                `mutation ($i: ID!, $b: String!, $m: [UpdateMention]) { create_update(item_id: $i, body: $b, mentions_list: $m) { id } }`,
+                { i: m.id, b: html, m: pessoas.map((x) => ({ id: x.id, type: x.tipo })) },
+              );
+              await enviados.insertOne({ _id: chave, itemId: m.id, tipo, data: hoje, em: new Date().toISOString(), updateId: String(r?.create_update?.id ?? '') });
+              aviso.situacao = 'enviado';
+              exec.resumo.enviados++;
+            } catch (err) {
+              aviso.situacao = 'erro'; aviso.erro = (err as Error).message;
+              exec.resumo.erros++;
+            }
+          }
+        }
+        exec.avisos.push(aviso);
+      }
+    }
+  }
+
+  const col = await execCol();
+  await col.insertOne(exec);
+  const antigas = await col.find({}, { projection: { _id: 1 } }).sort({ em: -1 }).skip(30).toArray();
+  if (antigas.length) await col.deleteMany({ _id: { $in: antigas.map((a) => a._id) } });
+  const { avisos, problemas, ...resto } = exec;
+  return { ...resto, avisos: avisos.length };
+}

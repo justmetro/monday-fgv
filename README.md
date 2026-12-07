@@ -15,7 +15,7 @@ Cada pasta é um app do Developer Center (conta fgvdgpe-projetos, account 296697
 | conferencia-datas | 12846014 | 20701222 | 130430932 | 18441325686 / view 293737785 |
 | hub-planejamento | 12877701 | 20832427 | 130721424 | 18441661190 / view 294170734 |
 | demandas-operacionais | 12936880 | 21079465 | 131270719 | 18424145051 / view 295060271 |
-| processos-continuos | 12949696 | 21133234 | 131390980 | 18410386296 / view 295286097 |
+| processos-continuos | 12949696 | 21284028 | 131730122 / 131730132 | 18410386296 / view 295286097; Cobrança de Medições em 18440224008 / view 295850530 |
 | pendencias-dia | 12950649 | 21141030 | 131408277 | 18442597158 / view 295287770 |
 
 Cada pasta tem um NOTAS.md com servidor, variáveis e o comando de build específico. Os comandos abaixo valem para as pastas com `deploy/`.
