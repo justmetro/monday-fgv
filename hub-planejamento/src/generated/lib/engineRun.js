@@ -64,6 +64,10 @@ function buildRiskPayload(ctx, projectId, risk, origins) {
   if (risk.categoria) cv.categoria = { labels: [risk.categoria] };
   if (risk.prob) cv.prob = { label: risk.prob };
   if (risk.imp) cv.imp = { label: risk.imp };
+  if (risk.estrategia) cv.estrategia = { label: risk.estrategia };
+  if (risk.resposta) cv.resposta = { text: risk.resposta };
+  if (risk.respExec) cv.resp_exec_ref = { text: risk.respExec };
+  if (risk.prazoRef) cv.prazo_ref = { text: risk.prazoRef };
   if (sinais.length) cv.sinal = { text: sinais.join(' ') };
   return { key, idRisco: risk.idRisco, name: (risk.name || risk.idRisco || 'Risco').slice(0, 255), cv };
 }
