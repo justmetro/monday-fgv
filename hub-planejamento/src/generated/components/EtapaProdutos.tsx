@@ -41,14 +41,17 @@ export function EtapaProdutos() {
             {r.checagem?.valor_global != null && <Numero rotulo="Diferença" valor={moeda(soma - r.checagem.valor_global)} tom={Math.abs(soma - r.checagem.valor_global) > 1 ? 'aviso' : 'ok'} />}
             <Numero rotulo="Pico no mês" valor={r.checagem?.max_produtos_mes ?? '—'} detalhe="produtos" />
           </div>
+          <BarraGravar onGravar={gravar} gravando={!!st.gravando} progresso={st.progressoGravacao ?? ''} erro={st.erroGravacao ?? ''} rotulo="Gravar produtos no quadro" desabilitado={!run.boardId}
+            aviso={!inicio ? <Aviso>Sem data de início da execução, a coluna Contratual Início - Entrega fica vazia. Defina na aba Quadro.</Aviso> : undefined} />
+          <PainelQuadro etapa="produtos" />
           {!!r.checagem?.observacoes?.length && (
             <details className="rounded-xl border border-border/60"><summary className="cursor-pointer px-3 py-2 text-[13px] font-medium">Checagem de consistência ({r.checagem.observacoes.length})</summary>
               <ul className="px-5 pb-3 list-disc text-[13px] space-y-1">{r.checagem.observacoes.map((o, i) => <li key={i}>{o}</li>)}</ul>
             </details>
           )}
           <div className="space-y-2">
-            <BarraLista total={r.produtos.length} abertos={rc.qtd} onAbrir={() => rc.abrirTodos(r.produtos.map((_, i) => i))} onRecolher={rc.recolherTodos} />
-            {r.produtos.map((p, i) => {
+            <BarraLista total={r.produtos.length} abertos={rc.qtd} onAbrir={() => rc.abrirTodos(r.produtos.map((_, i) => i))} onRecolher={rc.recolherTodos} oculto={rc.oculto} onOcultar={rc.alternarOculto} />
+            {!rc.oculto && r.produtos.map((p, i) => {
               const d = diasDoProduto(p);
               return (
                 <ItemRecolhivel key={i} aberto={rc.aberto(i)} onAlternar={() => rc.alternar(i)}
@@ -76,9 +79,6 @@ export function EtapaProdutos() {
             })}
             <Botao variante="fantasma" onClick={adicionar}><Plus className="h-4 w-4" /> Adicionar produto</Botao>
           </div>
-          <BarraGravar onGravar={gravar} gravando={!!st.gravando} progresso={st.progressoGravacao ?? ''} erro={st.erroGravacao ?? ''} rotulo="Gravar produtos no quadro" desabilitado={!run.boardId}
-            aviso={!inicio ? <Aviso>Sem data de início da execução, a coluna Contratual Início - Entrega fica vazia. Defina na aba Quadro.</Aviso> : undefined} />
-          <PainelQuadro etapa="produtos" />
         </div>
       )}
     </Moldura>

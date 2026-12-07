@@ -37,8 +37,10 @@ export function EtapaPartes() {
               <Numero key={e} rotulo={e} valor={r.partes.filter((x) => x.incluir !== false && estrategia(x.poder, x.interesse) === e).length} />
             ))}
           </div>
-          <BarraLista total={r.partes.length} abertos={rc.qtd} onAbrir={() => rc.abrirTodos(r.partes.map((_, i) => i))} onRecolher={rc.recolherTodos} />
-          {r.partes.map((x, i) => (
+          <BarraGravar onGravar={gravar} gravando={!!st.gravando} progresso={st.progressoGravacao ?? ''} erro={st.erroGravacao ?? ''} rotulo="Gravar partes interessadas" desabilitado={!run.boardId} />
+          <PainelQuadro etapa="partes" />
+          <BarraLista total={r.partes.length} abertos={rc.qtd} onAbrir={() => rc.abrirTodos(r.partes.map((_, i) => i))} onRecolher={rc.recolherTodos} oculto={rc.oculto} onOcultar={rc.alternarOculto} />
+          {!rc.oculto && r.partes.map((x, i) => (
             <ItemRecolhivel key={i} aberto={rc.aberto(i)} onAlternar={() => rc.alternar(i)} inativo={x.incluir === false}
               cabecalho={<><input type="checkbox" {...naoAlterna} checked={x.incluir !== false} onChange={(e) => mudar(i, 'incluir', e.target.checked)} /><span className="text-[13px] font-medium truncate">{x.nome || 'Sem nome'}</span></>}
               resumo={<><Selo>{x.classe}</Selo><Selo tom="azul">{estrategia(x.poder, x.interesse)}</Selo></>}>
@@ -65,8 +67,6 @@ export function EtapaPartes() {
               </div>
             </ItemRecolhivel>
           ))}
-          <BarraGravar onGravar={gravar} gravando={!!st.gravando} progresso={st.progressoGravacao ?? ''} erro={st.erroGravacao ?? ''} rotulo="Gravar partes interessadas" desabilitado={!run.boardId} />
-          <PainelQuadro etapa="partes" />
         </div>
       )}
     </Moldura>

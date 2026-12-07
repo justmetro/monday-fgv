@@ -63,8 +63,11 @@ export function EtapaIndicadores() {
             <Numero rotulo="KPIs" valor={nKpi} />
             {r.base && <Numero rotulo="Base de referência" valor={r.base.indicadores} detalhe={`de ${r.base.projetos} planejamentos, ${r.base.usados} usados`} />}
           </div>
-          <BarraLista total={r.objetivos.length} abertos={rcO.qtd} onAbrir={() => { rcO.abrirTodos(r.objetivos.map((_, i) => i)); rcK.abrirTodos(r.objetivos.flatMap((o, io) => o.krs.map((_, ik) => `${io}-${ik}`))); }} onRecolher={() => { rcO.recolherTodos(); rcK.recolherTodos(); }} />
-          {r.objetivos.map((o, io) => (
+          <BarraGravar onGravar={gravar} gravando={!!st.gravando} progresso={st.progressoGravacao ?? ''} erro={st.erroGravacao ?? ''} rotulo="Gravar indicadores no quadro" desabilitado={!run.boardId}
+            aviso={!inicio ? <Aviso>Sem data de início, as medições ficam sem prazo. Defina na aba Quadro.</Aviso> : undefined} />
+          <PainelQuadro etapa="indicadores" />
+          <BarraLista total={r.objetivos.length} abertos={rcO.qtd} onAbrir={() => { rcO.abrirTodos(r.objetivos.map((_, i) => i)); rcK.abrirTodos(r.objetivos.flatMap((o, io) => o.krs.map((_, ik) => `${io}-${ik}`))); }} onRecolher={() => { rcO.recolherTodos(); rcK.recolherTodos(); }} oculto={rcO.oculto} onOcultar={rcO.alternarOculto} />
+          {!rcO.oculto && r.objetivos.map((o, io) => (
             <ItemRecolhivel key={io} aberto={rcO.aberto(io)} onAlternar={() => rcO.alternar(io)}
               cabecalho={<><Selo tom="ok">Objetivo {io + 1}</Selo><span className="text-[13px] font-medium truncate">{o.objetivo || 'Sem texto'}</span></>}
               resumo={<span className="num text-[12px] text-muted-foreground">{o.krs.length} KR · {o.krs.reduce((s2, k) => s2 + (k.kpis?.length ?? 0), 0)} KPI</span>}>
@@ -88,9 +91,6 @@ export function EtapaIndicadores() {
               </div>
             </ItemRecolhivel>
           ))}
-          <BarraGravar onGravar={gravar} gravando={!!st.gravando} progresso={st.progressoGravacao ?? ''} erro={st.erroGravacao ?? ''} rotulo="Gravar indicadores no quadro" desabilitado={!run.boardId}
-            aviso={!inicio ? <Aviso>Sem data de início, as medições ficam sem prazo. Defina na aba Quadro.</Aviso> : undefined} />
-          <PainelQuadro etapa="indicadores" />
         </div>
       )}
     </Moldura>

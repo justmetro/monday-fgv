@@ -75,6 +75,12 @@ Hub de IA do planejamento de projetos. Parte do item do projeto no 02.01 Projeto
 - Etapa Orçamento (`orcamento`, aba própria): `promptOrcamento` devolve `equipe` e `insumos` com colunas Orç. (da planilha de precificação, tipo Orçamento) e Plan. (do dimensionamento ou planejamento financeiro). Só orçamento: Plan. repete Orç.; só planejamento: Orç. fica vazio. Valor base sem encargos (o quadro aplica 2,0 CLT, 1,25 RPA, 1,0 PJ e bolsas).
 - Gravação (`gravarOrcamento`): equipe no grupo Dimensionamento Equipe (group_mkx6b6sa: Cargo Plan., Modalidade, Eixo, Local, Qtd/Meses/Valor Base Orç. e Plan., Início Planejado, Categoria Insumo EQUIPE, Status Dimensionamento "Vaga Planejada" ou "Vaga Orçada") e insumos no Financeiro (Insumos) (group_mm58zmv8: Categoria Insumo e os mesmos números). Arquiva antes os exemplos do modelo (VAGA n, INSUMOS DE EVENTOS, INSUMO OUTRAS DESPESAS n, Passagem aérea totais, Hospedagem…). Entra na planilha (aba Orçamento), na comparação com o quadro, em Apagar do quadro e no Gerar tudo (junto com a Análise, só quando há documento do tipo Orçamento ou Planejamento anterior).
 
+## Ajustes de tela (07/12/2026)
+
+- O aviso "Gerar tudo terminou com falhas" só lista as etapas que continuam com problema: some quando a etapa fica pronta, gravada ou volta a gerar (`falhasTudo` em App.tsx).
+- Listas das prévias (produtos, EAP, riscos 6a e 6c, indicadores, partes, orçamento) têm "Esconder itens" na barra da lista (`useRecolher().oculto`); a 6b Calculadora tem Minimizar.
+- Botões de gravar e o painel "O que já está no quadro" (Comparar, Apagar) ficam no topo de cada prévia, antes da lista.
+
 ## Build e publicação
 
 ```bash

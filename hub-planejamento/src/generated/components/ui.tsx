@@ -1,5 +1,5 @@
 import { useState, type ButtonHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, type InputHTMLAttributes, type SelectHTMLAttributes } from 'react';
-import { Loader2, ChevronDown, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
+import { Loader2, ChevronDown, ChevronsDownUp, ChevronsUpDown, Eye, EyeOff } from 'lucide-react';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -94,7 +94,10 @@ export function Numero({ rotulo, valor, tom, detalhe }: { rotulo: string; valor:
 /** Estado de abrir/recolher itens de uma lista. Começa tudo recolhido. */
 export function useRecolher() {
   const [abertos, setAbertos] = useState<Set<string>>(() => new Set());
+  const [oculto, setOculto] = useState(false);
   return {
+    oculto,
+    alternarOculto: () => setOculto((o) => !o),
     aberto: (k: string | number) => abertos.has(String(k)),
     alternar: (k: string | number) => setAbertos((s) => { const n = new Set(s); const c = String(k); if (n.has(c)) n.delete(c); else n.add(c); return n; }),
     abrirTodos: (ks: (string | number)[]) => setAbertos(new Set(ks.map(String))),
@@ -104,16 +107,21 @@ export function useRecolher() {
 }
 
 /** Linha de controle de uma lista: contagem e expandir/recolher todos. */
-export function BarraLista({ total, abertos, onAbrir, onRecolher, children }: { total: number; abertos: number; onAbrir: () => void; onRecolher: () => void; children?: ReactNode }) {
+export function BarraLista({ total, abertos, onAbrir, onRecolher, children, oculto, onOcultar }: { total: number; abertos: number; onAbrir: () => void; onRecolher: () => void; children?: ReactNode; oculto?: boolean; onOcultar?: () => void }) {
   const tudo = total > 0 && abertos >= total;
   return (
     <div className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
       <span className="num">{total}</span> {total === 1 ? 'item' : 'itens'}{abertos ? <span>· <span className="num">{abertos}</span> aberto{abertos > 1 ? 's' : ''}</span> : null}
       <div className="flex-1" />
       {children}
-      <button onClick={tudo ? onRecolher : onAbrir} className="inline-flex items-center gap-1 rounded-full px-2.5 h-7 bg-muted hover:bg-secondary text-foreground transition-colors">
+      {onOcultar && (
+        <button onClick={onOcultar} title={oculto ? 'Mostrar os itens da lista' : 'Esconder os itens da lista'} className="inline-flex items-center gap-1 rounded-full px-2.5 h-7 bg-muted hover:bg-secondary text-foreground transition-colors">
+          {oculto ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}{oculto ? 'Mostrar itens' : 'Esconder itens'}
+        </button>
+      )}
+      {!oculto && <button onClick={tudo ? onRecolher : onAbrir} className="inline-flex items-center gap-1 rounded-full px-2.5 h-7 bg-muted hover:bg-secondary text-foreground transition-colors">
         {tudo ? <ChevronsDownUp className="h-3.5 w-3.5" /> : <ChevronsUpDown className="h-3.5 w-3.5" />}{tudo ? 'Recolher todos' : 'Expandir todos'}
-      </button>
+      </button>}
     </div>
   );
 }

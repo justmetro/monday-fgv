@@ -67,9 +67,11 @@ export function EtapaOrcamento() {
             </details>
           )}
 
+          <BarraGravar onGravar={() => run.boardId && gravarQuadro('orcamento')} gravando={!!st.gravando} progresso={st.progressoGravacao ?? ''} erro={st.erroGravacao ?? ''} rotulo="Gravar orçamento no quadro" desabilitado={!run.boardId} />
+          <PainelQuadro etapa="orcamento" />
           <div className="text-[13px] font-semibold pt-1">Equipe ({ativos(r.equipe).length})</div>
-          <BarraLista total={r.equipe.length} abertos={rcE.qtd} onAbrir={() => rcE.abrirTodos(r.equipe.map((_, i) => i))} onRecolher={rcE.recolherTodos} />
-          {r.equipe.map((l, i) => (
+          <BarraLista total={r.equipe.length} abertos={rcE.qtd} onAbrir={() => rcE.abrirTodos(r.equipe.map((_, i) => i))} onRecolher={rcE.recolherTodos} oculto={rcE.oculto} onOcultar={rcE.alternarOculto} />
+          {!rcE.oculto && r.equipe.map((l, i) => (
             <ItemRecolhivel key={i} aberto={rcE.aberto(i)} onAlternar={() => rcE.alternar(i)} inativo={l.incluir === false}
               cabecalho={<span className="text-[13px] font-medium truncate">{l.nome || 'Sem nome'}</span>}
               resumo={<>{l.cargo && <Selo>{l.cargo}</Selo>}{l.vinculo && <Selo>{l.vinculo}</Selo>}<span className="num text-[12.5px] w-32 text-right" title="Orçado / planejado, com encargos">{moeda(totalOrc(l) || totalPlan(l))}</span></>}>
@@ -94,8 +96,8 @@ export function EtapaOrcamento() {
           <Botao variante="fantasma" onClick={novaVaga}><Plus className="h-4 w-4" /> Adicionar vaga</Botao>
 
           <div className="text-[13px] font-semibold pt-1">Insumos ({ativos(r.insumos).length})</div>
-          <BarraLista total={r.insumos.length} abertos={rcI.qtd} onAbrir={() => rcI.abrirTodos(r.insumos.map((_, i) => i))} onRecolher={rcI.recolherTodos} />
-          {r.insumos.map((l, i) => (
+          <BarraLista total={r.insumos.length} abertos={rcI.qtd} onAbrir={() => rcI.abrirTodos(r.insumos.map((_, i) => i))} onRecolher={rcI.recolherTodos} oculto={rcI.oculto} onOcultar={rcI.alternarOculto} />
+          {!rcI.oculto && r.insumos.map((l, i) => (
             <ItemRecolhivel key={i} aberto={rcI.aberto(i)} onAlternar={() => rcI.alternar(i)} inativo={l.incluir === false}
               cabecalho={<span className="text-[13px] font-medium truncate">{l.nome || 'Sem nome'}</span>}
               resumo={<><Selo>{l.categoria}</Selo><span className="num text-[12.5px] w-32 text-right">{moeda(totalOrc(l) || totalPlan(l))}</span></>}>
@@ -114,8 +116,6 @@ export function EtapaOrcamento() {
           ))}
           <Botao variante="fantasma" onClick={novoInsumo}><Plus className="h-4 w-4" /> Adicionar insumo</Botao>
 
-          <BarraGravar onGravar={() => run.boardId && gravarQuadro('orcamento')} gravando={!!st.gravando} progresso={st.progressoGravacao ?? ''} erro={st.erroGravacao ?? ''} rotulo="Gravar orçamento no quadro" desabilitado={!run.boardId} />
-          <PainelQuadro etapa="orcamento" />
         </div>
       )}
     </Moldura>
