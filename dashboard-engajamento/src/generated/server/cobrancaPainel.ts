@@ -4,7 +4,7 @@ import { currentCtx } from '../../../server/context';
 import { gql } from '../../../server/monday';
 import { tokenCobranca } from '../../../server/oauth';
 import { startJob, jobState } from '../../../server/jobs';
-import { lerModo, lerConfig, gravarConfig, ultimaExecucao, historico, hojeBrasilia } from './cobranca';
+import { editarAviso, lerModo, lerConfig, gravarConfig, ultimaExecucao, historico, hojeBrasilia } from './cobranca';
 import { mongo } from '../../../server/mongo';
 import { randomUUID } from 'node:crypto';
 
@@ -52,4 +52,11 @@ export const EnviarCobranca = createServerFn({ method: 'POST' })
     await (await mongo()).collection<{ _id: string; execId: string; chaves: string[]; por: string; em: string }>('cob_envios')
       .insertOne({ _id: id, execId: data.execId, chaves: data.chaves, por: ctx.userId, em: new Date().toISOString() });
     return startJob('cobranca-envio', id);
+  });
+
+export const EditarComentario = createServerFn({ method: 'POST' })
+  .validator((v: unknown) => z.object({ execId: z.string().min(1), chave: z.string().min(1), corpo: z.string().min(1).max(5000) }).parse(v))
+  .handler(async ({ data }: { data: { execId: string; chave: string; corpo: string } }) => {
+    await exigirAdmin();
+    return editarAviso(data.execId, data.chave, data.corpo);
   });
