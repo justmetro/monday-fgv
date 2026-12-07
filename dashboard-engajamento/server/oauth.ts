@@ -115,6 +115,7 @@ export async function oauthCallback(req: http.IncomingMessage, res: http.ServerR
 export async function oauthStatus(res: http.ServerResponse) {
   const d = await (await col()).findOne({ _id: 'token' });
   const e = await (await col()).findOne({ _id: 'erro' });
+  const cob = await (await col()).findOne({ _id: 'token_cobranca' });
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify({ autorizado: !!d?.accessToken, por: d?.nome ?? null, em: d?.em ?? null, ultimoErro: e ? { status: e.status, texto: e.texto, em: e.em } : null }));
+  res.end(JSON.stringify({ autorizado: !!d?.accessToken, por: d?.nome ?? null, em: d?.em ?? null, cobranca: cob ? { por: cob.nome ?? null, em: cob.em ?? null } : null, ultimoErro: e ? { status: e.status, texto: e.texto, em: e.em } : null }));
 }
