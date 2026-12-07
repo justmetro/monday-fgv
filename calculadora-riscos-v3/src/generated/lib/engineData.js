@@ -62,11 +62,11 @@ export async function loadContext(onPhase) {
   baseItems.forEach((it) => {
     const statusMet = t(it.cols.status_met);
     if (!valid(it) || !STATUS_OK.includes(statusMet)) return;
-    const code = t(it.cols.codigo_gr);
-    if (code) {
+    // Um risco pode pertencer a mais de um grupo: "GR4.1., GR4.2."
+    t(it.cols.codigo_gr).split(/[,;]/).map((c) => c.trim()).filter(Boolean).forEach((code) => {
       if (!rxg.has(code)) rxg.set(code, []);
       rxg.get(code).push(it.id);
-    }
+    });
     base.set(it.id, {
       id: it.id,
       name: it.name,
