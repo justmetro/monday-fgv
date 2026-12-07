@@ -1,6 +1,7 @@
+import { useMemo, useState } from 'react';
 import { Trash2, ChevronRight } from 'lucide-react';
 import { useHub } from '@generated/lib/estado';
-import type { EapProduto } from '@generated/lib/gravar';
+import { normalizarEap, type EapProduto } from '@generated/lib/gravar';
 import { ROTULOS } from '@generated/lib/rotulos';
 import { diaParaData } from '@generated/lib/quadros';
 import { resumoProdutos, type ResultadoProdutos } from '@generated/components/EtapaProdutos';
@@ -22,10 +23,11 @@ function Dias({ a, b, onA, onB, inicio }: { a: number; b: number; onA: (n: numbe
 export function EtapaEap() {
   const { run, etapa, gerar, editar, gravarQuadro } = useHub();
   const st = etapa('eap');
+  const [abertos, setAbertos] = useState<Set<number>>(() => new Set([0]));
+  const r = useMemo(() => (st.resultado ? { produtos: normalizarEap((st.resultado as { produtos?: unknown }).produtos) } : undefined), [st.resultado]);
   if (!run) return null;
   const prod = run.etapas.produtos?.resultado as ResultadoProdutos | undefined;
   const produtos = resumoProdutos(prod);
-  const r = st.resultado as { produtos: EapProduto[] } | undefined;
   const inicio = run.contexto.inicioExecucao ?? null;
   const prodGravados = run.etapas.produtos?.status === 'gravada';
 
@@ -52,9 +54,10 @@ export function EtapaEap() {
             const k = produtos.findIndex((x) => x.codigo === p.codigo) + 1;
             const nomeP = produtos.find((x) => x.codigo === p.codigo)?.nome ?? '';
             return (
-              <details key={ip} className="rounded-xl border border-border/60" open={ip === 0}>
+              <details key={ip} className="rounded-xl border border-border/60" open={abertos.has(ip)}
+                onToggle={(ev) => { const aberto = (ev.currentTarget as HTMLDetailsElement).open; setAbertos((s) => { if (s.has(ip) === aberto) return s; const n = new Set(s); if (aberto) n.add(ip); else n.delete(ip); return n; }); }}>
                 <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium flex items-center gap-2"><ChevronRight className="h-3.5 w-3.5" /> {p.codigo} - {nomeP}</summary>
-                <div className="px-3 pb-3 space-y-2">
+                {abertos.has(ip) && <div className="px-3 pb-3 space-y-2">
                   {p.entregaveis.map((e, ie) => (
                     <div key={ie} className="rounded-lg bg-muted/40 p-2 space-y-1.5">
                       <div className="flex items-center gap-2">
@@ -84,7 +87,7 @@ export function EtapaEap() {
                       ))}
                     </div>
                   ))}
-                </div>
+                </div>}
               </details>
             );
           })}

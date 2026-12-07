@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useHub } from '@generated/lib/estado';
 import { gravarTap } from '@generated/server/hub';
 import { errorMessage } from '@generated/lib/monday';
@@ -24,6 +24,11 @@ export function EtapaAnalise() {
   const stTap = etapa('tap');
   const [erro, setErro] = useState('');
   const [busy, setBusy] = useState(false);
+  // Vigência achada pela IA vira a vigência de referência quando ainda não há uma.
+  const vigIA = Number((st.resultado as any)?.ficha?.vigencia_dias) || null;
+  useEffect(() => {
+    if (vigIA && run && run.contexto.diasVigencia == null) atualizar({ diasVigencia: vigIA }).catch(() => null);
+  }, [vigIA, run?._id, run?.contexto.diasVigencia]);
   if (!run) return null;
   const a = st.resultado as Analise | undefined;
   const sem = !run.docs.length;

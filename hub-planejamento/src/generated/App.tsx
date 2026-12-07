@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Moon, Sun, Search, RefreshCw, Plus, ExternalLink, Check, CircleDashed, Loader2, AlertTriangle, KeyRound, Download, Upload, Sparkles, Trash2, FilePlus2 } from 'lucide-react';
 import { mondayClient } from '@/context/MondayContextProvider';
 import { listarProjetos, ehAtivo, type Projeto } from '@generated/lib/quadros';
@@ -376,6 +376,7 @@ export default function App() {
 
           {projeto && run && iaOk !== false && (
             <HubProvider projeto={projeto} run={run} setRun={setRun} userId={userId}>
+              <Escudo key={`${run._id}-${aba}`}>
               {aba === 'quadro' && <EtapaQuadro onPronto={() => setAba('documentos')} onProjeto={(p) => { setProjeto(p); setProjetos((xs) => xs?.map((x) => (x.id === p.id ? p : x)) ?? xs); }} />}
               {aba === 'documentos' && <EtapaDocumentos onPronto={() => setAba('analise')} />}
               {aba === 'analise' && <EtapaAnalise />}
@@ -385,6 +386,7 @@ export default function App() {
               {aba === 'indicadores' && <EtapaIndicadores />}
               {aba === 'partes' && <EtapaPartes />}
               {aba === 'orcamento' && <EtapaOrcamento />}
+              </Escudo>
             </HubProvider>
           )}
           {run && <div className="text-[11.5px] text-muted-foreground text-right">Custos de IA desta execução: <span className="num">{(Object.keys(ROTULO_ETAPA) as Etapa[]).reduce((s, e) => s + (run.etapas?.[e]?.custo ?? 0), 0).toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })}</span></div>}
@@ -407,4 +409,21 @@ function Anel({ feito, total }: { feito: number; total: number }) {
       <div className="absolute inset-0 grid place-items-center text-[11px] font-semibold num">{feito}/{total}</div>
     </div>
   );
+}
+
+/** Um erro numa aba não derruba o hub inteiro (antes a tela ficava cinza). */
+class Escudo extends Component<{ children: ReactNode }, { erro: string | null }> {
+  state = { erro: null as string | null };
+  static getDerivedStateFromError(e: unknown) { return { erro: e instanceof Error ? e.message : String(e) }; }
+  componentDidCatch(e: unknown) { console.error('[hub] erro na aba', e); }
+  render() {
+    if (!this.state.erro) return this.props.children;
+    return (
+      <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-[13px] space-y-2">
+        <div className="font-medium">Esta aba encontrou um erro e não pôde ser mostrada.</div>
+        <div className="text-muted-foreground break-words">{this.state.erro}</div>
+        <button className="underline" onClick={() => this.setState({ erro: null })}>Tentar de novo</button>
+      </div>
+    );
+  }
 }

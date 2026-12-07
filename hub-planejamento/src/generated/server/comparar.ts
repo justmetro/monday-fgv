@@ -537,3 +537,37 @@ export const apagarDoQuadro = createServerFn()
       };
     });
   });
+
+// ---------- Datas: depois de mudar o início ou a vigência, leva só as datas ao quadro ----------
+
+const COL_DATA: Partial<Record<EtapaQuadro, string>> = { produtos: CP.contratual, eap: CP.cronograma, riscos: CP.periodo };
+
+export const atualizarDatas = createServerFn()
+  .validator(z.object({ runId: z.string(), etapa: z.enum(['produtos', 'eap', 'riscos']) }))
+  .handler(async ({ data }) => {
+    const run = await carregar(data.runId);
+    if (!run.contexto.inicioExecucao) throw new Error('Defina o início da execução antes.');
+    const etapa = data.etapa as EtapaQuadro;
+    return emSegundoPlano(run, etapa, 'Atualizando as datas no quadro…', async (prog) => {
+      const m = await montar(run, etapa);
+      const d = diferenca(m, etapa, idsDoHub(run, etapa));
+      const col = COL_DATA[etapa]!;
+      const principais: { id: string; valores: Record<string, unknown> }[] = [];
+      const subs = new Map<string, { id: string; valores: Record<string, unknown> }[]>();
+      for (const [p, q] of d.par) {
+        const sub = !!q.subBoard;
+        const c = sub ? SUB.cronograma : col;
+        const v = p.valores[c];
+        if (v == null) continue;
+        const nomeCampo = (sub ? CAMPOS_SUB : m.campos).find((x) => x.id === c)?.nome;
+        if (!camposDiff(p, q, sub ? CAMPOS_SUB : m.campos).some((x) => x.campo === nomeCampo)) continue;
+        if (sub) { const l = subs.get(q.subBoard!) ?? []; l.push({ id: q.itemId, valores: { [c]: v } }); subs.set(q.subBoard!, l); }
+        else principais.push({ id: q.itemId, valores: { [c]: v } });
+      }
+      const n = principais.length + [...subs.values()].reduce((s, l) => s + l.length, 0);
+      prog(`Atualizando datas de ${n} itens…`);
+      if (principais.length) await alterarItens(run.boardId!, principais, undefined, true);
+      for (const [b, l] of subs) await alterarItens(b, l, undefined, true);
+      return { resumoGravacao: n ? `Datas atualizadas em ${n} itens (novo início ou vigência).` : 'Datas do quadro já estavam certas.' };
+    });
+  });

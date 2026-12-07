@@ -92,3 +92,9 @@ Pontos conhecidos:
 - O settings_str da coluna EAP demora a mostrar o rótulo Nível 4 criado na hora; `ajustarAbaCronograma` completa os ids pelos itens gravados.
 - O modelo 18430945750 não deixou alterar colunas pela API (Forbidden). Os rótulos "Nível 4" (EAP) e "Público final" (Impactado) são criados em cada quadro na gravação.
 - Gravar EAP e riscos específicos de novo cria os itens outra vez; produtos e complemento atualizam.
+
+## Correções (07/12/2026)
+
+- Tela cinza na aba EAP (2026/056 Aditivo 06): a EAP vinda da IA com listas ou dias faltando derrubava o app. `normalizarEap` (lib/gravar.ts) corrige a forma na geração, na tela e na gravação; `somarDias` devolve vazio em data inválida em vez de lançar erro; cada aba fica dentro de `Escudo` (App.tsx), que mostra o erro em vez de apagar o hub; produtos da EAP só montam os campos quando abertos.
+- EAP: se um lote de 3 produtos falhar (resposta grande demais ou JSON inválido), refaz produto a produto. `garantirListas` (server/hub.ts) garante as listas de todas as etapas.
+- Datas: a vigência achada na Análise vira a vigência de referência quando ainda não há uma; a aba Quadro calcula os dias pela vigência do 02.01 e acompanha a execução. "Salvar datas" atualiza o TAP da prévia e, se o início mudar, `atualizarDatas` (server/comparar.ts) leva só as datas para Produtos, EAP (itens e subitens) e Riscos já gravados.

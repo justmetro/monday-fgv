@@ -15,6 +15,7 @@ import {
   type ContextoProjeto, type DocTexto, type ProdutoResumo, type RiscoQuadro, type Prompt,
 } from './prompts';
 import { escreverTap, type DadosTap } from './tap';
+import { normalizarEap, type EapProduto } from '@generated/lib/gravar';
 
 export type Etapa = 'analise' | 'produtos' | 'eap' | 'riscos' | 'partes' | 'indicadores' | 'complemento' | 'tap' | 'calculadora' | 'orcamento';
 const ETAPAS: Etapa[] = ['analise', 'produtos', 'eap', 'riscos', 'partes', 'indicadores', 'complemento', 'tap', 'calculadora', 'orcamento'];
@@ -297,13 +298,20 @@ async function executarEtapa(run: Execucao, etapa: Etapa, entrada: z.infer<typeo
     const feitos = new Set(feitosAntes);
     await setEtapa(run._id, etapa, { progresso: feitos.size ? `Continuando: ${feitos.size} de ${alvo.length} produtos já prontos` : 'Lendo os documentos…' });
     await emParalelo(lotes, 2, async (lote) => {
-      const r = await ia(promptEap(p, docs, lote, produtos)); somar(r);
-      acumulado.push(...((r.data as { produtos?: { codigo: string }[] })?.produtos ?? []));
+      // Resposta grande demais (comum no aditivo, com muitos relatórios): refaz produto a produto.
+      const pedir = async (l: ProdutoResumo[]) => { const r = await ia(promptEap(p, docs, l, produtos)); somar(r); return normalizarEap((r.data as { produtos?: unknown })?.produtos); };
+      let saida: EapProduto[];
+      try { saida = await pedir(lote); } catch (e) {
+        if (lote.length < 2 || semCredito(e)) throw e;
+        saida = [];
+        for (const um of lote) saida.push(...(await pedir([um])));
+      }
+      acumulado.push(...saida);
       lote.forEach((x) => feitos.add(x.codigo));
       await setEtapa(run._id, etapa, { progresso: `${feitos.size} de ${alvo.length} produtos`, parcial: { itens: acumulado, feitos: [...feitos], custo, tokens } });
     });
     const ordem = alvo.map((x) => x.codigo);
-    resultado = { produtos: acumulado.sort((x, y) => ordem.indexOf(x.codigo) - ordem.indexOf(y.codigo)) };
+    resultado = { produtos: normalizarEap(acumulado).sort((x, y) => ordem.indexOf(x.codigo) - ordem.indexOf(y.codigo)) };
   } else if (etapa === 'riscos') {
     const r = await ia(promptRiscos(p, docs, produtos)); somar(r); resultado = r.data;
   } else if (etapa === 'partes') {
@@ -336,6 +344,7 @@ async function executarEtapa(run: Execucao, etapa: Etapa, entrada: z.infer<typeo
   } else {
     throw new Error(`Etapa sem IA: ${etapa}`);
   }
+  resultado = garantirListas(etapa, resultado);
   await setEtapa(run._id, etapa, {
     status: 'pronta', fim: agora(), resultado, custo: Math.round(custo * 10000) / 10000, tokens, modelo, progresso: '',
     parcial: null, erroTipo: undefined, modeloFalhou: '', trocas,
@@ -588,3 +597,17 @@ export const importarQuadroAnterior = createServerFn()
     const out = await gravarDocs(run._id, docs);
     return { ...out, nome, itens: itens.length };
   });
+
+/** Listas que a tela percorre: a IA às vezes omite ou manda null. Sem isso a aba quebrava. */
+const LISTAS: Partial<Record<Etapa, string[]>> = {
+  analise: ['pendencias'], produtos: ['produtos'], eap: ['produtos'], riscos: ['riscos'], partes: ['partes'],
+  indicadores: ['objetivos'], orcamento: ['equipe', 'insumos'], complemento: ['riscos'],
+};
+function garantirListas(etapa: Etapa, r: unknown): unknown {
+  if (!r || typeof r !== 'object' || Array.isArray(r)) throw new Error('A IA respondeu num formato inesperado. Gere de novo.');
+  const o = { ...(r as Record<string, unknown>) };
+  for (const k of LISTAS[etapa] ?? []) if (!Array.isArray(o[k])) o[k] = [];
+  for (const k of ['riscos', 'partes', 'produtos']) if (Array.isArray(o[k])) for (const x of o[k] as any[]) if (x && typeof x === 'object') for (const c of ['impactado', 'produtos', 'papel']) if (c in x && !Array.isArray(x[c])) x[c] = x[c] ? [String(x[c])] : [];
+  if (Array.isArray(o.objetivos)) for (const x of o.objetivos as any[]) if (x && typeof x === 'object') { if (!Array.isArray(x.krs)) x.krs = []; if ('kpis' in x && !Array.isArray(x.kpis)) x.kpis = []; }
+  return o;
+}

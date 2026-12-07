@@ -11,6 +11,32 @@ export interface Atividade { nome: string; dia_inicio: number; dia_fim: number; 
 export interface Marco { nome: string; dia_inicio: number; dia_fim: number; atividades: Atividade[] }
 export interface Entregavel { nome: string; dia_inicio: number; dia_fim: number; marcos: Marco[] }
 export interface EapProduto { codigo: string; entregaveis: Entregavel[] }
+
+const nDia = (v: unknown, padrao: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n) : padrao; };
+const txtE = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String(v));
+const lista = <T,>(v: unknown): T[] => (Array.isArray(v) ? v : []);
+/** Deixa a EAP vinda da IA (ou de versões antigas) sempre com a forma esperada: listas, nomes e dias válidos. */
+export function normalizarEap(ps: unknown): EapProduto[] {
+  return lista<any>(ps).filter((p) => p && typeof p === 'object').map((p) => ({
+    codigo: txtE(p.codigo),
+    entregaveis: lista<any>(p.entregaveis).filter(Boolean).map((e) => {
+      const ei = nDia(e.dia_inicio, 1), ef = nDia(e.dia_fim, ei);
+      return {
+        nome: txtE(e.nome), dia_inicio: ei, dia_fim: ef,
+        marcos: lista<any>(e.marcos).filter(Boolean).map((m) => {
+          const mi = nDia(m.dia_inicio, ei), mf = nDia(m.dia_fim, mi);
+          return {
+            nome: txtE(m.nome), dia_inicio: mi, dia_fim: mf,
+            atividades: lista<any>(m.atividades).filter(Boolean).map((a) => {
+              const ai = nDia(a.dia_inicio, mi);
+              return { nome: txtE(a.nome), dia_inicio: ai, dia_fim: nDia(a.dia_fim, ai), frente: txtE(a.frente) };
+            }),
+          };
+        }),
+      };
+    }),
+  }));
+}
 export interface Risco {
   id: string; titulo: string; categoria: string; tema: string; impactado: string[]; causa: string; efeito: string;
   probabilidade: string; impacto: string; estrategia: string; resposta: string; cargo_responsavel: string; frente: string;
@@ -145,7 +171,7 @@ export interface LinhaEap { nivel: 2 | 3 | 4; codigo: string; nome: string; titu
 export function linhasEap(eap: EapProduto[], ordem: string[], mapa: Record<string, string>, inicio: string): { linhas: LinhaEap[]; semProduto: string[] } {
   const linhas: LinhaEap[] = [];
   const semProduto: string[] = [];
-  for (const p of eap) {
+  for (const p of normalizarEap(eap)) {
     const cod = p.codigo.toUpperCase();
     const k = ordem.indexOf(p.codigo) + 1 || ordem.length + 1;
     const pid = mapa[cod];

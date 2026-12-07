@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ExternalLink, Search } from 'lucide-react';
 import { mondayClient } from '@/context/MondayContextProvider';
 import { useHub } from '@generated/lib/estado';
-import { candidatosQuadro, organizarQuadro, gravarLinkQuadro, lerQuadroBasico, idQuadro, B_0201, CP, type Projeto, type Candidato } from '@generated/lib/quadros';
+import { somarDias, candidatosQuadro, organizarQuadro, gravarLinkQuadro, lerQuadroBasico, idQuadro, B_0201, CP, type Projeto, type Candidato } from '@generated/lib/quadros';
 import { errorMessage } from '@generated/lib/monday';
+import { atualizarDatas } from '@generated/server/comparar';
 import { Botao, Cartao, Campo, Aviso, Rotulo, dataBR } from '@generated/components/ui';
 
 export function EtapaQuadro({ onPronto, onProjeto }: { onPronto: () => void; onProjeto: (p: Projeto) => void }) {
-  const { projeto, run, atualizar } = useHub();
+  const { projeto, run, atualizar, editar, recarregar } = useHub();
   const [msg, setMsg] = useState('');
   const [erro, setErro] = useState('');
   const [busy, setBusy] = useState(false);
@@ -18,7 +19,12 @@ export function EtapaQuadro({ onPronto, onProjeto }: { onPronto: () => void; onP
   const [mover, setMover] = useState(true);
   const inicioPadrao = run?.contexto.inicioExecucao ?? projeto?.vigInicio ?? projeto?.assinatura ?? '';
   const [inicio, setInicio] = useState(inicioPadrao);
-  const [dias, setDias] = useState(String(run?.contexto.diasVigencia ?? ''));
+  const [dias, setDias] = useState(String(run?.contexto.diasVigencia ?? diasEntre(projeto?.vigInicio, projeto?.vigFim) ?? ''));
+  // Troca de execução ou datas salvas em outra aba (ex.: vigência achada na Análise) atualizam os campos.
+  useEffect(() => {
+    setInicio(run?.contexto.inicioExecucao ?? projeto?.vigInicio ?? projeto?.assinatura ?? '');
+    setDias(String(run?.contexto.diasVigencia ?? diasEntre(projeto?.vigInicio, projeto?.vigFim) ?? ''));
+  }, [run?._id, run?.contexto.inicioExecucao, run?.contexto.diasVigencia, projeto?.id]);
   if (!projeto || !run) return null;
 
   const abrirItem = () => {
@@ -64,8 +70,28 @@ export function EtapaQuadro({ onPronto, onProjeto }: { onPronto: () => void; onP
   };
 
   const salvarDatas = async () => {
-    await atualizar({ inicioExecucao: inicio || null, diasVigencia: dias ? Number(dias) : null });
-    setMsg('Datas de referência salvas.');
+    setBusy(true); setErro(''); setMsg('');
+    try {
+      const ini = inicio || null;
+      const nd = dias ? Number(dias) : null;
+      const mudouIni = ini !== (run.contexto.inicioExecucao ?? null);
+      await atualizar({ inicioExecucao: ini, diasVigencia: nd });
+      const feito: string[] = ['Datas de referência salvas'];
+      // TAP da prévia acompanha a vigência.
+      const an = run.etapas.analise?.resultado as { tap?: Record<string, unknown> } | undefined;
+      if (an?.tap && (ini || nd)) {
+        editar('analise', { ...an, tap: { ...an.tap, ...(ini ? { data_inicio_contrato: dataBR(ini) } : {}), ...(nd ? { vigencia_contratual: `${nd} dias${ini ? ` (${dataBR(ini)} a ${dataBR(somarDias(ini, nd - 1))})` : ''}` } : {}) } });
+        feito.push('TAP da prévia atualizado (grave o TAP de novo para levar ao doc)');
+      }
+      // Etapas já gravadas: só as datas vão para o quadro.
+      if (ini && mudouIni && run.boardId) {
+        const gravadas = (['produtos', 'eap', 'riscos'] as const).filter((e) => run.etapas[e]?.status === 'gravada');
+        for (const e of gravadas) await atualizarDatas({ data: { runId: run._id, etapa: e } });
+        if (gravadas.length) feito.push(`atualizando as datas no quadro: ${gravadas.map((e) => ({ produtos: 'Produtos', eap: 'EAP e cronograma', riscos: 'Riscos' }[e])).join(', ')}`);
+        await recarregar();
+      }
+      setMsg(`${feito.join('; ')}.`);
+    } catch (e) { setErro(errorMessage(e)); } finally { setBusy(false); }
   };
 
   return (
@@ -131,11 +157,18 @@ export function EtapaQuadro({ onPronto, onProjeto }: { onPronto: () => void; onP
         <div className="grid grid-cols-[200px_160px_auto] gap-3 items-end">
           <div><Rotulo>Início da execução</Rotulo><Campo type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} /></div>
           <div><Rotulo>Vigência (dias)</Rotulo><Campo type="number" min={1} value={dias} onChange={(e) => setDias(e.target.value)} placeholder="ex.: 180" /></div>
-          <div><Botao onClick={salvarDatas}>Salvar datas</Botao></div>
+          <div><Botao onClick={salvarDatas} carregando={busy}>Salvar datas</Botao></div>
         </div>
         <div className="text-[12px] text-muted-foreground">No 02.01: vigência {dataBR(projeto.vigInicio)} a {dataBR(projeto.vigFim)}, assinatura {dataBR(projeto.assinatura)}.</div>
         {run.boardId && <div className="flex justify-end"><Botao variante="primario" onClick={onPronto}>Continuar para Documentos</Botao></div>}
       </Cartao>
     </div>
   );
+}
+
+/** Dias de vigência entre duas datas ISO (contando o primeiro e o último dia). */
+function diasEntre(a?: string | null, b?: string | null): number | null {
+  if (!a || !b) return null;
+  const n = Math.round((new Date(`${b.slice(0, 10)}T12:00:00`).getTime() - new Date(`${a.slice(0, 10)}T12:00:00`).getTime()) / 86400000) + 1;
+  return Number.isFinite(n) && n > 0 ? n : null;
 }

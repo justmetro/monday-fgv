@@ -232,12 +232,14 @@ export async function arquivarItens(ids: string[]) {
 
 // ---------- Datas ----------
 export function somarDias(iso: string, dias: number): string {
-  const d = new Date(`${iso}T12:00:00`);
-  d.setDate(d.getDate() + dias);
-  return d.toISOString().slice(0, 10);
+  const base = String(iso ?? '').slice(0, 10);
+  const d = new Date(`${base}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return '';
+  d.setDate(d.getDate() + (Number.isFinite(dias) ? dias : 0));
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
 }
 /** Dia N do projeto (dia 1 = início) para data ISO. */
-export const diaParaData = (inicio: string, dia: number) => somarDias(inicio, Math.max(0, Math.round(dia) - 1));
+export const diaParaData = (inicio: string, dia: number) => somarDias(inicio, Math.max(0, Math.round(Number(dia) || 1) - 1));
 export const faixa = (inicio: string, a: number, b: number) => {
   const de = diaParaData(inicio, Math.min(a, b));
   const ate = diaParaData(inicio, Math.max(a, b));
