@@ -1,19 +1,114 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Moon, Sun, Play, RotateCw, AlertTriangle, ArrowUpRight, ChevronDown } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Moon, Sun, RotateCw, Search, ChevronDown, Check, X, ArrowUpRight, Send, AlertTriangle } from 'lucide-react';
 import { useMondayContext } from '@/context/MondayContextProvider';
-import { EstadoCobranca as Estado, RodarCobranca as RodarAgora, DefinirModoCobranca as DefinirModo } from './server/cobrancaPainel';
+import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca } from './server/cobrancaPainel';
 
-type Tipo = 'vespera' | 'dia' | 'atraso' | 'branco';
-type Aviso = { chave: string; tipo: Tipo; projeto: string; itemId: string; item: string; url: string; indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string; situacao: 'previa' | 'enviado' | 'erro' | 'ja_enviado'; erro?: string };
+type Tipo = 'branco' | 'atraso' | 'dia' | 'vespera';
+type Situacao = 'previa' | 'enviado' | 'erro' | 'ja_enviado' | 'resolvido';
+type Aviso = { chave: string; tipo: Tipo; projeto: string; quadroId: string; itemId: string; item: string; url: string; indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string; situacao: Situacao; erro?: string };
 type Problema = { projeto: string; motivo: string; url?: string };
-type Exec = { em: string; hoje: string; origem: string; modo: 'teste' | 'ativo'; pulado?: string; resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number }; avisos?: Aviso[]; problemas?: Problema[] };
-type Job = { status: 'rodando' | 'concluido' | 'erro'; startedAt: string; error?: string } | null;
+type Exec = { _id: string; em: string; hoje: string; origem: string; modo: 'teste' | 'ativo'; pulado?: string; resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number }; avisos?: Aviso[]; problemas?: Problema[] };
+type Job = { kind: string; status: 'rodando' | 'concluido' | 'erro'; startedAt: string; error?: string; result?: any } | null;
 type EstadoR = { modo: 'teste' | 'ativo'; hoje: string; autorizado: boolean; autorizadoPor: string | null; ultima: Exec | null; job: Job; historico: Exec[] };
 
-const ROTULO: Record<Tipo, string> = { vespera: 'Véspera', dia: 'Vence hoje', atraso: 'Em atraso', branco: 'Prazo em branco' };
-const SIT: Record<Aviso['situacao'], string> = { previa: 'Prévia', enviado: 'Enviado', erro: 'Erro', ja_enviado: 'Já enviado' };
-const br = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : 'sem prazo');
-const quando = (s: string) => new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const TIPOS: { t: Tipo; nome: string; dica: string }[] = [
+  { t: 'branco', nome: 'Sem prazo', dica: 'a cada 14 dias' },
+  { t: 'atraso', nome: 'Em atraso', dica: 'todo dia útil' },
+  { t: 'dia', nome: 'Vence hoje', dica: 'no dia do prazo' },
+  { t: 'vespera', nome: 'Véspera', dica: 'último dia útil antes' },
+];
+const NOME: Record<Tipo, string> = { branco: 'Sem prazo', atraso: 'Em atraso', dia: 'Vence hoje', vespera: 'Véspera' };
+const SIT: Record<Situacao, string> = { previa: 'Não enviado', enviado: 'Enviado', erro: 'Falhou', ja_enviado: 'Já enviado', resolvido: 'Concluída antes do envio' };
+const dataBr = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : 'sem prazo');
+const quando = (s: string) => new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const codigo = (p: string) => p.match(/^\d{4}\/\d{3}/)?.[0] ?? '';
+const semCodigo = (p: string) => p.replace(/^\d{4}\/\d{3}\s*/, '');
+
+const CSS = `
+.cm{--bg:#eef0f3;--sf:#fff;--sf2:#f6f7f9;--ink:#16181c;--mut:#646b76;--line:#e1e4e9;--btn:#16181c;--btnt:#fff;
+--atraso:#c3362b;--dia:#a86400;--vespera:#2a5fc4;--branco:#6f7a8b;--ok:#1e7a46;
+font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+color:var(--ink);background:var(--bg);min-height:100vh;font-feature-settings:"tnum" 1;-webkit-font-smoothing:antialiased}
+.cm.escuro{--bg:#141619;--sf:#1d2024;--sf2:#24282d;--ink:#eef0f2;--mut:#9aa1ab;--line:#2e3238;--btn:#eef0f2;--btnt:#141619;
+--atraso:#ff6b5e;--dia:#f0a43a;--vespera:#6d9cff;--branco:#a3acba;--ok:#4cc47f}
+.cm *{box-sizing:border-box}
+.cm :where(button){font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+.cm :focus-visible{outline:2px solid var(--vespera);outline-offset:2px;border-radius:8px}
+.cm-wrap{max-width:1120px;margin:0 auto;padding:28px 24px 80px}
+.cm-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}
+.cm-h1{font-size:30px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:0}
+.cm-sub{margin:6px 0 0;color:var(--mut);font-size:14px;max-width:62ch;line-height:1.45}
+.cm-acoes{display:flex;gap:8px;align-items:center}
+.cm-ic{width:38px;height:38px;border-radius:12px;background:var(--sf);display:grid;place-items:center;color:var(--mut)}
+.cm-ic:hover{color:var(--ink)}
+.cm-btn{height:38px;padding:0 16px;border-radius:12px;background:var(--btn);color:var(--btnt)!important;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.cm-btn:disabled{opacity:.4;cursor:default}
+.cm-btn2{height:38px;padding:0 14px;border-radius:12px;background:var(--sf);font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:8px}
+.cm-modo{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:12px;background:var(--sf);font-size:13px;font-weight:600}
+.cm-modo i{width:8px;height:8px;border-radius:50%;background:var(--dia)}
+.cm-modo.ativo i{background:var(--ok)}
+.cm-aviso{margin-top:16px;padding:12px 16px;border-radius:14px;background:var(--sf);font-size:14px;display:flex;gap:10px;align-items:center}
+.cm-aviso.erro{color:var(--atraso)}
+/* régua de prazos */
+.cm-regua{margin-top:28px;display:grid;grid-template-columns:1fr 24px 3fr;gap:0;align-items:stretch}
+.cm-sep{position:relative}
+.cm-sep:after{content:"";position:absolute;left:50%;top:18px;bottom:18px;border-left:2px dotted var(--line)}
+.cm-linha{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;position:relative}
+.cm-pare{position:relative;display:block;width:100%;text-align:left;padding:18px 18px 16px;border-radius:18px;background:var(--sf);transition:transform .15s ease,box-shadow .15s ease;border:2px solid transparent}
+.cm-pare:hover{transform:translateY(-1px)}
+.cm-pare.on{border-color:var(--c)}
+.cm-pare.off{opacity:.45}
+.cm-ponto{display:block;width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 0 4px var(--sf);position:relative;z-index:1}
+.cm-num{display:block;font-size:44px;font-weight:700;letter-spacing:-.03em;line-height:1;margin-top:14px;color:var(--c)}
+.cm-nome{display:block;margin-top:8px;font-size:14px;font-weight:600}
+.cm-dica{display:block;margin-top:2px;font-size:12px;color:var(--mut)}
+.cm-meta{margin-top:14px;font-size:13px;color:var(--mut)}
+/* barra de envio */
+.cm-envio{position:sticky;top:0;z-index:20;margin:20px -8px 0;padding:10px 8px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px)}
+.cm-envio-in{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;padding:12px 12px 12px 18px;border-radius:16px;background:var(--sf)}
+.cm-envio-in b{font-size:15px}
+.cm-envio-in span{color:var(--mut);font-size:13px}
+/* ferramentas */
+.cm-ferr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.cm-busca{flex:1 1 280px;display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:12px;background:var(--sf);color:var(--mut)}
+.cm-busca input{flex:1;border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;outline:none}
+.cm-pop{position:relative}
+.cm-pop-p{position:absolute;right:0;top:46px;z-index:30;width:min(440px,90vw);max-height:420px;display:flex;flex-direction:column;border-radius:16px;background:var(--sf);box-shadow:0 18px 50px rgba(15,20,30,.18);border:1px solid var(--line)}
+.cm-pop-p header{padding:12px;border-bottom:1px solid var(--line);display:flex;gap:8px}
+.cm-pop-p ul{list-style:none;margin:0;padding:6px;overflow:auto}
+.cm-pop-p li button{width:100%;display:flex;gap:10px;align-items:flex-start;text-align:left;padding:8px 10px;border-radius:10px;font-size:13px}
+.cm-pop-p li button:hover{background:var(--sf2)}
+.cm-cx{flex:none;width:18px;height:18px;border-radius:6px;border:1.5px solid var(--line);display:grid;place-items:center;margin-top:1px;background:var(--sf)}
+.cm-cx.on{background:var(--btn);border-color:var(--btn);color:var(--btnt)}
+.cm-cx.meio{background:var(--btn);border-color:var(--btn)}
+.cm-cx.meio:after{content:"";width:8px;height:2px;background:var(--btnt);border-radius:1px}
+.cm-mini{font-size:12px;color:var(--mut)}
+/* lista */
+.cm-proj{margin-top:14px;border-radius:18px;background:var(--sf);overflow:hidden}
+.cm-proj-h{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.cm-proj-h h3{margin:0;font-size:15px;font-weight:600;line-height:1.3;flex:1;min-width:0}
+.cm-cod{color:var(--mut);font-weight:500;margin-right:6px}
+.cm-item{border-top:1px solid var(--line)}
+.cm-item:first-of-type{border-top:0}
+.cm-row{display:grid;grid-template-columns:22px 108px minmax(0,1fr) minmax(0,220px) 112px 20px;gap:14px;align-items:center;padding:12px 18px;width:100%;text-align:left}
+.cm-tag{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--c)}
+.cm-tag:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.cm-t1{display:block;font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-t2{display:block;font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.cm-sit{font-size:12px;color:var(--mut);text-align:right}
+.cm-sit.enviado{color:var(--ok)}.cm-sit.erro{color:var(--atraso)}
+.cm-det{padding:0 18px 16px 54px}
+.cm-msg{padding:14px 16px;border-radius:14px;background:var(--sf2);font-size:14px;line-height:1.55;white-space:pre-line;max-width:72ch}
+.cm-vazio{margin-top:14px;padding:40px 18px;border-radius:18px;background:var(--sf);text-align:center;color:var(--mut);font-size:14px}
+.cm-sec{margin-top:22px;border-radius:18px;background:var(--sf)}
+.cm-sec>button{width:100%;display:flex;justify-content:space-between;align-items:center;padding:16px 18px;font-size:15px;font-weight:600}
+.cm-sec ul{list-style:none;margin:0;padding:0 18px 12px}
+.cm-sec li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:13px}
+.cm-girar{animation:cmg 1s linear infinite}@keyframes cmg{to{transform:rotate(360deg)}}
+@media (max-width:760px){.cm-regua{grid-template-columns:1fr}.cm-sep{height:12px}.cm-sep:after{display:none}.cm-linha{grid-template-columns:1fr}.cm-row{grid-template-columns:22px minmax(0,1fr) 20px}.cm-row>.cm-tag,.cm-row>.cm-pes,.cm-row>.cm-sit{display:none}.cm-det{padding-left:18px}}
+@media (prefers-reduced-motion:reduce){.cm *{transition:none!important;animation:none!important}}
+`;
 
 function useTema() {
   const { context } = useMondayContext();
@@ -21,7 +116,6 @@ function useTema() {
     try { return (localStorage.getItem('cm-tema') as 'claro' | 'escuro' | null) ?? null; } catch { return null; }
   });
   const escuro = escolha ? escolha === 'escuro' : ((context?.theme as string | undefined) ?? 'light') !== 'light';
-  useEffect(() => { document.documentElement.classList.toggle('dark', escuro); }, [escuro]);
   const alternar = () => {
     const novo = escuro ? 'claro' : 'escuro';
     setEscolha(novo);
@@ -30,147 +124,303 @@ function useTema() {
   return { escuro, alternar };
 }
 
-function LinhaAviso({ a }: { a: Aviso }) {
+function Caixa({ estado }: { estado: 'on' | 'off' | 'meio' }) {
+  return <span className={`cm-cx ${estado === 'on' ? 'on' : estado === 'meio' ? 'meio' : ''}`}>{estado === 'on' && <Check size={12} strokeWidth={3} />}</span>;
+}
+
+function Linha({ a, marcado, podeMarcar, alternar }: { a: Aviso; marcado: boolean; podeMarcar: boolean; alternar: () => void }) {
   const [aberto, setAberto] = useState(false);
+  const c = { ['--c' as string]: `var(--${a.tipo})` } as React.CSSProperties;
   return (
-    <li className="py-3">
-      <button onClick={() => setAberto((x) => !x)} className="grid w-full grid-cols-[7rem_minmax(0,1.4fr)_minmax(0,1fr)_6rem_5.5rem_1rem] items-center gap-3 text-left text-[13px]">
-        <span className={`w-fit rounded-full px-2.5 py-0.5 text-[11px] font-medium ${a.tipo === 'atraso' ? 'bg-destructive/10 text-destructive' : a.tipo === 'branco' ? 'bg-muted text-muted-foreground' : 'bg-warning/15 text-warning'}`}>{ROTULO[a.tipo]}</span>
-        <span className="min-w-0">
-          <span className="block truncate font-medium" title={a.indicador || a.item}>{a.indicador || a.item}</span>
-          <span className="block truncate text-[12px] text-muted-foreground" title={a.projeto}>{a.projeto}</span>
-        </span>
-        <span className="truncate text-muted-foreground" title={a.pessoas.join(', ')}>{a.pessoas.join(', ') || 'ninguém para marcar'}</span>
-        <span className="font-mono text-[12px] tabular-nums text-muted-foreground">{br(a.prazo)}{a.diasAtraso ? ` · ${a.diasAtraso}d` : ''}</span>
-        <span className={`text-[12px] ${a.situacao === 'erro' ? 'text-destructive' : a.situacao === 'enviado' ? 'text-success' : 'text-muted-foreground'}`}>{SIT[a.situacao]}</span>
-        <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${aberto ? 'rotate-180' : ''}`} />
-      </button>
+    <div className="cm-item">
+      <div className="cm-row">
+        <button onClick={alternar} disabled={!podeMarcar} aria-label={marcado ? 'Desmarcar' : 'Marcar para enviar'} style={{ opacity: podeMarcar ? 1 : 0.3 }}>
+          <Caixa estado={marcado ? 'on' : 'off'} />
+        </button>
+        <span className="cm-tag" style={c}>{NOME[a.tipo]}</span>
+        <button onClick={() => setAberto((x) => !x)} style={{ textAlign: 'left', minWidth: 0 }}>
+          <span className="cm-t1" title={a.indicador || a.item}>{a.indicador || a.item}</span>
+          <span className="cm-t2">{[a.indicador ? a.item : '', a.prazo ? `prazo ${dataBr(a.prazo)}${a.diasAtraso ? `, ${a.diasAtraso} dias de atraso` : ''}` : 'sem prazo definido'].filter(Boolean).join(', ')}</span>
+        </button>
+        <span className="cm-t2 cm-pes" title={a.pessoas.join(', ')}>{a.pessoas.join(', ') || 'ninguém para marcar'}</span>
+        <span className={`cm-sit ${a.situacao}`}>{SIT[a.situacao]}</span>
+        <button onClick={() => setAberto((x) => !x)} aria-label="Ver comentário" style={{ color: 'var(--mut)' }}>
+          <ChevronDown size={16} style={{ transform: aberto ? 'rotate(180deg)' : undefined, transition: 'transform .15s' }} />
+        </button>
+      </div>
       {aberto && (
-        <div className="mt-3 rounded-[var(--radius-md)] bg-muted/60 p-4 text-[13px]">
-          <p className="whitespace-pre-line">{a.texto}</p>
-          {a.erro && <p className="mt-2 text-destructive">{a.erro}</p>}
-          <a href={a.url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground">Abrir item <ArrowUpRight className="h-3.5 w-3.5" /></a>
+        <div className="cm-det">
+          <div className="cm-msg">{a.texto}</div>
+          {a.erro && <p style={{ color: 'var(--atraso)', fontSize: 13 }}>{a.erro}</p>}
+          <a href={a.url} target="_blank" rel="noreferrer" className="cm-mini" style={{ display: 'inline-flex', gap: 4, alignItems: 'center', marginTop: 10, color: 'var(--mut)' }}>Abrir o item no quadro <ArrowUpRight size={14} /></a>
         </div>
       )}
-    </li>
+    </div>
   );
 }
 
-export default function App() {
+export default function AppCobranca() {
   const { escuro, alternar } = useTema();
   const [estado, setEstado] = useState<EstadoR | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
-  const [filtro, setFiltro] = useState<Tipo | 'todos'>('todos');
-  const [verProblemas, setVerProblemas] = useState(false);
+  const [ok, setOk] = useState('');
+  const [tipos, setTipos] = useState<Set<Tipo>>(new Set());
+  const [quadros, setQuadros] = useState<Set<string>>(new Set());
+  const [busca, setBusca] = useState('');
+  const [buscaQ, setBuscaQ] = useState('');
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
+  const [popAberto, setPopAberto] = useState(false);
+  const [verProb, setVerProb] = useState(false);
+  const popRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { document.body.style.background = escuro ? '#141619' : '#eef0f3'; }, [escuro]);
 
   async function carregar() {
     setCarregando(true); setErro('');
-    try { setEstado((await Estado()) as EstadoR); } catch (e) { setErro((e as Error).message); }
+    try { setEstado((await EstadoCobranca()) as EstadoR); } catch (e) { setErro((e as Error).message); }
     setCarregando(false);
   }
   useEffect(() => { void carregar(); }, []);
 
   const rodando = estado?.job?.status === 'rodando';
+  const jobAnterior = useRef<string | null>(null);
   useEffect(() => {
     if (!rodando) return;
-    const t = setInterval(() => { Estado().then((r) => setEstado(r as EstadoR)).catch(() => null); }, 5000);
+    const t = setInterval(() => { EstadoCobranca().then((r) => setEstado(r as EstadoR)).catch(() => null); }, 5000);
     return () => clearInterval(t);
   }, [rodando]);
+  useEffect(() => {
+    const j = estado?.job;
+    if (j && jobAnterior.current === 'rodando' && j.status === 'concluido' && j.kind === 'cobranca-envio') {
+      const r = j.result ?? {};
+      setOk(`${r.enviados ?? 0} comentário(s) enviado(s)${r.pulados ? `, ${r.pulados} pulado(s) porque já tinham sido enviados ou a medição foi concluída` : ''}${r.erros ? `, ${r.erros} com falha` : ''}.`);
+      setMarcados(new Set());
+    }
+    jobAnterior.current = j?.status ?? null;
+  }, [estado?.job]);
 
-  async function rodar() {
-    const ativo = estado?.modo === 'ativo';
-    if (ativo && !window.confirm('O modo ativo está ligado: os comentários serão postados nos quadros agora. Continuar?')) return;
-    setErro('');
-    try { await RodarAgora(); await carregar(); } catch (e) { setErro((e as Error).message); }
+  useEffect(() => { const t = setTimeout(() => setBuscaQ(norm(busca.trim())), 150); return () => clearTimeout(t); }, [busca]);
+  useEffect(() => {
+    const f = (e: MouseEvent) => { if (popRef.current && !popRef.current.contains(e.target as Node)) setPopAberto(false); };
+    document.addEventListener('mousedown', f);
+    return () => document.removeEventListener('mousedown', f);
+  }, []);
+
+  const ult = estado?.ultima ?? null;
+  const todos = ult?.avisos ?? [];
+  const deHoje = !!ult && ult.hoje === estado?.hoje;
+  const ehEnviavel = (a: Aviso) => deHoje && (a.situacao === 'previa' || a.situacao === 'erro');
+
+  const listaQuadros = useMemo(() => {
+    const m = new Map<string, { id: string; nome: string; n: number }>();
+    for (const a of todos) { const x = m.get(a.quadroId) ?? { id: a.quadroId, nome: a.projeto, n: 0 }; x.n++; m.set(a.quadroId, x); }
+    return [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome));
+  }, [todos]);
+  const [buscaQuadro, setBuscaQuadro] = useState('');
+
+  const filtrados = useMemo(() => todos.filter((a) =>
+    (!tipos.size || tipos.has(a.tipo)) &&
+    (!quadros.size || quadros.has(a.quadroId)) &&
+    (!buscaQ || norm(`${a.projeto} ${a.item} ${a.indicador} ${a.pessoas.join(' ')}`).includes(buscaQ))), [todos, tipos, quadros, buscaQ]);
+
+  const grupos = useMemo(() => {
+    const m = new Map<string, Aviso[]>();
+    for (const a of filtrados) m.set(a.quadroId, [...(m.get(a.quadroId) ?? []), a]);
+    const ordem: Record<Tipo, number> = { atraso: 0, dia: 1, vespera: 2, branco: 3 };
+    return [...m.entries()].map(([id, l]) => ({ id, nome: l[0].projeto, l: l.sort((x, y) => ordem[x.tipo] - ordem[y.tipo] || y.diasAtraso - x.diasAtraso) }))
+      .sort((a, b) => a.nome.localeCompare(b.nome));
+  }, [filtrados]);
+
+  const contagem = useMemo(() => {
+    const c: Record<Tipo, number> = { branco: 0, atraso: 0, dia: 0, vespera: 0 };
+    for (const a of todos) if ((!quadros.size || quadros.has(a.quadroId)) && (!buscaQ || norm(`${a.projeto} ${a.item} ${a.indicador} ${a.pessoas.join(' ')}`).includes(buscaQ))) c[a.tipo]++;
+    return c;
+  }, [todos, quadros, buscaQ]);
+
+  const enviaveisVisiveis = filtrados.filter(ehEnviavel);
+  const marcadosVisiveis = enviaveisVisiveis.filter((a) => marcados.has(a.chave)).length;
+  const estadoTodos: 'on' | 'off' | 'meio' = !marcadosVisiveis ? 'off' : marcadosVisiveis === enviaveisVisiveis.length ? 'on' : 'meio';
+
+  const alternarSet = <T,>(set: Set<T>, v: T, setF: (s: Set<T>) => void) => { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); setF(n); };
+  const marcarLista = (l: Aviso[], marcar: boolean) => { const n = new Set(marcados); for (const a of l) if (ehEnviavel(a)) { if (marcar) n.add(a.chave); else n.delete(a.chave); } setMarcados(n); };
+
+  async function gerar() {
+    setErro(''); setOk('');
+    if (estado?.modo === 'ativo' && !window.confirm('O envio automático está ligado: rodar agora vai postar os comentários. Continuar?')) return;
+    try { await RodarCobranca(); setMarcados(new Set()); await carregar(); } catch (e) { setErro((e as Error).message); }
+  }
+
+  async function enviar() {
+    if (!ult || !marcados.size) return;
+    const n = marcados.size;
+    if (!window.confirm(`Enviar ${n} comentário(s) agora? Eles serão postados nos itens, em nome de ${estado?.autorizadoPor ?? 'quem autorizou o app'}, e não podem ser desfeitos por aqui.`)) return;
+    setErro(''); setOk('');
+    try { await EnviarCobranca({ data: { execId: ult._id, chaves: [...marcados] } }); await carregar(); } catch (e) { setErro((e as Error).message); }
   }
 
   async function trocarModo() {
     const novo = estado?.modo === 'ativo' ? 'teste' : 'ativo';
     const msg = novo === 'ativo'
-      ? 'Ligar o modo ativo? A partir da próxima execução (dias úteis às 17h) os comentários passam a ser postados nos itens.'
-      : 'Voltar para o modo teste? As execuções só vão gerar a prévia, sem postar.';
+      ? 'Ligar o envio automático? Todo dia útil às 17h os comentários serão postados sem confirmação.'
+      : 'Voltar ao modo teste? A rotina das 17h só vai montar a prévia, e o envio fica pela confirmação nesta tela.';
     if (!window.confirm(msg)) return;
-    setErro('');
-    try { await DefinirModo({ data: { modo: novo } }); await carregar(); } catch (e) { setErro((e as Error).message); }
+    try { await DefinirModoCobranca({ data: { modo: novo } }); await carregar(); } catch (e) { setErro((e as Error).message); }
   }
 
-  const ult = estado?.ultima ?? null;
-  const avisos = useMemo(() => (ult?.avisos ?? []).filter((a) => filtro === 'todos' || a.tipo === filtro), [ult, filtro]);
-  const problemas = ult?.problemas ?? [];
+  const qFiltroQuadros = norm(buscaQuadro);
+  const ativo = estado?.modo === 'ativo';
 
   return (
-    <div className="min-h-screen px-4 py-6 sm:px-8 sm:py-8">
-      <div className="mx-auto max-w-6xl">
-        <header className="entrar flex flex-wrap items-center justify-between gap-4">
+    <div className={`cm ${escuro ? 'escuro' : ''}`}>
+      <style>{CSS}</style>
+      <div className="cm-wrap">
+        <div className="cm-top">
           <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Coordenação de Monitoramento</p>
-            <h1 className="mt-1 text-[28px] font-semibold tracking-tight">Cobrança de Medições</h1>
+            <h1 className="cm-h1">Cobrança de Medições</h1>
+            <p className="cm-sub">
+              {ult
+                ? <>Prévia de {quando(ult.em)}, com {ult.resumo.medicoes} medições verificadas em {ult.resumo.quadros} quadros de projeto.{!deHoje && ' Gere uma nova prévia para poder enviar.'}</>
+                : 'Verifica as medições dos projetos ativos e monta os comentários de cobrança para você revisar e enviar.'}
+            </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="cm-acoes">
             {estado && (
-              <button onClick={trocarModo} title="Alternar modo (só admins)" className={`flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-medium ${estado.modo === 'ativo' ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning'}`}>
-                <span className={`h-2 w-2 rounded-full ${estado.modo === 'ativo' ? 'bg-success' : 'bg-warning'}`} />
-                {estado.modo === 'ativo' ? 'Modo ativo' : 'Modo teste'}
+              <button className={`cm-modo ${ativo ? 'ativo' : ''}`} onClick={trocarModo} title="Só admins podem mudar">
+                <i />{ativo ? 'Envio automático' : 'Modo teste'}
               </button>
             )}
-            <button onClick={carregar} disabled={carregando} title="Atualizar" className="grid h-9 w-9 place-items-center rounded-full bg-card text-muted-foreground transition-colors hover:text-foreground">
-              <RotateCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
-            </button>
-            <button onClick={alternar} title={escuro ? 'Modo claro' : 'Modo escuro'} className="grid h-9 w-9 place-items-center rounded-full bg-card text-muted-foreground transition-colors hover:text-foreground">
-              {escuro ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
-            <button onClick={rodar} disabled={!estado || rodando || !estado.autorizado} className="flex h-9 items-center gap-2 rounded-full bg-primary px-4 text-[13px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40">
-              <Play className="h-3.5 w-3.5" />{rodando ? 'Rodando…' : estado?.modo === 'ativo' ? 'Rodar agora' : 'Gerar prévia agora'}
+            <button className="cm-ic" onClick={carregar} title="Atualizar"><RotateCw size={16} className={carregando ? 'cm-girar' : ''} /></button>
+            <button className="cm-ic" onClick={alternar} title={escuro ? 'Modo claro' : 'Modo escuro'}>{escuro ? <Sun size={16} /> : <Moon size={16} />}</button>
+            <button className="cm-btn" onClick={gerar} disabled={!estado?.autorizado || rodando}>
+              <RotateCw size={15} className={rodando ? 'cm-girar' : ''} />{rodando ? (estado?.job?.kind === 'cobranca-envio' ? 'Enviando…' : 'Verificando…') : 'Gerar prévia'}
             </button>
           </div>
-        </header>
+        </div>
 
-        {erro && <div className="entrar mt-5 rounded-[var(--radius-md)] bg-destructive/10 px-4 py-3 text-[13px] text-destructive">{erro}</div>}
-        {estado && !estado.autorizado && <div className="entrar mt-5 rounded-[var(--radius-md)] bg-warning/10 px-4 py-3 text-[13px]">O app ainda não foi autorizado. Um admin precisa abrir /oauth/start?alvo=cobranca no servidor do app.</div>}
-        {rodando && <div className="entrar mt-5 rounded-[var(--radius-md)] bg-muted px-4 py-3 text-[13px] text-muted-foreground">Lendo os quadros de projeto. Isso leva alguns minutos; a tela atualiza sozinha.</div>}
-        {estado?.job?.status === 'erro' && <div className="entrar mt-5 rounded-[var(--radius-md)] bg-destructive/10 px-4 py-3 text-[13px] text-destructive">A última execução falhou: {estado.job.error}</div>}
+        {erro && <div className="cm-aviso erro"><AlertTriangle size={16} />{erro}</div>}
+        {ok && <div className="cm-aviso"><Check size={16} style={{ color: 'var(--ok)' }} />{ok}</div>}
+        {estado && !estado.autorizado && <div className="cm-aviso"><AlertTriangle size={16} />O app ainda não pode ler os quadros. Um admin precisa abrir /oauth/start?alvo=cobranca no servidor do app.</div>}
+        {rodando && <div className="cm-aviso">{estado?.job?.kind === 'cobranca-envio' ? 'Postando os comentários. A tela atualiza sozinha.' : 'Lendo os quadros dos projetos. Leva uns dois minutos e a tela atualiza sozinha.'}</div>}
+        {estado?.job?.status === 'erro' && <div className="cm-aviso erro"><AlertTriangle size={16} />A última execução falhou: {estado.job.error}</div>}
 
-        <p className="mt-6 text-[13px] text-muted-foreground">
-          {estado?.modo === 'ativo' ? 'Os comentários são postados' : 'Em modo teste, nada é postado: a rotina só monta a lista abaixo'} todo dia útil às 17h, nos quadros dos projetos em execução, em encerramento ou com pagamento pendente.
-          {estado?.autorizadoPor ? ` Os comentários saem no nome de ${estado.autorizadoPor}.` : ''}
-        </p>
-
-        <section className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-          {[
-            { r: 'Quadros lidos', v: ult ? String(ult.resumo.quadros) : '-' },
-            { r: 'Véspera', v: ult ? String(ult.resumo.avisos.vespera) : '-' },
-            { r: 'Vence hoje', v: ult ? String(ult.resumo.avisos.dia) : '-' },
-            { r: 'Em atraso', v: ult ? String(ult.resumo.avisos.atraso) : '-' },
-            { r: 'Prazo em branco', v: ult ? String(ult.resumo.avisos.branco) : '-' },
-          ].map((k, i) => (
-            <div key={k.r} className="card entrar rounded-[var(--radius-lg)] bg-card p-5" style={{ animationDelay: `${60 + i * 50}ms` }}>
-              <p className="text-[12px] text-muted-foreground">{k.r}</p>
-              <p className="mt-2 text-[34px] font-semibold leading-none tracking-tight">{k.v}</p>
+        <div className="cm-regua" role="group" aria-label="Filtrar por situação do prazo">
+          {[TIPOS.slice(0, 1), TIPOS.slice(1)].map((bloco, bi) => (
+            <div key={bi} style={{ display: 'contents' }}>
+              {bi === 1 && <div className="cm-sep" />}
+              <div className={bi === 1 ? 'cm-linha' : ''}>
+                {bloco.map(({ t, nome, dica }) => {
+                  const on = tipos.has(t);
+                  return (
+                    <button key={t} className={`cm-pare ${on ? 'on' : tipos.size ? 'off' : ''}`} style={{ ['--c' as string]: `var(--${t})` } as React.CSSProperties}
+                      onClick={() => alternarSet(tipos, t, setTipos)} aria-pressed={on}>
+                      <span className="cm-ponto" />
+                      <span className="cm-num">{ult ? contagem[t] : '–'}</span>
+                      <span className="cm-nome">{nome}</span>
+                      <span className="cm-dica">{dica}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ))}
-        </section>
+        </div>
 
-        {ult && (
-          <p className="mt-4 font-mono text-[12px] text-muted-foreground">
-            Última execução: {quando(ult.em)} · {ult.origem.startsWith('manual') ? 'manual' : 'automática'} · modo {ult.modo}
-            {ult.pulado ? ` · ${ult.pulado}` : ` · ${ult.resumo.medicoes} medições verificadas`}
-            {ult.modo === 'ativo' ? ` · ${ult.resumo.enviados} enviado(s), ${ult.resumo.erros} erro(s)` : ''}
-          </p>
+        {ult && !ativo && (
+          <div className="cm-envio">
+            <div className="cm-envio-in">
+              <div>
+                <b>{marcados.size ? `${marcados.size} comentário(s) selecionado(s)` : 'Nenhum comentário selecionado'}</b><br />
+                <span>{deHoje ? 'Marque os itens abaixo e confirme para postar. Nada é enviado sem esta confirmação.' : 'A prévia é de outro dia. Gere uma nova para enviar.'}</span>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {marcados.size > 0 && <button className="cm-btn2" onClick={() => setMarcados(new Set())}><X size={15} />Limpar</button>}
+                <button className="cm-btn" onClick={enviar} disabled={!marcados.size || rodando || !deHoje}><Send size={15} />Confirmar envio</button>
+              </div>
+            </div>
+          </div>
         )}
 
-        {problemas.length > 0 && (
-          <section className="entrar mt-5 rounded-[var(--radius-lg)] bg-card p-5">
-            <button onClick={() => setVerProblemas((x) => !x)} className="flex w-full items-center justify-between text-left">
-              <span className="flex items-center gap-2 text-[15px] font-semibold"><AlertTriangle className="h-4 w-4 text-warning" />{problemas.length} ponto(s) de atenção</span>
-              <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${verProblemas ? 'rotate-180' : ''}`} />
+        {ult && (
+          <div className="cm-ferr">
+            <label className="cm-busca"><Search size={16} />
+              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar projeto, item, indicador ou pessoa" />
+              {busca && <button onClick={() => setBusca('')} aria-label="Limpar busca"><X size={14} /></button>}
+            </label>
+            <div className="cm-pop" ref={popRef}>
+              <button className="cm-btn2" onClick={() => setPopAberto((x) => !x)} aria-expanded={popAberto}>
+                {quadros.size ? `${quadros.size} quadro(s)` : 'Todos os quadros'}<ChevronDown size={15} />
+              </button>
+              {popAberto && (
+                <div className="cm-pop-p">
+                  <header>
+                    <label className="cm-busca" style={{ height: 34, background: 'var(--sf2)' }}><Search size={14} />
+                      <input autoFocus value={buscaQuadro} onChange={(e) => setBuscaQuadro(e.target.value)} placeholder="Filtrar quadros" />
+                    </label>
+                    {quadros.size > 0 && <button className="cm-mini" onClick={() => setQuadros(new Set())}>Limpar</button>}
+                  </header>
+                  <ul>
+                    {listaQuadros.filter((q) => !qFiltroQuadros || norm(q.nome).includes(qFiltroQuadros)).map((q) => (
+                      <li key={q.id}>
+                        <button onClick={() => alternarSet(quadros, q.id, setQuadros)}>
+                          <Caixa estado={quadros.has(q.id) ? 'on' : 'off'} />
+                          <span style={{ flex: 1 }}>{q.nome}</span>
+                          <span className="cm-mini">{q.n}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+            {!ativo && deHoje && enviaveisVisiveis.length > 0 && (
+              <button className="cm-btn2" onClick={() => marcarLista(enviaveisVisiveis, estadoTodos !== 'on')}>
+                <Caixa estado={estadoTodos} />{estadoTodos === 'on' ? 'Desmarcar os exibidos' : `Marcar os ${enviaveisVisiveis.length} exibidos`}
+              </button>
+            )}
+          </div>
+        )}
+
+        {ult && (tipos.size > 0 || quadros.size > 0 || buscaQ) && (
+          <p className="cm-meta">{filtrados.length} de {todos.length} comentários exibidos. <button className="cm-mini" style={{ textDecoration: 'underline' }} onClick={() => { setTipos(new Set()); setQuadros(new Set()); setBusca(''); }}>Mostrar todos</button></p>
+        )}
+
+        {!ult && !carregando && <div className="cm-vazio">Ainda não há prévia. Clique em Gerar prévia para verificar os quadros.</div>}
+        {ult?.pulado && <div className="cm-vazio">{ult.pulado} A rotina não verificou os quadros.</div>}
+        {ult && !ult.pulado && !filtrados.length && <div className="cm-vazio">Nenhum comentário com esses filtros.</div>}
+
+        {grupos.map((g) => {
+          const env = g.l.filter(ehEnviavel);
+          const m = env.filter((a) => marcados.has(a.chave)).length;
+          return (
+            <section key={g.id} className="cm-proj">
+              <div className="cm-proj-h">
+                {!ativo && <button onClick={() => marcarLista(env, m !== env.length)} disabled={!env.length} aria-label="Marcar todos do projeto" style={{ opacity: env.length ? 1 : 0.3 }}>
+                  <Caixa estado={!m ? 'off' : m === env.length ? 'on' : 'meio'} />
+                </button>}
+                <h3><span className="cm-cod">{codigo(g.nome)}</span>{semCodigo(g.nome)}</h3>
+                <span className="cm-mini">{g.l.length}</span>
+                <a href={`https://fgvdgpe-projetos.monday.com/boards/${g.id}`} target="_blank" rel="noreferrer" title="Abrir o quadro" style={{ color: 'var(--mut)' }}><ArrowUpRight size={16} /></a>
+              </div>
+              {g.l.map((a) => (
+                <Linha key={a.chave} a={a} marcado={marcados.has(a.chave)} podeMarcar={!ativo && ehEnviavel(a)} alternar={() => alternarSet(marcados, a.chave, setMarcados)} />
+              ))}
+            </section>
+          );
+        })}
+
+        {(ult?.problemas?.length ?? 0) > 0 && (
+          <section className="cm-sec">
+            <button onClick={() => setVerProb((x) => !x)}>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><AlertTriangle size={16} style={{ color: 'var(--dia)' }} />{ult!.problemas!.length} pontos de atenção nos quadros</span>
+              <ChevronDown size={16} style={{ transform: verProb ? 'rotate(180deg)' : undefined }} />
             </button>
-            {verProblemas && (
-              <ul className="mt-3 divide-y">
-                {problemas.map((p, i) => (
-                  <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[13px]">
-                    <span className="min-w-0"><span className="font-medium">{p.projeto}</span><span className="text-muted-foreground"> · {p.motivo}</span></span>
-                    {p.url && <a href={p.url} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-foreground"><ArrowUpRight className="h-4 w-4" /></a>}
+            {verProb && (
+              <ul>
+                {ult!.problemas!.map((p, i) => (
+                  <li key={i}>
+                    <span><b style={{ fontWeight: 600 }}>{p.projeto}</b><span style={{ color: 'var(--mut)' }}>: {p.motivo}</span></span>
+                    {p.url && <a href={p.url} target="_blank" rel="noreferrer" style={{ color: 'var(--mut)' }}><ArrowUpRight size={15} /></a>}
                   </li>
                 ))}
               </ul>
@@ -178,32 +428,14 @@ export default function App() {
           </section>
         )}
 
-        <section className="entrar mt-5 rounded-[var(--radius-lg)] bg-card p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-[15px] font-semibold">{ult?.modo === 'ativo' ? 'Comentários da última execução' : 'Comentários que seriam postados'}</h2>
-            <div className="flex rounded-full bg-muted p-1">
-              {(['todos', 'vespera', 'dia', 'atraso', 'branco'] as const).map((t) => (
-                <button key={t} onClick={() => setFiltro(t)} className={`rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${t === filtro ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
-                  {t === 'todos' ? 'Todos' : ROTULO[t]}
-                </button>
-              ))}
-            </div>
-          </div>
-          {!ult && !carregando && <p className="mt-4 text-[13px] text-muted-foreground">Nenhuma execução ainda. Clique em "Gerar prévia agora".</p>}
-          {ult && !avisos.length && <p className="mt-4 text-[13px] text-muted-foreground">Nada a comentar neste filtro.</p>}
-          <ul className="mt-2 divide-y">{avisos.map((a) => <LinhaAviso key={a.chave} a={a} />)}</ul>
-        </section>
-
         {(estado?.historico?.length ?? 0) > 1 && (
-          <section className="entrar mt-5 rounded-[var(--radius-lg)] bg-card p-5">
-            <h2 className="text-[15px] font-semibold">Execuções anteriores</h2>
-            <ul className="mt-3 divide-y">
-              {estado!.historico.map((h, i) => (
-                <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[13px]">
-                  <span>{quando(h.em)} · {h.origem.startsWith('manual') ? 'manual' : 'automática'} · modo {h.modo}</span>
-                  <span className="font-mono text-[12px] text-muted-foreground">
-                    {h.pulado ?? `${h.resumo.avisos.vespera + h.resumo.avisos.dia + h.resumo.avisos.atraso + h.resumo.avisos.branco} aviso(s)${h.modo === 'ativo' ? ` · ${h.resumo.enviados} enviado(s)` : ''}`}
-                  </span>
+          <section className="cm-sec">
+            <button style={{ cursor: 'default' }}>Execuções anteriores</button>
+            <ul>
+              {estado!.historico.slice(0, 10).map((h, i) => (
+                <li key={i}>
+                  <span>{quando(h.em)}, {h.origem.startsWith('manual') ? 'manual' : 'automática'}</span>
+                  <span style={{ color: 'var(--mut)' }}>{h.pulado ?? `${h.resumo.avisos.vespera + h.resumo.avisos.dia + h.resumo.avisos.atraso + h.resumo.avisos.branco} comentários, ${h.resumo.enviados} enviados`}</span>
                 </li>
               ))}
             </ul>

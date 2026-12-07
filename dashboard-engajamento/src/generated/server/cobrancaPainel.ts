@@ -5,6 +5,8 @@ import { gql } from '../../../server/monday';
 import { tokenCobranca } from '../../../server/oauth';
 import { startJob, jobState } from '../../../server/jobs';
 import { lerModo, gravarModo, ultimaExecucao, historico, hojeBrasilia } from './cobranca';
+import { mongo } from '../../../server/mongo';
+import { randomUUID } from 'node:crypto';
 
 async function exigirAdmin() {
   const ctx = currentCtx();
@@ -17,7 +19,8 @@ async function exigirAdmin() {
 
 export const EstadoCobranca = createServerFn({ method: 'POST' }).handler(async () => {
   const [modo, exec, job, hist, auth] = await Promise.all([lerModo(), ultimaExecucao(), jobState(), historico(), tokenCobranca()]);
-  return { modo, hoje: hojeBrasilia(), autorizado: !!auth.token, autorizadoPor: auth.nome, ultima: exec, job: job?.kind === 'cobranca' ? job : null, historico: hist };
+  const ultima = exec ? { ...exec, avisos: exec.avisos.map(({ html, mencoes, ...a }) => a) } : null;
+  return { modo, hoje: hojeBrasilia(), autorizado: !!auth.token, autorizadoPor: auth.nome, ultima, job: job?.kind?.startsWith('cobranca') ? job : null, historico: hist };
 });
 
 export const RodarCobranca = createServerFn({ method: 'POST' }).handler(async () => {
@@ -32,4 +35,14 @@ export const DefinirModoCobranca = createServerFn({ method: 'POST' })
     const ctx = await exigirAdmin();
     await gravarModo(data.modo, ctx.userId);
     return { modo: data.modo };
+  });
+
+export const EnviarCobranca = createServerFn({ method: 'POST' })
+  .validator((v: unknown) => z.object({ execId: z.string().min(1), chaves: z.array(z.string()).min(1).max(2000) }).parse(v))
+  .handler(async ({ data }: { data: { execId: string; chaves: string[] } }) => {
+    const ctx = await exigirAdmin();
+    const id = randomUUID();
+    await (await mongo()).collection<{ _id: string; execId: string; chaves: string[]; por: string; em: string }>('cob_envios')
+      .insertOne({ _id: id, execId: data.execId, chaves: data.chaves, por: ctx.userId, em: new Date().toISOString() });
+    return startJob('cobranca-envio', id);
   });
