@@ -46,6 +46,8 @@ Código: src/generated/server/cobranca.ts (rotina), cobrancaPainel.ts (funções
 - Projetos: Histórico de Projetos (18399249920), status Em execução, Em encerramento e Pagamento pendente (Pausado e em planejamento ficam de fora). Quadro pelo link em "Quadro do projeto" (link_mm1sc0k6); projetos com o mesmo quadro são unidos. Gerente pelo "E-mail do gerente" (email_mm90t3f1) e pelo nome em "Gerente atual" (dropdown_mm15b621), comparando com os usuários da conta.
 - No quadro do projeto: grupos com "Medição" no nome; colunas achadas pelo título: Prazo de Medição, Status Medição, Responsável, Indicador Vinculado.
 - Cobra toda medição que não está Concluída nem Cancelada: véspera (último dia útil antes do prazo), dia do prazo, cada dia útil de atraso e prazo em branco a cada 14 dias. Marca responsável e gerente sem repetir.
-- Modo teste (padrão): só grava a prévia. Modo ativo (só admin liga, pela tela): posta com create_update e mentions_list e grava em cob_avisos_enviados para não repetir.
+- Modo teste (padrão): a rotina só grava a prévia. Na tela, um admin marca os comentários (por item, por projeto ou todos os exibidos) e clica em Confirmar envio: o job `cobranca-envio` confere o status de cada item de novo, posta com create_update e mentions_list e grava em cob_avisos_enviados para não repetir. Só envia prévia do próprio dia.
+- Modo envio automático (só admin liga, pela tela): a rotina das 17h posta sem confirmação.
+- Tela: régua clicável por situação (Sem prazo, Em atraso, Vence hoje, Véspera), busca por projeto, item, indicador ou pessoa, filtro de quadros, lista agrupada por projeto com o texto de cada comentário.
 - Autorização própria: /oauth/start?alvo=cobranca (app_oauth, _id token_cobranca). Sem ela, usa o token principal do app. Quem autoriza é o autor dos comentários e precisa ser admin e ter acesso aos quadros dos projetos.
-- Coleções: cob_config, cob_execucoes (últimas 30), cob_avisos_enviados.
+- Coleções: cob_config, cob_execucoes (últimas 30), cob_avisos_enviados, cob_envios.

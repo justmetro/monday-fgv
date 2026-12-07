@@ -24,7 +24,8 @@ export type Modo = 'teste' | 'ativo';
 export interface Aviso {
   chave: string; tipo: Tipo; projeto: string; quadroId: string; itemId: string; item: string; url: string;
   indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string;
-  situacao: 'previa' | 'enviado' | 'erro' | 'ja_enviado'; erro?: string;
+  situacao: 'previa' | 'enviado' | 'erro' | 'ja_enviado' | 'resolvido'; erro?: string;
+  html: string; mencoes: { id: string; type: 'User' | 'Team' }[]; statusCol: string; hoje: string;
 }
 export interface Problema { projeto: string; motivo: string; url?: string }
 export interface Execucao {
@@ -327,6 +328,7 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
           chave, tipo, projeto: p.nome, quadroId: p.quadroId, itemId: m.id, item: m.name, url: m.url, indicador: m.indicador,
           prazo: m.prazo, diasAtraso: m.prazo && m.prazo < hoje ? diff(hoje, m.prazo) : 0,
           pessoas: pessoas.map((x) => x.nome), texto: textoPlano(html), situacao: 'previa',
+          html, mencoes: pessoas.map((x) => ({ id: x.id, type: x.tipo })), statusCol: e.status!, hoje,
         };
         exec.resumo.avisos[tipo]++;
 
@@ -334,11 +336,8 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
           if (await enviados.findOne({ _id: chave })) { aviso.situacao = 'ja_enviado'; }
           else {
             try {
-              const r = await gql<any>(
-                `mutation ($i: ID!, $b: String!, $m: [UpdateMention]) { create_update(item_id: $i, body: $b, mentions_list: $m) { id } }`,
-                { i: m.id, b: html, m: pessoas.map((x) => ({ id: x.id, type: x.tipo })) },
-              );
-              await enviados.insertOne({ _id: chave, itemId: m.id, tipo, data: hoje, em: new Date().toISOString(), updateId: String(r?.create_update?.id ?? '') });
+              const updateId = await postar(aviso);
+              await enviados.insertOne({ _id: chave, itemId: m.id, tipo, data: hoje, em: new Date().toISOString(), updateId });
               aviso.situacao = 'enviado';
               exec.resumo.enviados++;
             } catch (err) {
@@ -358,4 +357,54 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
   if (antigas.length) await col.deleteMany({ _id: { $in: antigas.map((a) => a._id) } });
   const { avisos, problemas, ...resto } = exec;
   return { ...resto, avisos: avisos.length };
+}
+
+// ---------- envio confirmado pela tela ----------
+async function postar(a: Aviso): Promise<string> {
+  const r = await gql<any>(
+    `mutation ($i: ID!, $b: String!, $m: [UpdateMention]) { create_update(item_id: $i, body: $b, mentions_list: $m) { id } }`,
+    { i: a.itemId, b: a.html, m: a.mencoes },
+  );
+  return String(r?.create_update?.id ?? '');
+}
+
+/** Envia os avisos escolhidos na prévia de hoje. Confere o status de novo antes de comentar. */
+export async function enviarSelecionados(execId: string, chaves: string[]) {
+  const auth = await tokenCobranca();
+  if (!auth.token) throw new Error('App sem autorização para comentar.');
+  TK = auth.token;
+  const col = await execCol();
+  const exec = await col.findOne({ _id: execId });
+  if (!exec) throw new Error('Prévia não encontrada. Gere uma nova prévia.');
+  if (exec.hoje !== hojeBrasilia()) throw new Error('Esta prévia é de outro dia. Gere uma nova prévia antes de enviar.');
+  const quero = new Set(chaves);
+  const alvo = exec.avisos.filter((a) => quero.has(a.chave) && (a.situacao === 'previa' || a.situacao === 'erro'));
+  if (alvo.some((a) => !a.html || !a.statusCol)) throw new Error('Esta prévia foi gerada pela versão anterior do app. Gere uma nova prévia antes de enviar.');
+
+  // Status atual dos itens (alguém pode ter concluído depois da prévia).
+  const atual = new Map<string, string>();
+  const ids = [...new Set(alvo.map((a) => a.itemId))];
+  const cols = [...new Set(alvo.map((a) => a.statusCol))];
+  for (let i = 0; i < ids.length; i += 100) {
+    const d = await gql<any>(`query ($ids: [ID!], $c: [String!]) { items(ids: $ids, limit: 100) { id column_values(ids: $c) { id text } } }`, { ids: ids.slice(i, i + 100), c: cols });
+    for (const it of d?.items ?? []) atual.set(String(it.id), (it.column_values ?? []).map((c: any) => c.text ?? '').join(' '));
+  }
+
+  const enviados = await enviadosCol();
+  let ok = 0, erros = 0, pulados = 0;
+  for (const a of alvo) {
+    if (/^(conclu|cancel)/.test(norm(atual.get(a.itemId) ?? ''))) { a.situacao = 'resolvido'; pulados++; continue; }
+    if (await enviados.findOne({ _id: a.chave })) { a.situacao = 'ja_enviado'; pulados++; continue; }
+    try {
+      const updateId = await postar(a);
+      await enviados.insertOne({ _id: a.chave, itemId: a.itemId, tipo: a.tipo, data: exec.hoje, em: new Date().toISOString(), updateId });
+      a.situacao = 'enviado'; delete a.erro; ok++;
+    } catch (err) {
+      a.situacao = 'erro'; a.erro = (err as Error).message; erros++;
+    }
+  }
+  exec.resumo.enviados = exec.avisos.filter((a) => a.situacao === 'enviado').length;
+  exec.resumo.erros = exec.avisos.filter((a) => a.situacao === 'erro').length;
+  await col.updateOne({ _id: execId }, { $set: { avisos: exec.avisos, resumo: exec.resumo } });
+  return { enviados: ok, erros, pulados };
 }
