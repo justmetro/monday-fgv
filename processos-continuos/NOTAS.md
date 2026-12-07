@@ -14,6 +14,7 @@ Cria todo mês, no 1º dia útil, as atividades recorrentes do quadro 01.01 Mapa
 - Item criado: "Nome [Mês-AA]" no grupo Mapa de Atividades (group_mky7j38t), status "A iniciar", cronograma do pai = menor início até maior fim dos subitens.
 - Não duplica: se já existir item com o mesmo nome no quadro, pula.
 - Edição pela aba: o lápis de cada cartão edita nome do modelo, nome das etapas, início e fim (convertidos em dia útil e duração), adiciona e exclui etapas (src/generated/server/edicao.ts). Só altera itens do grupo de modelos; grava pelo login de quem usa. Botão "Novo processo" cria um modelo vazio.
+- Colaboradores: na edição, "Colaboradores da atividade" põe a pessoa na coluna Pessoa de todas as etapas do modelo (ex.: relatório mensal com os 3); em cada etapa dá para tirar ou pôr a pessoa só nela. A geração copia a coluna Pessoa de cada subitem. A coluna Responsável do pai aceita só 1 pessoa e não é alterada pelo app. Lista de usuários: ListarUsuarios (users non_guests ativos).
 - Constantes (quadro, grupos, colunas) em src/generated/server/geracao.ts.
 
 ## Build

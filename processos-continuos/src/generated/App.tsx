@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Moon, Sun, Play, RotateCw, Check, AlertTriangle, ArrowUpRight, Pencil, Trash2, Plus, X } from 'lucide-react';
 import { useMondayContext } from '@/context/MondayContextProvider';
 import { Previa, GerarMes, Historico } from './server/recorrentes';
-import { SalvarModelo, CriarModelo } from './server/edicao';
+import { SalvarModelo, CriarModelo, ListarUsuarios } from './server/edicao';
 
-type SubPlano = { id: string; nome: string; inicio: number | null; duracao: number | null; de: string | null; ate: string | null };
+type SubPlano = { id: string; nome: string; inicio: number | null; duracao: number | null; de: string | null; ate: string | null; pessoas: number[] };
+type Usuario = { id: number; nome: string };
 type Plano = { modeloId: string; nome: string; responsavel: string; de: string | null; ate: string | null; subitens: SubPlano[]; semData: number; existente: { id: string; url: string } | null };
 type PreviaR = { mes: string; rotulo: string; inicio: string; uteis: string[]; planos: Plano[]; hoje: string };
 type Exec = { em: string; origem: string; mes: string; criados: { nome: string }[]; pulados: { nome: string; motivo: string }[] };
@@ -14,6 +15,8 @@ const nomeMes = (m: string) => `${MESES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)
 const br = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '--/--');
 const diaN = (d: string) => Date.parse(`${d}T12:00:00Z`) / 86400000;
 const nomeBase = (n: string) => n.replace(/\s*\[[^\]]+\]\s*$/, '');
+const mesmaLista = (a: number[], b: number[]) => [...a].sort().join() === [...b].sort().join();
+const primeiroNome = (n: string) => n.split(' ')[0];
 
 function mesesOpcoes() {
   const h = new Date(Date.now() - 3 * 3600000);
@@ -59,9 +62,12 @@ function Linha({ plano }: { plano: Plano }) {
   );
 }
 
-type LinhaEd = { id?: string; nome: string; inicio: number | null; duracao: number | null; removido?: boolean };
+type LinhaEd = { id?: string; nome: string; inicio: number | null; duracao: number | null; pessoas: number[]; removido?: boolean };
 
-function CardModelo({ plano, uteis, atraso, onSalvo }: { plano: Plano; uteis: string[]; atraso: number; onSalvo: () => void }) {
+function CardModelo({ plano, uteis, usuarios, atraso, onSalvo }: { plano: Plano; uteis: string[]; usuarios: Usuario[]; atraso: number; onSalvo: () => void }) {
+  const nomeDe = (id: number) => usuarios.find((u) => u.id === id)?.nome ?? `#${id}`;
+  const equipeAtual = [...new Set(plano.subitens.flatMap((s) => s.pessoas))];
+  const [equipe, setEquipe] = useState<number[]>([]);
   const [editando, setEditando] = useState(false);
   const [nome, setNome] = useState(nomeBase(plano.nome));
   const [linhas, setLinhas] = useState<LinhaEd[]>([]);
@@ -70,10 +76,22 @@ function CardModelo({ plano, uteis, atraso, onSalvo }: { plano: Plano; uteis: st
 
   function abrir() {
     setNome(nomeBase(plano.nome));
-    setLinhas(plano.subitens.map((s) => ({ id: s.id, nome: s.nome, inicio: s.inicio, duracao: s.duracao })));
+    setLinhas(plano.subitens.map((s) => ({ id: s.id, nome: s.nome, inicio: s.inicio, duracao: s.duracao, pessoas: [...s.pessoas] })));
+    setEquipe(equipeAtual);
     setErro(''); setEditando(true);
   }
   const mudar = (i: number, p: Partial<LinhaEd>) => setLinhas((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)));
+  const adicionarNaEquipe = (id: number) => {
+    if (!id || equipe.includes(id)) return;
+    setEquipe((e) => [...e, id]);
+    setLinhas((ls) => ls.map((l) => ({ ...l, pessoas: [...l.pessoas, id] })));
+  };
+  const tirarDaEquipe = (id: number) => {
+    setEquipe((e) => e.filter((x) => x !== id));
+    setLinhas((ls) => ls.map((l) => ({ ...l, pessoas: l.pessoas.filter((x) => x !== id) })));
+  };
+  const todosEmTodas = () => setLinhas((ls) => ls.map((l) => ({ ...l, pessoas: [...equipe] })));
+  const alternarPessoa = (i: number, id: number) => setLinhas((ls) => ls.map((l, j) => (j !== i ? l : { ...l, pessoas: l.pessoas.includes(id) ? l.pessoas.filter((x) => x !== id) : [...l.pessoas, id] })));
   const idxDe = (d: string) => { const i = uteis.findIndex((u) => u >= d); return i < 0 ? uteis.length - 1 : i; };
   const idxAte = (d: string) => { let i = -1; uteis.forEach((u, j) => { if (u <= d) i = j; }); return Math.max(i, 0); };
   const dataDe = (l: LinhaEd) => (l.inicio ? uteis[l.inicio - 1] ?? '' : '');
@@ -85,9 +103,9 @@ function CardModelo({ plano, uteis, atraso, onSalvo }: { plano: Plano; uteis: st
       const orig = new Map(plano.subitens.map((s) => [s.id, s]));
       const subitens = linhas.filter((l) => l.id && !l.removido).map((l) => {
         const o = orig.get(l.id!)!;
-        return { id: l.id!, ...(l.nome.trim() !== o.nome ? { nome: l.nome.trim() } : {}), ...(l.inicio !== o.inicio ? { inicio: l.inicio } : {}), ...(l.duracao !== o.duracao ? { duracao: l.duracao } : {}) };
+        return { id: l.id!, ...(l.nome.trim() !== o.nome ? { nome: l.nome.trim() } : {}), ...(l.inicio !== o.inicio ? { inicio: l.inicio } : {}), ...(l.duracao !== o.duracao ? { duracao: l.duracao } : {}), ...(!mesmaLista(l.pessoas, o.pessoas) ? { pessoas: l.pessoas } : {}) };
       }).filter((x) => Object.keys(x).length > 1);
-      const novos = linhas.filter((l) => !l.id && !l.removido && l.nome.trim()).map((l) => ({ nome: l.nome.trim(), inicio: l.inicio, duracao: l.duracao }));
+      const novos = linhas.filter((l) => !l.id && !l.removido && l.nome.trim()).map((l) => ({ nome: l.nome.trim(), inicio: l.inicio, duracao: l.duracao, pessoas: l.pessoas }));
       const excluir = linhas.filter((l) => l.id && l.removido).map((l) => l.id!);
       if (excluir.length && !window.confirm(`Excluir ${excluir.length} etapa(s) do modelo?`)) { setSalvando(false); return; }
       await SalvarModelo({ data: { id: plano.modeloId, ...(nome.trim() !== nomeBase(plano.nome) ? { nome: nome.trim() } : {}), subitens, novos, excluir } });
@@ -107,6 +125,7 @@ function CardModelo({ plano, uteis, atraso, onSalvo }: { plano: Plano; uteis: st
             ? <input value={nome} onChange={(e) => setNome(e.target.value)} className={`${campo} text-[15px] font-semibold`} />
             : <h2 className="truncate text-[17px] font-semibold tracking-tight">{nomeBase(plano.nome)}</h2>}
           <p className="mt-0.5 text-[13px] text-muted-foreground">{plano.responsavel || 'Sem responsável'}</p>
+          {!editando && equipeAtual.length > 1 && <p className="mt-0.5 truncate text-[12px] text-muted-foreground" title={equipeAtual.map(nomeDe).join(', ')}>Equipe: {equipeAtual.map((id) => primeiroNome(nomeDe(id))).join(', ')}</p>}
         </div>
         {!editando && (
           <div className="flex shrink-0 items-center gap-1.5">
@@ -122,6 +141,24 @@ function CardModelo({ plano, uteis, atraso, onSalvo }: { plano: Plano; uteis: st
 
       {editando ? (
         <div className="mt-4">
+          <div className="mb-4 rounded-md bg-muted/50 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[12px] font-medium">Colaboradores da atividade</span>
+              <button onClick={todosEmTodas} disabled={!equipe.length} className="rounded-full bg-card px-2.5 py-1 text-[12px] text-muted-foreground hover:text-foreground disabled:opacity-40">Todos em todas as etapas</button>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {equipe.map((id) => (
+                <span key={id} className="flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[12px]">{nomeDe(id)}
+                  <button onClick={() => tirarDaEquipe(id)} title="Tirar de todas as etapas" className="text-muted-foreground hover:text-destructive"><X className="h-3 w-3" /></button>
+                </span>
+              ))}
+              <select value="" onChange={(e) => adicionarNaEquipe(Number(e.target.value))} className="rounded-full border bg-background px-2 py-1 text-[12px] outline-none">
+                <option value="">+ Adicionar pessoa</option>
+                {usuarios.filter((u) => !equipe.includes(u.id)).map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
+              </select>
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">Quem entra aqui vai para todas as etapas. Nas etapas, clique no nome para tirar ou pôr a pessoa só naquela.</p>
+          </div>
           <div className="hidden grid-cols-[minmax(0,1fr)_8.5rem_8.5rem_1.75rem] gap-2 px-0.5 pb-1 text-[11px] text-muted-foreground sm:grid">
             <span>Etapa</span><span>Início</span><span>Fim</span><span />
           </div>
@@ -139,11 +176,19 @@ function CardModelo({ plano, uteis, atraso, onSalvo }: { plano: Plano; uteis: st
                   mudar(i, { duracao: Math.max(1, idxAte(e.target.value) - (l.inicio - 1) + 1) });
                 }} className={`${campo} font-mono disabled:opacity-40`} />
                 <button onClick={() => (l.id ? mudar(i, { removido: true }) : setLinhas((ls) => ls.filter((_, j) => j !== i)))} title="Excluir etapa" className="grid h-8 w-7 place-items-center rounded-md text-muted-foreground hover:text-destructive"><Trash2 className="h-3.5 w-3.5" /></button>
+                {equipe.length > 0 && (
+                  <div className="col-span-2 -mt-1 flex flex-wrap gap-1 sm:col-span-4">
+                    {equipe.map((id) => {
+                      const on = l.pessoas.includes(id);
+                      return <button key={id} onClick={() => alternarPessoa(i, id)} className={`rounded-full px-2 py-0.5 text-[11px] transition-colors ${on ? 'bg-foreground/85 text-background' : 'bg-muted text-muted-foreground line-through'}`}>{primeiroNome(nomeDe(id))}</button>;
+                    })}
+                  </div>
+                )}
               </div>
             ))}
           </div>
-          <button onClick={() => setLinhas((ls) => [...ls, { nome: '', inicio: null, duracao: null }])} className="mt-3 flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><Plus className="h-3.5 w-3.5" />Adicionar etapa</button>
-          <p className="mt-3 text-[12px] text-muted-foreground">As datas deste mês viram posição em dias úteis (ex.: 3º dia útil, dura 2) e valem para todos os meses seguintes. Para mudar pessoas, edite o subitem no grupo de modelos.</p>
+          <button onClick={() => setLinhas((ls) => [...ls, { nome: '', inicio: null, duracao: null, pessoas: [...equipe] }])} className="mt-3 flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><Plus className="h-3.5 w-3.5" />Adicionar etapa</button>
+          <p className="mt-3 text-[12px] text-muted-foreground">As datas deste mês viram posição em dias úteis (ex.: 3º dia útil, dura 2) e valem para todos os meses seguintes.</p>
           {erro && <p className="mt-2 text-[12px] text-destructive">{erro}</p>}
           <div className="mt-4 flex justify-end gap-2">
             <button onClick={() => setEditando(false)} disabled={salvando} className="flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] text-muted-foreground hover:bg-muted"><X className="h-3.5 w-3.5" />Cancelar</button>
@@ -175,6 +220,8 @@ export default function App() {
   const [mes, setMes] = useState(opcoes[1]);
   const [previa, setPrevia] = useState<PreviaR | null>(null);
   const [hist, setHist] = useState<Exec[]>([]);
+  const [usuarios, setUsuarios] = useState<Usuario[]>([]);
+  useEffect(() => { ListarUsuarios().then((u) => setUsuarios(u as Usuario[])).catch(() => null); }, []);
   const [carregando, setCarregando] = useState(false);
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState('');
@@ -268,7 +315,7 @@ export default function App() {
         <section className="mt-4 grid gap-3 md:grid-cols-2">
           {!previa && carregando && [0, 1].map((i) => <div key={i} className="h-56 animate-pulse rounded-[var(--radius-lg)] bg-card" />)}
           {planos.map((p, i) => (
-            <CardModelo key={p.modeloId} plano={p} uteis={previa?.uteis ?? []} atraso={120 + i * 60} onSalvo={() => carregar(mes)} />
+            <CardModelo key={p.modeloId} plano={p} uteis={previa?.uteis ?? []} usuarios={usuarios} atraso={120 + i * 60} onSalvo={() => carregar(mes)} />
           ))}
           {previa && (
             <button onClick={novoModelo} className="card entrar flex min-h-40 items-center justify-center gap-2 rounded-[var(--radius-lg)] border border-dashed bg-transparent text-[13px] text-muted-foreground hover:text-foreground">

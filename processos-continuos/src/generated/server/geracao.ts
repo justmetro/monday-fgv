@@ -113,7 +113,7 @@ export async function lerModelos(): Promise<Modelo[]> {
 }
 
 // ---------- plano do mês ----------
-export interface SubPlano { id: string; nome: string; inicio: number | null; duracao: number | null; de: string | null; ate: string | null }
+export interface SubPlano { id: string; nome: string; inicio: number | null; duracao: number | null; de: string | null; ate: string | null; pessoas: number[] }
 export interface Plano { modeloId: string; nome: string; responsavel: string; de: string | null; ate: string | null; subitens: SubPlano[]; semData: number; existente: { id: string; url: string } | null }
 
 async function procurarExistente(nome: string): Promise<{ id: string; url: string } | null> {
@@ -133,7 +133,8 @@ export async function planejar(mes: string, modelos?: Modelo[]): Promise<{ mes: 
   const planos: Plano[] = [];
   for (const mod of lista) {
     const subitens = mod.subitens.map((s) => {
-      const base = { id: s.id, nome: s.nome, inicio: s.inicio, duracao: s.duracao };
+      const pessoas = ((s.pessoa as any)?.personsAndTeams ?? []).filter((p: any) => p.kind === 'person').map((p: any) => Number(p.id));
+      const base = { id: s.id, nome: s.nome, inicio: s.inicio, duracao: s.duracao, pessoas };
       if (!s.inicio || !s.duracao) return { ...base, de: null, ate: null };
       return { ...base, de: uteis[s.inicio - 1], ate: uteis[s.inicio + s.duracao - 2] };
     });

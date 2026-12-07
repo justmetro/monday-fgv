@@ -1,10 +1,10 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { gql } from '../../../server/monday';
-import { BOARD, GRUPO_MODELOS, SUB_BOARD, SUB_INICIO, SUB_DURACAO, SUB_STATUS } from './geracao';
+import { BOARD, GRUPO_MODELOS, SUB_BOARD, SUB_INICIO, SUB_DURACAO, SUB_STATUS, SUB_PESSOA } from './geracao';
 
 const Num = z.number().int().min(1).max(60).nullable().optional();
-const Sub = z.object({ id: z.string().regex(/^\d+$/), nome: z.string().trim().min(1).max(255).optional(), inicio: Num, duracao: Num });
+const Sub = z.object({ id: z.string().regex(/^\d+$/), nome: z.string().trim().min(1).max(255).optional(), inicio: Num, duracao: Num, pessoas: z.array(z.number().int().positive()).max(50).optional() });
 
 /** Confere que o item é modelo (está no grupo de modelos) ou subitem de um modelo, para o app só editar modelos. */
 async function conferirModelo(id: string, subitem: boolean) {
@@ -15,6 +15,13 @@ async function conferirModelo(id: string, subitem: boolean) {
 }
 
 const numVal = (n: number | null | undefined) => (n ? String(n) : '');
+const pessoasVal = (ids: number[]) => ({ personsAndTeams: ids.map((id) => ({ id, kind: 'person' })) });
+
+export const ListarUsuarios = createServerFn({ method: 'POST' }).handler(async () => {
+  const d = await gql<any>(`query { users(kind: non_guests, limit: 1000) { id name enabled } }`);
+  return (d?.users ?? []).filter((u: any) => u.enabled).map((u: any) => ({ id: Number(u.id), nome: String(u.name) }))
+    .sort((a: any, b: any) => a.nome.localeCompare(b.nome, 'pt-BR'));
+});
 
 export const SalvarModelo = createServerFn({ method: 'POST' })
   .validator((v: unknown) => z.object({
@@ -38,13 +45,14 @@ export const SalvarModelo = createServerFn({ method: 'POST' })
       if (s.nome !== undefined) v.name = s.nome;
       if (s.inicio !== undefined) v[SUB_INICIO] = numVal(s.inicio);
       if (s.duracao !== undefined) v[SUB_DURACAO] = numVal(s.duracao);
+      if (s.pessoas !== undefined) v[SUB_PESSOA] = pessoasVal(s.pessoas);
       if (!Object.keys(v).length) continue;
       await gql(`mutation ($b: ID!, $i: ID!, $v: JSON!) { change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id } }`,
         { b: SUB_BOARD, i: s.id, v: JSON.stringify(v) });
     }
     for (const n of data.novos) {
       await gql(`mutation ($p: ID!, $n: String!, $v: JSON!) { create_subitem(parent_item_id: $p, item_name: $n, column_values: $v) { id } }`,
-        { p: data.id, n: n.nome, v: JSON.stringify({ [SUB_INICIO]: numVal(n.inicio), [SUB_DURACAO]: numVal(n.duracao), [SUB_STATUS]: { label: 'A iniciar' } }) });
+        { p: data.id, n: n.nome, v: JSON.stringify({ [SUB_INICIO]: numVal(n.inicio), [SUB_DURACAO]: numVal(n.duracao), [SUB_STATUS]: { label: 'A iniciar' }, ...(n.pessoas?.length ? { [SUB_PESSOA]: pessoasVal(n.pessoas) } : {}) }) });
     }
     for (const id of data.excluir) {
       if (!meus.has(id)) continue;
