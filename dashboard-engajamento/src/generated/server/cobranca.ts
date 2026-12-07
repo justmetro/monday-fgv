@@ -14,10 +14,12 @@ const H_STATUS = 'status';
 const H_LINK = 'link_mm1sc0k6';
 const H_GERENTE = 'dropdown_mm15b621';
 const H_EMAIL = 'email_mm90t3f1';
+const H_CODIGO = 'text_mm1ask76';
+const codigoDe = (s: string) => s.match(/\b(\d{4}\/\d{3})\b/)?.[1] ?? '';
 const STATUS_ATIVOS = ['Em execução', 'Em encerramento', 'Pagamento pendente'];
 const CONTA = 'https://fgvdgpe-projetos.monday.com';
 
-export type Tipo = 'vespera' | 'dia' | 'atraso' | 'branco';
+export type Tipo = 'vespera' | 'dia' | 'atraso' | 'branco' | 'valor';
 export type Modo = 'teste' | 'ativo';
 
 export interface Aviso {
@@ -112,22 +114,25 @@ function acharUsuario(nome: string, users: Usuario[]): Usuario | null | 'ambiguo
 const json = (v: string | null | undefined) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
 interface Projeto { nome: string; quadroId: string; gerentes: string[]; email: string }
 
-async function lerHistorico(): Promise<{ projetos: Projeto[]; problemas: Problema[] }> {
+async function lerHistorico(): Promise<{ projetos: Projeto[]; problemas: Problema[]; porCodigo: Map<string, Projeto> }> {
   const itens: any[] = [];
   let d = await gql<any>(
     `query ($b: [ID!], $c: [String!]) { boards(ids: $b) { items_page(limit: 500) { cursor items { id name url column_values(ids: $c) { id text value } } } } }`,
-    { b: [HISTORICO], c: [H_STATUS, H_LINK, H_GERENTE, H_EMAIL] },
+    { b: [HISTORICO], c: [H_STATUS, H_LINK, H_GERENTE, H_EMAIL, H_CODIGO] },
   );
   let page = d?.boards?.[0]?.items_page;
   itens.push(...(page?.items ?? []));
   while (page?.cursor) {
-    d = await gql<any>(`query ($k: String!, $c: [String!]) { next_items_page(limit: 500, cursor: $k) { cursor items { id name url column_values(ids: $c) { id text value } } } }`, { k: page.cursor, c: [H_STATUS, H_LINK, H_GERENTE, H_EMAIL] });
+    d = await gql<any>(`query ($k: String!, $c: [String!]) { next_items_page(limit: 500, cursor: $k) { cursor items { id name url column_values(ids: $c) { id text value } } } }`, { k: page.cursor, c: [H_STATUS, H_LINK, H_GERENTE, H_EMAIL, H_CODIGO] });
     page = d?.next_items_page;
     itens.push(...(page?.items ?? []));
   }
   const projetos: Projeto[] = [], problemas: Problema[] = [];
+  const porCodigo = new Map<string, Projeto>();
   for (const it of itens) {
     const cv = Object.fromEntries((it.column_values ?? []).map((c: any) => [c.id, c]));
+    const cod = String(cv[H_CODIGO]?.text ?? '').trim() || codigoDe(it.name);
+    if (cod) porCodigo.set(cod, { nome: it.name, quadroId: '', gerentes: String(cv[H_GERENTE]?.text ?? '').split(',').map((x) => x.trim()).filter(Boolean), email: String(cv[H_EMAIL]?.text ?? '').trim().toLowerCase() });
     if (!STATUS_ATIVOS.includes(String(cv[H_STATUS]?.text ?? ''))) continue;
     const link = String(json(cv[H_LINK]?.value)?.url ?? cv[H_LINK]?.text ?? '');
     const quadroId = link.match(/\/boards\/(\d+)/)?.[1];
@@ -136,7 +141,7 @@ async function lerHistorico(): Promise<{ projetos: Projeto[]; problemas: Problem
     if (!gerentes.length) problemas.push({ projeto: it.name, motivo: 'Sem "Gerente atual" no Histórico de Projetos (marca só o responsável)', url: it.url });
     projetos.push({ nome: it.name, quadroId, gerentes, email: String(cv[H_EMAIL]?.text ?? '').trim().toLowerCase() });
   }
-  return { projetos, problemas };
+  return { projetos, problemas, porCodigo };
 }
 
 async function lerUsuarios(): Promise<Usuario[]> {
@@ -150,7 +155,7 @@ async function lerUsuarios(): Promise<Usuario[]> {
   return out;
 }
 
-interface Estrutura { id: string; nome: string; grupos: string[]; prazo?: string; status?: string; resp?: string; indicador?: string }
+interface Estrutura { id: string; nome: string; grupos: string[]; prazo?: string; status?: string; resp?: string; indicador?: string; valor?: string }
 const titulo = (cols: any[], t: string) => cols.find((c) => norm(c.title) === norm(t))?.id as string | undefined;
 
 async function lerEstruturas(ids: string[]): Promise<Map<string, Estrutura>> {
@@ -164,17 +169,17 @@ async function lerEstruturas(ids: string[]): Promise<Map<string, Estrutura>> {
         id: String(b.id), nome: b.name,
         grupos: (b.groups ?? []).filter((g: any) => /medi[cç][aã]o/i.test(g.title)).map((g: any) => g.id),
         prazo: titulo(cols, 'Prazo de Medição'), status: titulo(cols, 'Status Medição'),
-        resp: titulo(cols, 'Responsável'), indicador: titulo(cols, 'Indicador Vinculado'),
+        resp: titulo(cols, 'Responsável'), indicador: titulo(cols, 'Indicador Vinculado'), valor: titulo(cols, 'Valor Apurado'),
       });
     }
   }
   return m;
 }
 
-interface Medicao { id: string; name: string; url: string; prazo: string | null; status: string; pessoas: { id: string; tipo: 'User' | 'Team' }[]; indicador: string }
+interface Medicao { id: string; name: string; url: string; prazo: string | null; status: string; pessoas: { id: string; tipo: 'User' | 'Team' }[]; indicador: string; valor: string }
 
 async function lerMedicoes(e: Estrutura): Promise<Medicao[]> {
-  const cols = [e.prazo!, e.status!, e.resp, e.indicador].filter(Boolean) as string[];
+  const cols = [e.prazo!, e.status!, e.resp, e.indicador, e.valor].filter(Boolean) as string[];
   const campos = `cursor items { id name url column_values(ids: $c) { id text value ... on BoardRelationValue { display_value } } }`;
   const brutos: any[] = [];
   const d = await gql<any>(`query ($b: [ID!], $g: [String], $c: [String!]) { boards(ids: $b) { groups(ids: $g) { items_page(limit: 500) { ${campos} } } } }`, { b: [e.id], g: e.grupos, c: cols });
@@ -196,6 +201,7 @@ async function lerMedicoes(e: Estrutura): Promise<Medicao[]> {
       prazo: typeof pv?.date === 'string' && pv.date ? pv.date : null,
       status: String(cv[e.status!]?.text ?? ''),
       pessoas: (rv?.personsAndTeams ?? []).map((p: any) => ({ id: String(p.id), tipo: p.kind === 'team' ? 'Team' : 'User' })),
+      valor: e.valor ? String(cv[e.valor]?.text ?? '').trim() : '',
       indicador: e.indicador ? String(cv[e.indicador]?.display_value || cv[e.indicador]?.text || '').trim() : '',
     };
   });
@@ -220,6 +226,8 @@ function corpo(tipo: Tipo, indicador: string, prazo: string | null, hoje: string
     frase = `O prazo da medição ${ind} vence hoje e o valor apurado ainda não foi preenchido. Poderia nos retornar sobre a apuração e o preenchimento dos dados na plataforma?`;
   } else if (tipo === 'atraso') {
     frase = `O prazo da medição ${ind} venceu em ${br(prazo!)} e o valor apurado ainda não foi preenchido. Poderia nos atualizar sobre o preenchimento?`;
+  } else if (tipo === 'valor') {
+    frase = `Verificamos que o Valor Apurado da medição ${ind} foi preenchido, mas o status ainda não está como concluído. Poderia analisar se é preciso só atualizar o status da medição ou ajustar o valor apurado?`;
   } else {
     frase = `A medição ${ind} está sem prazo definido. Poderia preencher a coluna Prazo de Medição?`;
   }
@@ -228,8 +236,8 @@ function corpo(tipo: Tipo, indicador: string, prazo: string | null, hoje: string
 const textoPlano = (html: string) => html.replace(/<br>/g, '\n').replace(/<\/p><p>/g, '\n\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 // ---------- configuração e histórico ----------
-export interface Config { modo: Modo; hora: number; reforcoDias: number; brancoDias: number; por?: string; em?: string }
-const PADRAO: Config = { modo: 'teste', hora: 17, reforcoDias: 5, brancoDias: 14 };
+export interface Config { modo: Modo; hora: number; reforcoDias: number; brancoDias: number; quadros: string[]; por?: string; em?: string }
+const PADRAO: Config = { modo: 'teste', hora: 17, reforcoDias: 5, brancoDias: 14, quadros: [] };
 const cfgCol = async () => (await mongo()).collection<{ _id: string } & Partial<Config>>('cob_config');
 export async function lerConfig(): Promise<Config> {
   const c = await (await cfgCol()).findOne({ _id: 'geral' });
@@ -238,6 +246,7 @@ export async function lerConfig(): Promise<Config> {
     hora: Number.isInteger(c?.hora) ? c!.hora! : PADRAO.hora,
     reforcoDias: Number.isInteger(c?.reforcoDias) ? c!.reforcoDias! : PADRAO.reforcoDias,
     brancoDias: Number.isInteger(c?.brancoDias) ? c!.brancoDias! : PADRAO.brancoDias,
+    quadros: Array.isArray(c?.quadros) ? c!.quadros!.map(String) : [],
     por: c?.por, em: c?.em,
   };
 }
@@ -277,15 +286,30 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
     if (!ehDiaUtil(hoje) || hora !== cfg.hora) return { pulado: true, hoje, hora } as any;
     if (await (await execCol()).findOne({ hoje, origem: 'agendamento' })) return { pulado: true, jaRodou: true } as any;
   }
-  const vazio = { projetos: 0, quadros: 0, medicoes: 0, avisos: { vespera: 0, dia: 0, atraso: 0, branco: 0 }, enviados: 0, erros: 0 };
+  const vazio = { projetos: 0, quadros: 0, medicoes: 0, avisos: { vespera: 0, dia: 0, atraso: 0, branco: 0, valor: 0 }, enviados: 0, erros: 0 };
   const exec: Execucao = { _id: `${new Date().toISOString()}`, em: new Date().toISOString(), hoje, origem, modo, resumo: vazio, avisos: [], problemas: [] };
 
   {
-    const [{ projetos, problemas }, usuarios] = await Promise.all([lerHistorico(), lerUsuarios()]);
-    exec.problemas.push(...problemas);
+    const [hist, usuarios] = await Promise.all([lerHistorico(), lerUsuarios()]);
     const porId = new Map(usuarios.map((u) => [u.id, u]));
-    const quadros = [...new Set(projetos.map((p) => p.quadroId))];
-    const estr = await lerEstruturas(quadros);
+    let projetos: Projeto[];
+    let estr: Map<string, Estrutura>;
+    if (cfg.quadros.length) {
+      // Só os quadros escolhidos na configuração; o gerente vem do Histórico pelo código do projeto no nome do quadro.
+      estr = await lerEstruturas(cfg.quadros);
+      projetos = [];
+      for (const id of cfg.quadros) {
+        const e = estr.get(id);
+        const cod = e ? codigoDe(e.nome) : '';
+        const h = cod ? hist.porCodigo.get(cod) : undefined;
+        if (e && !h) exec.problemas.push({ projeto: e.nome, motivo: cod ? `Código ${cod} não encontrado no Histórico de Projetos (marca só o responsável)` : 'Nome do quadro sem código do projeto (marca só o responsável)', url: `${CONTA}/boards/${id}` });
+        projetos.push({ nome: e?.nome ?? `Quadro ${id}`, quadroId: id, gerentes: h?.gerentes ?? [], email: h?.email ?? '' });
+      }
+    } else {
+      exec.problemas.push(...hist.problemas);
+      projetos = hist.projetos;
+      estr = await lerEstruturas([...new Set(projetos.map((p) => p.quadroId))]);
+    }
     exec.resumo.projetos = projetos.length;
     const enviados = await enviadosCol();
     const me = await gql<any>('{ me { id } }');
@@ -333,7 +357,11 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
       for (const m of meds) {
         exec.resumo.medicoes++;
         if (/^(conclu|cancel)/.test(norm(m.status))) continue;
-        if (!m.prazo) {
+        if (m.valor) {
+          // Valor preenchido sem status de conclusão: avisa e repete a cada N dias úteis.
+          const ult = await enviados.find({ itemId: m.id, tipo: 'valor' }).sort({ data: -1 }).limit(1).next();
+          if (!ult || diasUteisEntre(ult.data, hoje) >= cfg.reforcoDias) cands.push({ p: p.nome, quadroId: p.quadroId, m, e, gerentes, tipo: 'valor' });
+        } else if (!m.prazo) {
           const ult = await enviados.find({ itemId: m.id, tipo: 'branco' }).sort({ data: -1 }).limit(1).next();
           if (!ult || diff(hoje, ult.data) >= cfg.brancoDias) cands.push({ p: p.nome, quadroId: p.quadroId, m, e, gerentes, tipo: 'branco' });
         } else if (m.prazo === hoje) cands.push({ p: p.nome, quadroId: p.quadroId, m, e, gerentes, tipo: 'dia' });
@@ -376,7 +404,7 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
         }
         if (diasUteisEntre(base, hoje) < cfg.reforcoDias) continue;
       }
-      const chave = tipo === 'branco' || tipo === 'atraso' ? `${m.id}:${tipo}:${hoje}` : `${m.id}:${tipo}:${m.prazo}`;
+      const chave = tipo === 'branco' || tipo === 'atraso' || tipo === 'valor' ? `${m.id}:${tipo}:${hoje}` : `${m.id}:${tipo}:${m.prazo}`;
       if (avisados.has(chave)) continue;
       avisados.add(chave);
 

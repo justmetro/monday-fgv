@@ -3,22 +3,23 @@ import { Moon, Sun, RotateCw, Search, ChevronDown, ChevronRight, Check, X, Arrow
 import { useMondayContext } from '@/context/MondayContextProvider';
 import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca } from './server/cobrancaPainel';
 
-type Tipo = 'branco' | 'atraso' | 'dia' | 'vespera';
+type Tipo = 'branco' | 'valor' | 'atraso' | 'dia' | 'vespera';
 type Situacao = 'previa' | 'enviado' | 'erro' | 'ja_enviado' | 'resolvido';
 type Aviso = { chave: string; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; projeto: string; quadroId: string; itemId: string; item: string; url: string; indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string; situacao: Situacao; erro?: string };
 type Problema = { projeto: string; motivo: string; url?: string };
 type Exec = { _id: string; em: string; hoje: string; origem: string; modo: 'teste' | 'ativo'; pulado?: string; resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number }; avisos?: Aviso[]; problemas?: Problema[] };
 type Job = { kind: string; status: 'rodando' | 'concluido' | 'erro'; startedAt: string; error?: string; result?: any } | null;
-type Config = { hora: number; reforcoDias: number; brancoDias: number };
+type Config = { hora: number; reforcoDias: number; brancoDias: number; quadros: string[] };
 type EstadoR = { modo: 'teste' | 'ativo'; config: Config; hoje: string; autorizado: boolean; autorizadoPor: string | null; ultima: Exec | null; job: Job; historico: Exec[] };
 
 const TIPOS: { t: Tipo; nome: string; dica: string }[] = [
   { t: 'branco', nome: 'Sem prazo', dica: 'a cada 2 semanas' },
+  { t: 'valor', nome: 'Valor sem conclusão', dica: 'valor preenchido, status aberto' },
   { t: 'atraso', nome: 'Em atraso', dica: 'dia seguinte e reforços' },
   { t: 'dia', nome: 'Vence hoje', dica: 'no dia do prazo' },
   { t: 'vespera', nome: 'Véspera', dica: 'último dia útil antes' },
 ];
-const NOME: Record<Tipo, string> = { branco: 'Sem prazo', atraso: 'Em atraso', dia: 'Vence hoje', vespera: 'Véspera' };
+const NOME: Record<Tipo, string> = { valor: 'Valor sem conclusão', branco: 'Sem prazo', atraso: 'Em atraso', dia: 'Vence hoje', vespera: 'Véspera' };
 const SIT: Record<Situacao, string> = { previa: 'Não enviado', enviado: 'Enviado', erro: 'Falhou', ja_enviado: 'Já enviado', resolvido: 'Concluída antes do envio' };
 const dataBr = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : 'sem prazo');
 const quando = (s: string) => new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -28,11 +29,11 @@ const semCodigo = (p: string) => p.replace(/^\d{4}\/\d{3}\s*/, '');
 
 const CSS = `
 .cm{--bg:#eef0f3;--sf:#fff;--sf2:#f6f7f9;--ink:#16181c;--mut:#646b76;--line:#e1e4e9;--btn:#16181c;--btnt:#fff;
---atraso:#c3362b;--dia:#a86400;--vespera:#2a5fc4;--branco:#6f7a8b;--ok:#1e7a46;
+--atraso:#c3362b;--dia:#a86400;--vespera:#2a5fc4;--branco:#6f7a8b;--valor:#7a4fc4;--ok:#1e7a46;
 font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 color:var(--ink);background:var(--bg);min-height:100vh;font-feature-settings:"tnum" 1;-webkit-font-smoothing:antialiased}
 .cm.escuro{--bg:#141619;--sf:#1d2024;--sf2:#24282d;--ink:#eef0f2;--mut:#9aa1ab;--line:#2e3238;--btn:#eef0f2;--btnt:#141619;
---atraso:#ff6b5e;--dia:#f0a43a;--vespera:#6d9cff;--branco:#a3acba;--ok:#4cc47f}
+--atraso:#ff6b5e;--dia:#f0a43a;--vespera:#6d9cff;--branco:#a3acba;--valor:#b08cff;--ok:#4cc47f}
 .cm *{box-sizing:border-box}
 .cm :where(button){font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
 .cm :focus-visible{outline:2px solid var(--vespera);outline-offset:2px;border-radius:8px}
@@ -52,10 +53,11 @@ color:var(--ink);background:var(--bg);min-height:100vh;font-feature-settings:"tn
 .cm-aviso{margin-top:16px;padding:12px 16px;border-radius:14px;background:var(--sf);font-size:14px;display:flex;gap:10px;align-items:center}
 .cm-aviso.erro{color:var(--atraso)}
 /* régua de prazos */
-.cm-regua{margin-top:28px;display:grid;grid-template-columns:1fr 24px 3fr;gap:0;align-items:stretch}
+.cm-regua{margin-top:28px;display:grid;grid-template-columns:2fr 24px 3fr;gap:0;align-items:stretch}
 .cm-sep{position:relative}
 .cm-sep:after{content:"";position:absolute;left:50%;top:18px;bottom:18px;border-left:2px dotted var(--line)}
 .cm-linha{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;position:relative}
+.cm-par{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .cm-pare{position:relative;display:block;width:100%;text-align:left;padding:18px 18px 16px;border-radius:18px;background:var(--sf);transition:transform .15s ease,box-shadow .15s ease;border:2px solid transparent}
 .cm-pare:hover{transform:translateY(-1px)}
 .cm-pare.on{border-color:var(--c)}
@@ -123,9 +125,10 @@ color:var(--ink);background:var(--bg);min-height:100vh;font-feature-settings:"tn
 .cm-opc b{display:block;font-size:14px}.cm-opc span{display:block;font-size:12px;color:var(--mut);margin-top:3px}
 .cm-campo{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:14px}
 .cm-campo:first-of-type{margin-top:12px}
+.cm-dlg{max-height:92vh;overflow:auto}
 .cm-campo select,.cm-campo input{font:inherit;font-size:14px;color:var(--ink);background:var(--sf2);border:0;border-radius:10px;padding:7px 10px;width:110px}
 .cm-row{grid-template-columns:22px 108px minmax(0,1fr) minmax(0,200px) 104px 28px 20px}
-@media (max-width:760px){.cm-regua{grid-template-columns:1fr}.cm-sep{height:12px}.cm-sep:after{display:none}.cm-linha{grid-template-columns:1fr}.cm-row{grid-template-columns:22px minmax(0,1fr) 28px 20px}.cm-row>.cm-tag,.cm-row>.cm-pes,.cm-row>.cm-sit{display:none}.cm-det{padding-left:18px}}
+@media (max-width:760px){.cm-regua{grid-template-columns:1fr}.cm-par{grid-template-columns:1fr}.cm-sep{height:12px}.cm-sep:after{display:none}.cm-linha{grid-template-columns:1fr}.cm-row{grid-template-columns:22px minmax(0,1fr) 28px 20px}.cm-row>.cm-tag,.cm-row>.cm-pes,.cm-row>.cm-sit{display:none}.cm-det{padding-left:18px}}
 @media (prefers-reduced-motion:reduce){.cm *{transition:none!important;animation:none!important}}
 `;
 
@@ -195,6 +198,7 @@ export default function AppCobranca() {
   const [fechados, setFechados] = useState<Set<string>>(new Set());
   const [dlg, setDlg] = useState<(Config & { modo: 'teste' | 'ativo' }) | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [quadrosTxt, setQuadrosTxt] = useState('');
   const popRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { document.body.style.background = escuro ? '#141619' : '#eef0f3'; }, [escuro]);
@@ -250,13 +254,13 @@ export default function AppCobranca() {
   const grupos = useMemo(() => {
     const m = new Map<string, Aviso[]>();
     for (const a of filtrados) m.set(a.quadroId, [...(m.get(a.quadroId) ?? []), a]);
-    const ordem: Record<Tipo, number> = { atraso: 0, dia: 1, vespera: 2, branco: 3 };
+    const ordem: Record<Tipo, number> = { atraso: 0, dia: 1, vespera: 2, valor: 3, branco: 4 };
     return [...m.entries()].map(([id, l]) => ({ id, nome: l[0].projeto, l: l.sort((x, y) => ordem[x.tipo] - ordem[y.tipo] || y.diasAtraso - x.diasAtraso) }))
       .sort((a, b) => a.nome.localeCompare(b.nome));
   }, [filtrados]);
 
   const contagem = useMemo(() => {
-    const c: Record<Tipo, number> = { branco: 0, atraso: 0, dia: 0, vespera: 0 };
+    const c: Record<Tipo, number> = { branco: 0, valor: 0, atraso: 0, dia: 0, vespera: 0 };
     for (const a of todos) if ((!quadros.size || quadros.has(a.quadroId)) && (!buscaQ || norm(`${a.projeto} ${a.item} ${a.indicador} ${a.pessoas.join(' ')}`).includes(buscaQ))) c[a.tipo]++;
     return c;
   }, [todos, quadros, buscaQ]);
@@ -284,13 +288,15 @@ export default function AppCobranca() {
 
   function abrirConfig() {
     if (!estado) return;
-    setDlg({ modo: estado.modo, ...estado.config });
+    setDlg({ modo: estado.modo, ...estado.config, quadros: estado.config.quadros ?? [] });
+    setQuadrosTxt((estado.config.quadros ?? []).join('\n'));
   }
   async function salvarConfig() {
     if (!dlg) return;
     if (dlg.modo === 'ativo' && estado?.modo !== 'ativo' && !window.confirm(`Ligar o envio automático? Todo dia útil às ${dlg.hora}h os comentários serão postados sem confirmação.`)) return;
     setSalvando(true); setErro('');
-    try { await DefinirModoCobranca({ data: dlg }); setDlg(null); await carregar(); } catch (e) { setErro((e as Error).message); }
+    const quadrosLista = [...new Set((quadrosTxt.match(/\d{8,}/g) ?? []))];
+    try { await DefinirModoCobranca({ data: { ...dlg, quadros: quadrosLista } }); setDlg(null); await carregar(); } catch (e) { setErro((e as Error).message); }
     setSalvando(false);
   }
 
@@ -331,10 +337,10 @@ export default function AppCobranca() {
         {estado?.job?.status === 'erro' && <div className="cm-aviso erro"><AlertTriangle size={16} />A última execução falhou: {estado.job.error}</div>}
 
         <div className="cm-regua" role="group" aria-label="Filtrar por situação do prazo">
-          {[TIPOS.slice(0, 1), TIPOS.slice(1)].map((bloco, bi) => (
+          {[TIPOS.slice(0, 2), TIPOS.slice(2)].map((bloco, bi) => (
             <div key={bi} style={{ display: 'contents' }}>
               {bi === 1 && <div className="cm-sep" />}
-              <div className={bi === 1 ? 'cm-linha' : ''}>
+              <div className={bi === 1 ? 'cm-linha' : 'cm-par'}>
                 {bloco.map(({ t, nome, dica }) => {
                   const on = tipos.has(t);
                   return (
@@ -432,7 +438,7 @@ export default function AppCobranca() {
                   <h3><span className="cm-cod">{codigo(g.nome)}</span>{semCodigo(g.nome)}</h3>
                 </button>
                 <span className="cm-cont">
-                  {(['atraso', 'dia', 'vespera', 'branco'] as Tipo[]).map((t) => { const n = g.l.filter((a) => a.tipo === t).length; return n ? <span key={t} className="cm-chip" style={{ ['--c' as string]: `var(--${t})` } as React.CSSProperties} title={NOME[t]}>{n} {NOME[t].toLowerCase()}</span> : null; })}
+                  {(['atraso', 'dia', 'vespera', 'valor', 'branco'] as Tipo[]).map((t) => { const n = g.l.filter((a) => a.tipo === t).length; return n ? <span key={t} className="cm-chip" style={{ ['--c' as string]: `var(--${t})` } as React.CSSProperties} title={NOME[t]}>{n} {NOME[t].toLowerCase()}</span> : null; })}
                 </span>
                 <a href={`https://fgvdgpe-projetos.monday.com/boards/${g.id}`} target="_blank" rel="noreferrer" title="Abrir o quadro" style={{ color: 'var(--mut)' }}><ArrowUpRight size={16} /></a>
               </div>
@@ -469,7 +475,7 @@ export default function AppCobranca() {
               {estado!.historico.slice(0, 10).map((h, i) => (
                 <li key={i}>
                   <span>{quando(h.em)}, {h.origem.startsWith('manual') ? 'manual' : 'automática'}</span>
-                  <span style={{ color: 'var(--mut)' }}>{h.pulado ?? `${h.resumo.avisos.vespera + h.resumo.avisos.dia + h.resumo.avisos.atraso + h.resumo.avisos.branco} comentários, ${h.resumo.enviados} enviados`}</span>
+                  <span style={{ color: 'var(--mut)' }}>{h.pulado ?? `${Object.values(h.resumo.avisos).reduce((x, y) => x + (y ?? 0), 0)} comentários, ${h.resumo.enviados} enviados`}</span>
                 </li>
               ))}
             </ul>
@@ -496,6 +502,12 @@ export default function AppCobranca() {
             <label className="cm-campo">Prazo em branco a cada
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="number" min={1} max={60} value={dlg.brancoDias} onChange={(e) => setDlg({ ...dlg, brancoDias: Math.max(1, Math.min(60, Number(e.target.value) || 1)) })} style={{ width: 64 }} /><span className="cm-mini">dias</span></span>
             </label>
+            <div className="cm-campo" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+              <span>Quadros analisados</span>
+              <textarea value={quadrosTxt} onChange={(e) => setQuadrosTxt(e.target.value)} rows={3} placeholder="Vazio: todos os projetos ativos do Histórico de Projetos. Ou cole links ou IDs de quadros, um por linha."
+                style={{ font: 'inherit', fontSize: 13, color: 'var(--ink)', background: 'var(--sf2)', border: 0, borderRadius: 10, padding: 10, resize: 'vertical' }} />
+              <span className="cm-mini">{(quadrosTxt.match(/\d{8,}/g) ?? []).length ? `Só ${new Set(quadrosTxt.match(/\d{8,}/g)).size} quadro(s). O gerente vem do Histórico pelo código do projeto no nome do quadro.` : 'Todos os projetos em execução, em encerramento ou com pagamento pendente.'}</span>
+            </div>
             <p>O reforço só sai se ninguém respondeu nem mudou a medição desde o último comentário. Se houver resposta, a contagem recomeça a partir dela.</p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
               <button className="cm-btn2" onClick={() => setDlg(null)}>Cancelar</button>

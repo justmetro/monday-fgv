@@ -21,7 +21,7 @@ export const EstadoCobranca = createServerFn({ method: 'POST' }).handler(async (
   const [cfg, exec, job, hist, auth] = await Promise.all([lerConfig(), ultimaExecucao(), jobState(), historico(), tokenCobranca()]);
   const modo = cfg.modo;
   const ultima = exec ? { ...exec, avisos: exec.avisos.map(({ html, mencoes, ...a }) => a) } : null;
-  return { modo, config: { hora: cfg.hora, reforcoDias: cfg.reforcoDias, brancoDias: cfg.brancoDias }, hoje: hojeBrasilia(), autorizado: !!auth.token, autorizadoPor: auth.nome, ultima, job: job?.kind?.startsWith('cobranca') ? job : null, historico: hist };
+  return { modo, config: { hora: cfg.hora, reforcoDias: cfg.reforcoDias, brancoDias: cfg.brancoDias, quadros: cfg.quadros }, hoje: hojeBrasilia(), autorizado: !!auth.token, autorizadoPor: auth.nome, ultima, job: job?.kind?.startsWith('cobranca') ? job : null, historico: hist };
 });
 
 export const RodarCobranca = createServerFn({ method: 'POST' }).handler(async () => {
@@ -36,8 +36,9 @@ export const DefinirModoCobranca = createServerFn({ method: 'POST' })
     hora: z.number().int().min(7).max(20),
     reforcoDias: z.number().int().min(1).max(30),
     brancoDias: z.number().int().min(1).max(60),
+    quadros: z.array(z.string().regex(/^\d+$/)).max(300),
   }).parse(v))
-  .handler(async ({ data }: { data: { modo: 'teste' | 'ativo'; hora: number; reforcoDias: number; brancoDias: number } }) => {
+  .handler(async ({ data }: { data: { modo: 'teste' | 'ativo'; hora: number; reforcoDias: number; brancoDias: number; quadros: string[] } }) => {
     const ctx = await exigirAdmin();
     await gravarConfig(data, ctx.userId);
     return data;
