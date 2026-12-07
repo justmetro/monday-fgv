@@ -5,14 +5,15 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const r = (p: string) => path.resolve(__dirname, p);
-const SERVER_DIR = r('src/generated/server') + path.sep;
+const barra = (p: string) => p.replace(/\\/g, '/');
+const SERVER_DIR = barra(r('src/generated/server')) + '/';
 
 function serverStubs(): Plugin {
   return {
     name: 'server-fn-stubs',
     enforce: 'pre',
     load(id) {
-      const file = id.split('?')[0];
+      const file = barra(id.split('?')[0]);
       if (!file.startsWith(SERVER_DIR) || !/\.tsx?$/.test(file)) return null;
       const mod = path.basename(file).replace(/\.tsx?$/, '');
       const src = readFileSync(file, 'utf8');
