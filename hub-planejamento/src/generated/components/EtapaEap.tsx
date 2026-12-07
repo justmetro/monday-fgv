@@ -7,7 +7,7 @@ import { diaParaData } from '@generated/lib/quadros';
 import { resumoProdutos, type ResultadoProdutos } from '@generated/components/EtapaProdutos';
 import { PainelQuadro } from '@generated/components/PainelQuadro';
 import { Moldura, BarraGravar } from '@generated/components/Moldura';
-import { Campo, Escolha, Aviso, dataBR } from '@generated/components/ui';
+import { Campo, Escolha, Aviso, BarraLista, dataBR } from '@generated/components/ui';
 
 const VERBO = /^(a|o|os|as|um|uma)\s/i;
 
@@ -24,6 +24,7 @@ export function EtapaEap() {
   const { run, etapa, gerar, editar, gravarQuadro } = useHub();
   const st = etapa('eap');
   const [abertos, setAbertos] = useState<Set<number>>(() => new Set([0]));
+  const [oculto, setOculto] = useState(false);
   const r = useMemo(() => (st.resultado ? { produtos: normalizarEap((st.resultado as { produtos?: unknown }).produtos) } : undefined), [st.resultado]);
   if (!run) return null;
   const prod = run.etapas.produtos?.resultado as ResultadoProdutos | undefined;
@@ -50,7 +51,15 @@ export function EtapaEap() {
         <div className="space-y-3">
           <div className="text-[12.5px] text-muted-foreground">{total} itens no total.</div>
           {semVerbo.length > 0 && <Aviso>Atividades que talvez não comecem com verbo no infinitivo: {semVerbo.slice(0, 6).map((a) => `"${a.nome}"`).join(', ')}{semVerbo.length > 6 ? '…' : ''}</Aviso>}
-          {r.produtos.map((p, ip) => {
+          <BarraGravar onGravar={gravar} gravando={!!st.gravando} progresso={st.progressoGravacao ?? ''} erro={st.erroGravacao ?? ''} rotulo="Gravar EAP e cronograma no quadro" desabilitado={!run.boardId || !inicio || !prodGravados}
+            aviso={<>
+              {!prodGravados && <Aviso>Grave os produtos primeiro: cada item do cronograma é ligado ao seu produto.</Aviso>}
+              {!inicio && <Aviso>Defina a data de início da execução na aba Quadro para calcular as datas.</Aviso>}
+              {st.status === 'gravada' && <Aviso tom="info">Já gravada. Para levar mudanças ao quadro sem duplicar, use Comparar com o quadro.</Aviso>}
+            </>} />
+          <PainelQuadro etapa="eap" />
+          <BarraLista total={r.produtos.length} abertos={abertos.size} onAbrir={() => setAbertos(new Set(r.produtos.map((_, i) => i)))} onRecolher={() => setAbertos(new Set())} oculto={oculto} onOcultar={() => setOculto((o) => !o)} />
+          {!oculto && r.produtos.map((p, ip) => {
             const k = produtos.findIndex((x) => x.codigo === p.codigo) + 1;
             const nomeP = produtos.find((x) => x.codigo === p.codigo)?.nome ?? '';
             return (
@@ -91,13 +100,6 @@ export function EtapaEap() {
               </details>
             );
           })}
-          <BarraGravar onGravar={gravar} gravando={!!st.gravando} progresso={st.progressoGravacao ?? ''} erro={st.erroGravacao ?? ''} rotulo="Gravar EAP e cronograma no quadro" desabilitado={!run.boardId || !inicio || !prodGravados}
-            aviso={<>
-              {!prodGravados && <Aviso>Grave os produtos primeiro: cada item do cronograma é ligado ao seu produto.</Aviso>}
-              {!inicio && <Aviso>Defina a data de início da execução na aba Quadro para calcular as datas.</Aviso>}
-              {st.status === 'gravada' && <Aviso tom="info">Já gravada. Para levar mudanças ao quadro sem duplicar, use Comparar com o quadro.</Aviso>}
-            </>} />
-          <PainelQuadro etapa="eap" />
         </div>
       )}
     </Moldura>

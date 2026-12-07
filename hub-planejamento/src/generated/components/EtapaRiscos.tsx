@@ -8,7 +8,8 @@ import { resumoProdutos, type ResultadoProdutos } from '@generated/components/Et
 import type { Analise } from '@generated/components/EtapaAnalise';
 import { PainelQuadro } from '@generated/components/PainelQuadro';
 import { Moldura, BarraGravar } from '@generated/components/Moldura';
-import { Cartao, Campo, Texto, Escolha, Aviso, Botao, Progresso, Selo, Numero, BarraLista, ItemRecolhivel, useRecolher, naoAlterna } from '@generated/components/ui';
+import { Cartao, Campo, Texto, Escolha, Aviso, Botao, Progresso, Selo, Numero, BarraLista, ItemRecolhivel, useRecolher, naoAlterna, cx } from '@generated/components/ui';
+import { ChevronDown } from 'lucide-react';
 
 export function EtapaRiscos() {
   const { run, etapa, gerar, editar, gravarQuadro } = useHub();
@@ -19,6 +20,7 @@ export function EtapaRiscos() {
   const [lerErro, setLerErro] = useState('');
   const [doQuadro, setDoQuadro] = useState<RiscoNoQuadro[] | null>(null);
   const autoFeito = useRef(false);
+  const [calcFechada, setCalcFechada] = useState(false);
   const rcR = useRecolher();
   const rcC = useRecolher();
   const produtos = resumoProdutos(run?.etapas.produtos?.resultado as ResultadoProdutos | undefined);
@@ -82,8 +84,10 @@ export function EtapaRiscos() {
               <Numero rotulo="Probabilidade alta" valor={r.riscos.filter((x) => x.incluir !== false && /alto/i.test(x.probabilidade ?? '')).length} tom="aviso" />
               <Numero rotulo="Impacto alto" valor={r.riscos.filter((x) => x.incluir !== false && /alto/i.test(x.impacto ?? '')).length} tom="aviso" />
             </div>
-            <BarraLista total={r.riscos.length} abertos={rcR.qtd} onAbrir={() => rcR.abrirTodos(r.riscos.map((_, i) => i))} onRecolher={rcR.recolherTodos} />
-            {r.riscos.map((x, i) => (
+            <BarraGravar onGravar={gravar} gravando={!!st.gravando} progresso={st.progressoGravacao ?? ''} erro={st.erroGravacao ?? ''} rotulo="Gravar riscos específicos" desabilitado={!run.boardId} />
+          <PainelQuadro etapa="riscos" />
+            <BarraLista total={r.riscos.length} abertos={rcR.qtd} onAbrir={() => rcR.abrirTodos(r.riscos.map((_, i) => i))} onRecolher={rcR.recolherTodos} oculto={rcR.oculto} onOcultar={rcR.alternarOculto} />
+            {!rcR.oculto && r.riscos.map((x, i) => (
               <ItemRecolhivel key={i} aberto={rcR.aberto(i)} onAlternar={() => rcR.alternar(i)} inativo={x.incluir === false}
                 cabecalho={<><input type="checkbox" {...naoAlterna} checked={x.incluir !== false} onChange={(e) => mudar(i, 'incluir', e.target.checked)} /><span className="num text-[12px] font-semibold text-muted-foreground w-14 shrink-0">{x.id}</span><span className="text-[13px] font-medium truncate">{x.titulo || 'Sem título'}</span></>}
                 resumo={<><Selo>{x.categoria}</Selo><Selo tom={/alto/i.test(`${x.probabilidade} ${x.impacto}`) ? 'aviso' : 'neutro'}>P {x.probabilidade} · I {x.impacto}</Selo></>}>
@@ -105,14 +109,17 @@ export function EtapaRiscos() {
               </div>
               </ItemRecolhivel>
             ))}
-            <BarraGravar onGravar={gravar} gravando={!!st.gravando} progresso={st.progressoGravacao ?? ''} erro={st.erroGravacao ?? ''} rotulo="Gravar riscos específicos" desabilitado={!run.boardId} />
-          <PainelQuadro etapa="riscos" />
           </div>
         )}
       </Moldura>
 
       <Cartao className="p-4 space-y-3 entra">
-        <div className="flex items-center gap-2"><h2 className="text-[15px] font-semibold">6b. Calculadora de Riscos (automática)</h2>{stCalc.status === 'gravada' && <Selo tom="ok">Rodada</Selo>}</div>
+        <div className="flex items-center gap-2"><h2 className="text-[15px] font-semibold">6b. Calculadora de Riscos (automática)</h2>{stCalc.status === 'gravada' && <Selo tom="ok">Rodada</Selo>}
+          <div className="flex-1" />
+          <Botao variante="fantasma" onClick={() => setCalcFechada((f) => !f)} aria-expanded={!calcFechada}><ChevronDown className={cx('h-4 w-4 transition-transform duration-200', !calcFechada && 'rotate-180')} /> {calcFechada ? 'Mostrar' : 'Minimizar'}</Botao>
+        </div>
+        {calcRodando && calcFechada && <Progresso texto={stCalc.progressoGravacao || 'Rodando a calculadora…'} />}
+        {!calcFechada && <>
         <p className="text-[13px] text-muted-foreground">Roda sozinha ao abrir esta aba, depois da análise e dos produtos: cadastra o projeto no 09.1 com as 8 características, roda o motor da metodologia (09.2 Base e 09.3 Metodologia), envia os riscos do 09.4 ao grupo Riscos do [PLAN] e pede à IA o complemento (período, frente, estratégia e resposta).</p>
         {stCalc.status === 'gravada' && stCalc.resumoGravacao && !stCalc.gravando && <Aviso tom="ok">{stCalc.resumoGravacao}</Aviso>}
         {(!run.boardId || !analise || !produtos.length) && <Aviso tom="info">A calculadora roda quando houver quadro vinculado, análise gerada e produtos gerados.</Aviso>}
@@ -132,14 +139,16 @@ export function EtapaRiscos() {
           <Botao variante={stCalc.status === 'gravada' ? 'secundario' : 'primario'} onClick={rodarCalc} carregando={calcRodando} disabled={!analise || !run.boardId}>{stCalc.status === 'gravada' ? 'Rodar de novo' : 'Rodar agora'}</Botao>
         </div>
         <PainelQuadro etapa="calculadora" comparar={false} />
+        </>}
       </Cartao>
 
       <Moldura etapa="complemento" titulo="6c. Completar os riscos da calculadora" st={stC} onGerar={gerarComplemento} podeGerar={alvos.length > 0} motivo='Rode a calculadora ou clique em "Ler riscos do quadro" para listar os riscos que vieram do Cardápio.'
         descricao={`A IA preenche Período do Risco, Frentes, Estratégia e Descrição da Resposta dos riscos que vieram do Cardápio, para este projeto. ${doQuadro ? `${alvos.length} riscos da calculadora no quadro.` : ''}`}>
         {comp && (
           <div className="space-y-2">
-            <BarraLista total={comp.riscos.length} abertos={rcC.qtd} onAbrir={() => rcC.abrirTodos(comp.riscos.map((x) => x.id))} onRecolher={rcC.recolherTodos} />
-            {comp.riscos.map((x, i) => {
+            <BarraGravar onGravar={aplicar} gravando={!!stC.gravando} progresso={stC.progressoGravacao ?? ''} erro={stC.erroGravacao ?? ''} rotulo="Aplicar nos riscos do quadro" desabilitado={!run.boardId} />
+            <BarraLista total={comp.riscos.length} abertos={rcC.qtd} onAbrir={() => rcC.abrirTodos(comp.riscos.map((x) => x.id))} onRecolher={rcC.recolherTodos} oculto={rcC.oculto} onOcultar={rcC.alternarOculto} />
+            {!rcC.oculto && comp.riscos.map((x, i) => {
               const muda = (k: keyof Complemento, v: unknown) => editar('complemento', { riscos: comp.riscos.map((y, j) => (j === i ? { ...y, [k]: v } : y)) });
               return (
               <ItemRecolhivel key={x.id} aberto={rcC.aberto(x.id)} onAlternar={() => rcC.alternar(x.id)} inativo={x.aplicar === false}
@@ -156,7 +165,6 @@ export function EtapaRiscos() {
               </ItemRecolhivel>
               );
             })}
-            <BarraGravar onGravar={aplicar} gravando={!!stC.gravando} progresso={stC.progressoGravacao ?? ''} erro={stC.erroGravacao ?? ''} rotulo="Aplicar nos riscos do quadro" desabilitado={!run.boardId} />
           </div>
         )}
       </Moldura>

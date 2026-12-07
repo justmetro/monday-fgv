@@ -200,6 +200,13 @@ export default function App() {
     return a.etapas.length > 0 && a.etapas.every((e) => run.etapas?.[e]?.status === 'gravada');
   }).length : 0;
 
+  // Falhas do Gerar tudo somem quando a etapa já foi refeita (prévia pronta, gravada ou gerando de novo).
+  const falhasTudo = (run?.tudo?.falhas ?? []).filter((f) => {
+    const e = f.split(':')[0].trim() as Etapa;
+    const st = run?.etapas?.[e]?.status;
+    return !(st === 'pronta' || st === 'gravada' || st === 'gerando');
+  });
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-20 backdrop-blur bg-background/80 border-b border-border/60">
@@ -346,12 +353,12 @@ export default function App() {
                   </Aviso>
                 </div>
               )}
-              {run?.tudo && (run.tudo.ativo || run.tudo.falhas?.length) ? (
+              {run?.tudo && (run.tudo.ativo || falhasTudo.length) ? (
                 <div className="mt-3">
                   <Aviso tom={run.tudo.ativo ? 'info' : 'erro'}>
                     {run.tudo.ativo
                       ? `Gerando tudo: ${run.tudo.etapas.filter((e) => run.etapas?.[e as Etapa]?.status === 'pronta').length} de ${run.tudo.etapas.length} etapas prontas. Pode fechar a aba.`
-                      : `Gerar tudo terminou com falhas: ${run.tudo.falhas.join('; ')}`}
+                      : `Gerar tudo terminou com falhas: ${falhasTudo.join('; ')}`}
                   </Aviso>
                 </div>
               ) : null}

@@ -62,10 +62,10 @@ export function Moldura({ titulo, descricao, st, onGerar, podeGerar = true, moti
   );
 }
 
-/** Barra de gravação no fim de uma prévia. */
+/** Barra de gravação no topo de uma prévia. */
 export function BarraGravar({ onGravar, gravando, progresso, erro, rotulo, aviso, desabilitado }: { onGravar: () => void; gravando: boolean; progresso: string; erro: string; rotulo: string; aviso?: ReactNode; desabilitado?: boolean }) {
   return (
-    <div className="space-y-2 border-t border-border/60 pt-3">
+    <div className="space-y-2 border-b border-border/60 pb-3">
       {aviso}
       {erro && <Aviso tom="erro">{erro}</Aviso>}
       <div className="flex items-center gap-3">
