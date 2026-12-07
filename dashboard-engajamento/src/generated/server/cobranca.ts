@@ -15,14 +15,13 @@ const H_LINK = 'link_mm1sc0k6';
 const H_GERENTE = 'dropdown_mm15b621';
 const H_EMAIL = 'email_mm90t3f1';
 const STATUS_ATIVOS = ['Em execução', 'Em encerramento', 'Pagamento pendente'];
-const DIAS_BRANCO = 14;
 const CONTA = 'https://fgvdgpe-projetos.monday.com';
 
 export type Tipo = 'vespera' | 'dia' | 'atraso' | 'branco';
 export type Modo = 'teste' | 'ativo';
 
 export interface Aviso {
-  chave: string; tipo: Tipo; projeto: string; quadroId: string; itemId: string; item: string; url: string;
+  chave: string; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; status?: string; projeto: string; quadroId: string; itemId: string; item: string; url: string;
   indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string;
   situacao: 'previa' | 'enviado' | 'erro' | 'ja_enviado' | 'resolvido'; erro?: string;
   html: string; mencoes: { id: string; type: 'User' | 'Team' }[]; statusCol: string; hoje: string;
@@ -59,6 +58,12 @@ export function ehDiaUtil(d: string): boolean {
   return w !== 0 && w !== 6 && !feriados(Number(d.slice(0, 4))).has(d);
 }
 /** Último dia útil antes da data (é quando sai o aviso de véspera). */
+/** Dias úteis depois de `de` até `ate` (inclusive). */
+function diasUteisEntre(de: string, ate: string): number {
+  let n = 0;
+  for (let x = somar(de, 1); x <= ate; x = somar(x, 1)) if (ehDiaUtil(x)) n++;
+  return n;
+}
 function diaUtilAnterior(d: string): string {
   let x = somar(d, -1);
   while (!ehDiaUtil(x)) x = somar(x, -1);
@@ -223,15 +228,31 @@ function corpo(tipo: Tipo, indicador: string, prazo: string | null, hoje: string
 const textoPlano = (html: string) => html.replace(/<br>/g, '\n').replace(/<\/p><p>/g, '\n\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 // ---------- configuração e histórico ----------
-const cfgCol = async () => (await mongo()).collection<{ _id: string; modo?: Modo; por?: string; em?: string }>('cob_config');
-export async function lerModo(): Promise<Modo> {
+export interface Config { modo: Modo; hora: number; reforcoDias: number; brancoDias: number; por?: string; em?: string }
+const PADRAO: Config = { modo: 'teste', hora: 17, reforcoDias: 5, brancoDias: 14 };
+const cfgCol = async () => (await mongo()).collection<{ _id: string } & Partial<Config>>('cob_config');
+export async function lerConfig(): Promise<Config> {
   const c = await (await cfgCol()).findOne({ _id: 'geral' });
-  return c?.modo === 'ativo' ? 'ativo' : 'teste';
+  return {
+    modo: c?.modo === 'ativo' ? 'ativo' : 'teste',
+    hora: Number.isInteger(c?.hora) ? c!.hora! : PADRAO.hora,
+    reforcoDias: Number.isInteger(c?.reforcoDias) ? c!.reforcoDias! : PADRAO.reforcoDias,
+    brancoDias: Number.isInteger(c?.brancoDias) ? c!.brancoDias! : PADRAO.brancoDias,
+    por: c?.por, em: c?.em,
+  };
 }
-export async function gravarModo(modo: Modo, por: string) {
-  await (await cfgCol()).updateOne({ _id: 'geral' }, { $set: { modo, por, em: new Date().toISOString() } }, { upsert: true });
+/** Para o agendador de hora em hora: só vale a pena iniciar o job na hora configurada, uma vez por dia útil. */
+export async function deveRodarAgora(): Promise<boolean> {
+  const hoje = hojeBrasilia();
+  const hora = new Date(Date.now() - 3 * 3600000).getUTCHours();
+  if (!ehDiaUtil(hoje) || hora !== (await lerConfig()).hora) return false;
+  return !(await (await execCol()).findOne({ hoje, origem: 'agendamento' }));
 }
-const enviadosCol = async () => (await mongo()).collection<{ _id: string; itemId: string; tipo: Tipo; data: string; em: string; updateId?: string }>('cob_avisos_enviados');
+export async function lerModo(): Promise<Modo> { return (await lerConfig()).modo; }
+export async function gravarConfig(cfg: Omit<Config, 'por' | 'em'>, por: string) {
+  await (await cfgCol()).updateOne({ _id: 'geral' }, { $set: { ...cfg, por, em: new Date().toISOString() } }, { upsert: true });
+}
+const enviadosCol = async () => (await mongo()).collection<{ _id: string; itemId: string; tipo: Tipo; data: string; em: string; updateId?: string; prazo?: string | null; status?: string; mudouEm?: string }>('cob_avisos_enviados');
 const execCol = async () => (await mongo()).collection<Execucao>('cob_execucoes');
 
 export async function ultimaExecucao(): Promise<Execucao | null> {
@@ -248,13 +269,18 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
   if (!auth.token) throw new Error('App sem autorização. Um admin precisa abrir /oauth/start?alvo=cobranca no servidor do app.');
   TK = auth.token;
   const hoje = hojeBrasilia();
-  const modo = await lerModo();
+  const cfg = await lerConfig();
+  const modo = cfg.modo;
+  // O agendador chama de hora em hora nos dias úteis; só roda na hora escolhida e uma vez por dia.
+  if (origem === 'agendamento') {
+    const hora = new Date(Date.now() - 3 * 3600000).getUTCHours();
+    if (!ehDiaUtil(hoje) || hora !== cfg.hora) return { pulado: true, hoje, hora } as any;
+    if (await (await execCol()).findOne({ hoje, origem: 'agendamento' })) return { pulado: true, jaRodou: true } as any;
+  }
   const vazio = { projetos: 0, quadros: 0, medicoes: 0, avisos: { vespera: 0, dia: 0, atraso: 0, branco: 0 }, enviados: 0, erros: 0 };
   const exec: Execucao = { _id: `${new Date().toISOString()}`, em: new Date().toISOString(), hoje, origem, modo, resumo: vazio, avisos: [], problemas: [] };
 
-  if (origem === 'agendamento' && !ehDiaUtil(hoje)) {
-    exec.pulado = 'Hoje não é dia útil.';
-  } else {
+  {
     const [{ projetos, problemas }, usuarios] = await Promise.all([lerHistorico(), lerUsuarios()]);
     exec.problemas.push(...problemas);
     const porId = new Map(usuarios.map((u) => [u.id, u]));
@@ -262,6 +288,10 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
     const estr = await lerEstruturas(quadros);
     exec.resumo.projetos = projetos.length;
     const enviados = await enviadosCol();
+    const me = await gql<any>('{ me { id } }');
+    const eu = String(me?.me?.id ?? '');
+    type Cand = { p: string; quadroId: string; m: Medicao; e: Estrutura; gerentes: { id: string; tipo: 'User'; nome: string }[]; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; ultimo?: any };
+    const cands: Cand[] = [];
     const vistos = new Set<string>();
     const avisados = new Set<string>();
 
@@ -303,51 +333,82 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
       for (const m of meds) {
         exec.resumo.medicoes++;
         if (/^(conclu|cancel)/.test(norm(m.status))) continue;
-        let tipo: Tipo | null = null;
-        if (!m.prazo) tipo = 'branco';
-        else if (m.prazo === hoje) tipo = 'dia';
-        else if (m.prazo < hoje) tipo = 'atraso';
-        else if (diaUtilAnterior(m.prazo) === hoje) tipo = 'vespera';
-        if (!tipo) continue;
-
-        const chave = tipo === 'branco' ? `${m.id}:branco:${hoje}` : `${m.id}:${tipo}:${tipo === 'atraso' ? hoje : m.prazo}`;
-        if (avisados.has(chave)) continue;
-        avisados.add(chave);
-        if (tipo === 'branco') {
+        if (!m.prazo) {
           const ult = await enviados.find({ itemId: m.id, tipo: 'branco' }).sort({ data: -1 }).limit(1).next();
-          if (ult && diff(hoje, ult.data) < DIAS_BRANCO) continue;
+          if (!ult || diff(hoje, ult.data) >= cfg.brancoDias) cands.push({ p: p.nome, quadroId: p.quadroId, m, e, gerentes, tipo: 'branco' });
+        } else if (m.prazo === hoje) cands.push({ p: p.nome, quadroId: p.quadroId, m, e, gerentes, tipo: 'dia' });
+        else if (m.prazo > hoje) { if (diaUtilAnterior(m.prazo) === hoje) cands.push({ p: p.nome, quadroId: p.quadroId, m, e, gerentes, tipo: 'vespera' }); }
+        else if (diasUteisEntre(m.prazo, hoje) === 1) cands.push({ p: p.nome, quadroId: p.quadroId, m, e, gerentes, tipo: 'atraso', etapa: 'primeiro' });
+        else {
+          // Reforço: a cada N dias úteis desde o último comentário, ou desde a última resposta ou mudança no item.
+          const ultimo = await enviados.find({ itemId: m.id, tipo: { $in: ['vespera', 'dia', 'atraso'] } as any }).sort({ em: -1 }).limit(1).next();
+          cands.push({ p: p.nome, quadroId: p.quadroId, m, e, gerentes, tipo: 'atraso', etapa: 'reforco', ultimo });
         }
+      }
+    }
 
-        const pessoas: { id: string; tipo: 'User' | 'Team'; nome: string }[] = [];
-        for (const r of m.pessoas) pessoas.push({ ...r, nome: r.tipo === 'User' ? porId.get(r.id)?.name ?? 'responsável' : 'equipe' });
-        for (const g of gerentes) if (!pessoas.some((x) => x.tipo === 'User' && x.id === g.id)) pessoas.push(g);
-        if (!m.pessoas.length) exec.problemas.push({ projeto: p.nome, motivo: `Medição "${m.name}" sem Responsável`, url: m.url });
+    // Respostas e atualizações no item depois do último comentário (só para reforços).
+    const checar = cands.filter((c) => c.etapa === 'reforco' && c.ultimo);
+    const atividade = new Map<string, string>();
+    for (let i = 0; i < checar.length; i += 50) {
+      const d = await gql<any>(`query ($ids: [ID!]) { items(ids: $ids, limit: 50) { id updates(limit: 15) { created_at creator_id replies { created_at creator_id } } } }`, { ids: checar.slice(i, i + 50).map((c) => c.m.id) });
+      for (const it of d?.items ?? []) {
+        let max = '';
+        for (const u of it.updates ?? []) {
+          if (String(u.creator_id) !== eu && u.created_at > max) max = u.created_at;
+          for (const r of u.replies ?? []) if (String(r.creator_id) !== eu && r.created_at > max) max = r.created_at;
+        }
+        if (max) atividade.set(String(it.id), max);
+      }
+    }
 
-        const html = corpo(tipo, m.indicador, m.prazo, hoje, pessoas);
-        const aviso: Aviso = {
-          chave, tipo, projeto: p.nome, quadroId: p.quadroId, itemId: m.id, item: m.name, url: m.url, indicador: m.indicador,
-          prazo: m.prazo, diasAtraso: m.prazo && m.prazo < hoje ? diff(hoje, m.prazo) : 0,
-          pessoas: pessoas.map((x) => x.nome), texto: textoPlano(html), situacao: 'previa',
-          html, mencoes: pessoas.map((x) => ({ id: x.id, type: x.tipo })), statusCol: e.status!, hoje,
-        };
-        exec.resumo.avisos[tipo]++;
+    for (const c of cands) {
+      const { m, e, gerentes, tipo } = c;
+      if (c.etapa === 'reforco' && c.ultimo) {
+        const u = c.ultimo;
+        let base: string = u.data;
+        const at = atividade.get(m.id);
+        if (at && at > u.em) base = new Date(Date.parse(at) - 3 * 3600000).toISOString().slice(0, 10);
+        if (u.prazo && u.prazo !== m.prazo) base = u.data; // prazo mudou: conta do último aviso
+        if (u.status !== undefined && u.status !== m.status) {
+          if (!u.mudouEm) await enviados.updateOne({ _id: u._id }, { $set: { mudouEm: hoje } });
+          if ((u.mudouEm ?? hoje) > base) base = u.mudouEm ?? hoje;
+        }
+        if (diasUteisEntre(base, hoje) < cfg.reforcoDias) continue;
+      }
+      const chave = tipo === 'branco' || tipo === 'atraso' ? `${m.id}:${tipo}:${hoje}` : `${m.id}:${tipo}:${m.prazo}`;
+      if (avisados.has(chave)) continue;
+      avisados.add(chave);
 
-        if (modo === 'ativo') {
-          if (await enviados.findOne({ _id: chave })) { aviso.situacao = 'ja_enviado'; }
-          else {
-            try {
-              const updateId = await postar(aviso);
-              await enviados.insertOne({ _id: chave, itemId: m.id, tipo, data: hoje, em: new Date().toISOString(), updateId });
-              aviso.situacao = 'enviado';
-              exec.resumo.enviados++;
-            } catch (err) {
-              aviso.situacao = 'erro'; aviso.erro = (err as Error).message;
-              exec.resumo.erros++;
-            }
+      const pessoas: { id: string; tipo: 'User' | 'Team'; nome: string }[] = [];
+      for (const r of m.pessoas) pessoas.push({ ...r, nome: r.tipo === 'User' ? porId.get(r.id)?.name ?? 'responsável' : 'equipe' });
+      for (const g of gerentes) if (!pessoas.some((x) => x.tipo === 'User' && x.id === g.id)) pessoas.push(g);
+      if (!m.pessoas.length) exec.problemas.push({ projeto: c.p, motivo: `Medição "${m.name}" sem Responsável`, url: m.url });
+
+      const html = corpo(tipo, m.indicador, m.prazo, hoje, pessoas);
+      const aviso: Aviso = {
+        chave, tipo, etapa: c.etapa, status: m.status, projeto: c.p, quadroId: c.quadroId, itemId: m.id, item: m.name, url: m.url, indicador: m.indicador,
+        prazo: m.prazo, diasAtraso: m.prazo && m.prazo < hoje ? diff(hoje, m.prazo) : 0,
+        pessoas: pessoas.map((x) => x.nome), texto: textoPlano(html), situacao: 'previa',
+        html, mencoes: pessoas.map((x) => ({ id: x.id, type: x.tipo })), statusCol: e.status!, hoje,
+      };
+      exec.resumo.avisos[tipo]++;
+
+      if (modo === 'ativo' && origem === 'agendamento') {
+        if (await enviados.findOne({ _id: chave })) { aviso.situacao = 'ja_enviado'; }
+        else {
+          try {
+            const updateId = await postar(aviso);
+            await enviados.insertOne({ _id: chave, itemId: m.id, tipo, data: hoje, em: new Date().toISOString(), updateId, prazo: m.prazo, status: m.status });
+            aviso.situacao = 'enviado';
+            exec.resumo.enviados++;
+          } catch (err) {
+            aviso.situacao = 'erro'; aviso.erro = (err as Error).message;
+            exec.resumo.erros++;
           }
         }
-        exec.avisos.push(aviso);
       }
+      exec.avisos.push(aviso);
     }
   }
 
@@ -397,7 +458,7 @@ export async function enviarSelecionados(execId: string, chaves: string[]) {
     if (await enviados.findOne({ _id: a.chave })) { a.situacao = 'ja_enviado'; pulados++; continue; }
     try {
       const updateId = await postar(a);
-      await enviados.insertOne({ _id: a.chave, itemId: a.itemId, tipo: a.tipo, data: exec.hoje, em: new Date().toISOString(), updateId });
+      await enviados.insertOne({ _id: a.chave, itemId: a.itemId, tipo: a.tipo, data: exec.hoje, em: new Date().toISOString(), updateId, prazo: a.prazo, status: atual.get(a.itemId) ?? a.status });
       a.situacao = 'enviado'; delete a.erro; ok++;
     } catch (err) {
       a.situacao = 'erro'; a.erro = (err as Error).message; erros++;

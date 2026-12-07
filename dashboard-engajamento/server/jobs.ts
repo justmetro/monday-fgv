@@ -3,7 +3,7 @@
 import { mongo } from './mongo';
 import { consolidateWeek } from './communication';
 import { reqCtx } from './context';
-import { executar as cobrancaMedicoes, enviarSelecionados } from '../src/generated/server/cobranca';
+import { executar as cobrancaMedicoes, enviarSelecionados, deveRodarAgora } from '../src/generated/server/cobranca';
 
 export const JOBS: Record<string, (arg?: string) => Promise<unknown>> = {
   weekly: (arg) => consolidateWeek(arg),
@@ -27,6 +27,7 @@ export async function jobState(): Promise<JobState | null> {
 export async function startJob(kind: string, arg?: string): Promise<JobState> {
   const fn = JOBS[kind];
   if (!fn) throw new Error(`Job desconhecido: ${kind}`);
+  if (kind === 'cobranca' && !arg && !(await deveRodarAgora())) return { _id: 'current', kind, status: 'concluido', startedAt: new Date().toISOString(), result: { pulado: true } };
   const col = (await mongo()).collection<JobState>('app_jobs');
   const cur = await col.findOne({ _id: 'current' });
   if (running || (cur?.status === 'rodando' && Date.now() - Date.parse(cur.startedAt) < 20 * 60_000)) {
