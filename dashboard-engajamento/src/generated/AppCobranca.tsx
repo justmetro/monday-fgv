@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Moon, Sun, RotateCw, Search, ChevronDown, Check, X, ArrowUpRight, Send, AlertTriangle } from 'lucide-react';
+import { Moon, Sun, RotateCw, Search, ChevronDown, ChevronRight, Check, X, ArrowUpRight, Send, AlertTriangle, Settings2, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { useMondayContext } from '@/context/MondayContextProvider';
 import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca } from './server/cobrancaPainel';
 
 type Tipo = 'branco' | 'atraso' | 'dia' | 'vespera';
 type Situacao = 'previa' | 'enviado' | 'erro' | 'ja_enviado' | 'resolvido';
-type Aviso = { chave: string; tipo: Tipo; projeto: string; quadroId: string; itemId: string; item: string; url: string; indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string; situacao: Situacao; erro?: string };
+type Aviso = { chave: string; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; projeto: string; quadroId: string; itemId: string; item: string; url: string; indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string; situacao: Situacao; erro?: string };
 type Problema = { projeto: string; motivo: string; url?: string };
 type Exec = { _id: string; em: string; hoje: string; origem: string; modo: 'teste' | 'ativo'; pulado?: string; resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number }; avisos?: Aviso[]; problemas?: Problema[] };
 type Job = { kind: string; status: 'rodando' | 'concluido' | 'erro'; startedAt: string; error?: string; result?: any } | null;
-type EstadoR = { modo: 'teste' | 'ativo'; hoje: string; autorizado: boolean; autorizadoPor: string | null; ultima: Exec | null; job: Job; historico: Exec[] };
+type Config = { hora: number; reforcoDias: number; brancoDias: number };
+type EstadoR = { modo: 'teste' | 'ativo'; config: Config; hoje: string; autorizado: boolean; autorizadoPor: string | null; ultima: Exec | null; job: Job; historico: Exec[] };
 
 const TIPOS: { t: Tipo; nome: string; dica: string }[] = [
-  { t: 'branco', nome: 'Sem prazo', dica: 'a cada 14 dias' },
-  { t: 'atraso', nome: 'Em atraso', dica: 'todo dia útil' },
+  { t: 'branco', nome: 'Sem prazo', dica: 'a cada 2 semanas' },
+  { t: 'atraso', nome: 'Em atraso', dica: 'dia seguinte e reforços' },
   { t: 'dia', nome: 'Vence hoje', dica: 'no dia do prazo' },
   { t: 'vespera', nome: 'Véspera', dica: 'último dia útil antes' },
 ];
@@ -106,7 +107,25 @@ color:var(--ink);background:var(--bg);min-height:100vh;font-feature-settings:"tn
 .cm-sec ul{list-style:none;margin:0;padding:0 18px 12px}
 .cm-sec li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:13px}
 .cm-girar{animation:cmg 1s linear infinite}@keyframes cmg{to{transform:rotate(360deg)}}
-@media (max-width:760px){.cm-regua{grid-template-columns:1fr}.cm-sep{height:12px}.cm-sep:after{display:none}.cm-linha{grid-template-columns:1fr}.cm-row{grid-template-columns:22px minmax(0,1fr) 20px}.cm-row>.cm-tag,.cm-row>.cm-pes,.cm-row>.cm-sit{display:none}.cm-det{padding-left:18px}}
+.cm-pulse{color:var(--mut);display:grid;place-items:center;width:28px;height:28px;border-radius:8px}
+.cm-pulse:hover{background:var(--sf2);color:var(--ink)}
+.cm-proj-h .cm-tog{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left}
+.cm-proj.fechado .cm-proj-h{border-bottom:0}
+.cm-cont{display:flex;gap:6px;flex-wrap:wrap}
+.cm-chip{font-size:12px;font-weight:600;color:var(--c);padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--c) 12%,transparent)}
+.cm-dlg-fundo{position:fixed;inset:0;z-index:50;background:rgba(10,12,16,.35);display:grid;place-items:center;padding:16px}
+.cm-dlg{width:min(480px,100%);border-radius:20px;background:var(--sf);padding:22px;box-shadow:0 24px 60px rgba(10,12,16,.25)}
+.cm-dlg h2{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em}
+.cm-dlg p{color:var(--mut);font-size:13px;line-height:1.5;margin:6px 0 0}
+.cm-opc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.cm-opc button{padding:12px;border-radius:14px;background:var(--sf2);text-align:left;border:2px solid transparent}
+.cm-opc button.on{border-color:var(--ink)}
+.cm-opc b{display:block;font-size:14px}.cm-opc span{display:block;font-size:12px;color:var(--mut);margin-top:3px}
+.cm-campo{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:14px}
+.cm-campo:first-of-type{margin-top:12px}
+.cm-campo select,.cm-campo input{font:inherit;font-size:14px;color:var(--ink);background:var(--sf2);border:0;border-radius:10px;padding:7px 10px;width:110px}
+.cm-row{grid-template-columns:22px 108px minmax(0,1fr) minmax(0,200px) 104px 28px 20px}
+@media (max-width:760px){.cm-regua{grid-template-columns:1fr}.cm-sep{height:12px}.cm-sep:after{display:none}.cm-linha{grid-template-columns:1fr}.cm-row{grid-template-columns:22px minmax(0,1fr) 28px 20px}.cm-row>.cm-tag,.cm-row>.cm-pes,.cm-row>.cm-sit{display:none}.cm-det{padding-left:18px}}
 @media (prefers-reduced-motion:reduce){.cm *{transition:none!important;animation:none!important}}
 `;
 
@@ -140,10 +159,11 @@ function Linha({ a, marcado, podeMarcar, alternar }: { a: Aviso; marcado: boolea
         <span className="cm-tag" style={c}>{NOME[a.tipo]}</span>
         <button onClick={() => setAberto((x) => !x)} style={{ textAlign: 'left', minWidth: 0 }}>
           <span className="cm-t1" title={a.indicador || a.item}>{a.indicador || a.item}</span>
-          <span className="cm-t2">{[a.indicador ? a.item : '', a.prazo ? `prazo ${dataBr(a.prazo)}${a.diasAtraso ? `, ${a.diasAtraso} dias de atraso` : ''}` : 'sem prazo definido'].filter(Boolean).join(', ')}</span>
+          <span className="cm-t2">{[a.indicador ? a.item : '', a.etapa === 'reforco' ? 'reforço' : a.etapa === 'primeiro' ? '1º dia de atraso' : '', a.prazo ? `prazo ${dataBr(a.prazo)}${a.diasAtraso ? `, ${a.diasAtraso} dias de atraso` : ''}` : 'sem prazo definido'].filter(Boolean).join(', ')}</span>
         </button>
         <span className="cm-t2 cm-pes" title={a.pessoas.join(', ')}>{a.pessoas.join(', ') || 'ninguém para marcar'}</span>
         <span className={`cm-sit ${a.situacao}`}>{SIT[a.situacao]}</span>
+        <a className="cm-pulse" href={a.url} target="_blank" rel="noreferrer" title="Abrir o item"><ArrowUpRight size={16} /></a>
         <button onClick={() => setAberto((x) => !x)} aria-label="Ver comentário" style={{ color: 'var(--mut)' }}>
           <ChevronDown size={16} style={{ transform: aberto ? 'rotate(180deg)' : undefined, transition: 'transform .15s' }} />
         </button>
@@ -172,6 +192,9 @@ export default function AppCobranca() {
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const [popAberto, setPopAberto] = useState(false);
   const [verProb, setVerProb] = useState(false);
+  const [fechados, setFechados] = useState<Set<string>>(new Set());
+  const [dlg, setDlg] = useState<(Config & { modo: 'teste' | 'ativo' }) | null>(null);
+  const [salvando, setSalvando] = useState(false);
   const popRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { document.body.style.background = escuro ? '#141619' : '#eef0f3'; }, [escuro]);
@@ -247,7 +270,7 @@ export default function AppCobranca() {
 
   async function gerar() {
     setErro(''); setOk('');
-    if (estado?.modo === 'ativo' && !window.confirm('O envio automático está ligado: rodar agora vai postar os comentários. Continuar?')) return;
+    if (estado?.modo === 'ativo' && !window.confirm('Gerar uma nova prévia agora? Nada é postado: o envio automático só posta no horário agendado.')) return;
     try { await RodarCobranca(); setMarcados(new Set()); await carregar(); } catch (e) { setErro((e as Error).message); }
   }
 
@@ -259,13 +282,16 @@ export default function AppCobranca() {
     try { await EnviarCobranca({ data: { execId: ult._id, chaves: [...marcados] } }); await carregar(); } catch (e) { setErro((e as Error).message); }
   }
 
-  async function trocarModo() {
-    const novo = estado?.modo === 'ativo' ? 'teste' : 'ativo';
-    const msg = novo === 'ativo'
-      ? 'Ligar o envio automático? Todo dia útil às 17h os comentários serão postados sem confirmação.'
-      : 'Voltar ao modo teste? A rotina das 17h só vai montar a prévia, e o envio fica pela confirmação nesta tela.';
-    if (!window.confirm(msg)) return;
-    try { await DefinirModoCobranca({ data: { modo: novo } }); await carregar(); } catch (e) { setErro((e as Error).message); }
+  function abrirConfig() {
+    if (!estado) return;
+    setDlg({ modo: estado.modo, ...estado.config });
+  }
+  async function salvarConfig() {
+    if (!dlg) return;
+    if (dlg.modo === 'ativo' && estado?.modo !== 'ativo' && !window.confirm(`Ligar o envio automático? Todo dia útil às ${dlg.hora}h os comentários serão postados sem confirmação.`)) return;
+    setSalvando(true); setErro('');
+    try { await DefinirModoCobranca({ data: dlg }); setDlg(null); await carregar(); } catch (e) { setErro((e as Error).message); }
+    setSalvando(false);
   }
 
   const qFiltroQuadros = norm(buscaQuadro);
@@ -286,8 +312,8 @@ export default function AppCobranca() {
           </div>
           <div className="cm-acoes">
             {estado && (
-              <button className={`cm-modo ${ativo ? 'ativo' : ''}`} onClick={trocarModo} title="Só admins podem mudar">
-                <i />{ativo ? 'Envio automático' : 'Modo teste'}
+              <button className={`cm-modo ${ativo ? 'ativo' : ''}`} onClick={abrirConfig} title="Modo, horário e intervalos (só admins salvam)">
+                <i />{ativo ? `Envio automático às ${estado.config.hora}h` : 'Modo teste'}<Settings2 size={14} style={{ color: 'var(--mut)' }} />
               </button>
             )}
             <button className="cm-ic" onClick={carregar} title="Atualizar"><RotateCw size={16} className={carregando ? 'cm-girar' : ''} /></button>
@@ -326,7 +352,7 @@ export default function AppCobranca() {
           ))}
         </div>
 
-        {ult && !ativo && (
+        {ult && (
           <div className="cm-envio">
             <div className="cm-envio-in">
               <div>
@@ -373,7 +399,10 @@ export default function AppCobranca() {
                 </div>
               )}
             </div>
-            {!ativo && deHoje && enviaveisVisiveis.length > 0 && (
+            {grupos.length > 0 && (fechados.size < grupos.length
+              ? <button className="cm-btn2" onClick={() => setFechados(new Set(grupos.map((g) => g.id)))}><ChevronsDownUp size={15} />Recolher tudo</button>
+              : <button className="cm-btn2" onClick={() => setFechados(new Set())}><ChevronsUpDown size={15} />Abrir tudo</button>)}
+            {deHoje && enviaveisVisiveis.length > 0 && (
               <button className="cm-btn2" onClick={() => marcarLista(enviaveisVisiveis, estadoTodos !== 'on')}>
                 <Caixa estado={estadoTodos} />{estadoTodos === 'on' ? 'Desmarcar os exibidos' : `Marcar os ${enviaveisVisiveis.length} exibidos`}
               </button>
@@ -393,17 +422,22 @@ export default function AppCobranca() {
           const env = g.l.filter(ehEnviavel);
           const m = env.filter((a) => marcados.has(a.chave)).length;
           return (
-            <section key={g.id} className="cm-proj">
+            <section key={g.id} className={`cm-proj ${fechados.has(g.id) ? 'fechado' : ''}`}>
               <div className="cm-proj-h">
-                {!ativo && <button onClick={() => marcarLista(env, m !== env.length)} disabled={!env.length} aria-label="Marcar todos do projeto" style={{ opacity: env.length ? 1 : 0.3 }}>
+                {<button onClick={() => marcarLista(env, m !== env.length)} disabled={!env.length} aria-label="Marcar todos do projeto" style={{ opacity: env.length ? 1 : 0.3 }}>
                   <Caixa estado={!m ? 'off' : m === env.length ? 'on' : 'meio'} />
                 </button>}
-                <h3><span className="cm-cod">{codigo(g.nome)}</span>{semCodigo(g.nome)}</h3>
-                <span className="cm-mini">{g.l.length}</span>
+                <button className="cm-tog" onClick={() => alternarSet(fechados, g.id, setFechados)} aria-expanded={!fechados.has(g.id)}>
+                  <ChevronRight size={16} style={{ color: 'var(--mut)', transform: fechados.has(g.id) ? undefined : 'rotate(90deg)', transition: 'transform .15s' }} />
+                  <h3><span className="cm-cod">{codigo(g.nome)}</span>{semCodigo(g.nome)}</h3>
+                </button>
+                <span className="cm-cont">
+                  {(['atraso', 'dia', 'vespera', 'branco'] as Tipo[]).map((t) => { const n = g.l.filter((a) => a.tipo === t).length; return n ? <span key={t} className="cm-chip" style={{ ['--c' as string]: `var(--${t})` } as React.CSSProperties} title={NOME[t]}>{n} {NOME[t].toLowerCase()}</span> : null; })}
+                </span>
                 <a href={`https://fgvdgpe-projetos.monday.com/boards/${g.id}`} target="_blank" rel="noreferrer" title="Abrir o quadro" style={{ color: 'var(--mut)' }}><ArrowUpRight size={16} /></a>
               </div>
-              {g.l.map((a) => (
-                <Linha key={a.chave} a={a} marcado={marcados.has(a.chave)} podeMarcar={!ativo && ehEnviavel(a)} alternar={() => alternarSet(marcados, a.chave, setMarcados)} />
+              {!fechados.has(g.id) && g.l.map((a) => (
+                <Linha key={a.chave} a={a} marcado={marcados.has(a.chave)} podeMarcar={ehEnviavel(a)} alternar={() => alternarSet(marcados, a.chave, setMarcados)} />
               ))}
             </section>
           );
@@ -442,6 +476,34 @@ export default function AppCobranca() {
           </section>
         )}
       </div>
+      {dlg && (
+        <div className="cm-dlg-fundo" onMouseDown={(e) => { if (e.target === e.currentTarget) setDlg(null); }}>
+          <div className="cm-dlg" role="dialog" aria-modal="true" aria-label="Configurar cobrança">
+            <h2>Como a cobrança roda</h2>
+            <p>A rotina verifica os quadros uma vez por dia útil, no horário escolhido.</p>
+            <div className="cm-opc">
+              <button className={dlg.modo === 'teste' ? 'on' : ''} onClick={() => setDlg({ ...dlg, modo: 'teste' })}><b>Modo teste</b><span>Monta a prévia. Você confirma o envio nesta tela.</span></button>
+              <button className={dlg.modo === 'ativo' ? 'on' : ''} onClick={() => setDlg({ ...dlg, modo: 'ativo' })}><b>Envio automático</b><span>Posta os comentários sozinho, sem confirmação.</span></button>
+            </div>
+            <label className="cm-campo">Horário da rotina
+              <select value={dlg.hora} onChange={(e) => setDlg({ ...dlg, hora: Number(e.target.value) })}>
+                {Array.from({ length: 14 }, (_, i) => i + 7).map((h) => <option key={h} value={h}>{h}h</option>)}
+              </select>
+            </label>
+            <label className="cm-campo">Reforço de atraso a cada
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="number" min={1} max={30} value={dlg.reforcoDias} onChange={(e) => setDlg({ ...dlg, reforcoDias: Math.max(1, Math.min(30, Number(e.target.value) || 1)) })} style={{ width: 64 }} /><span className="cm-mini">dias úteis</span></span>
+            </label>
+            <label className="cm-campo">Prazo em branco a cada
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="number" min={1} max={60} value={dlg.brancoDias} onChange={(e) => setDlg({ ...dlg, brancoDias: Math.max(1, Math.min(60, Number(e.target.value) || 1)) })} style={{ width: 64 }} /><span className="cm-mini">dias</span></span>
+            </label>
+            <p>O reforço só sai se ninguém respondeu nem mudou a medição desde o último comentário. Se houver resposta, a contagem recomeça a partir dela.</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+              <button className="cm-btn2" onClick={() => setDlg(null)}>Cancelar</button>
+              <button className="cm-btn" onClick={salvarConfig} disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

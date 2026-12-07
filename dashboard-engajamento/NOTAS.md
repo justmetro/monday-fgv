@@ -42,10 +42,10 @@ Versão v3 21285096 (live), features 131732614 (Dashboard, /) e 131732615 (Cobra
 
 Código: src/generated/server/cobranca.ts (rotina), cobrancaPainel.ts (funções da tela), src/generated/AppCobranca.tsx. O src/main.tsx escolhe a tela pelo caminho (/cobranca).
 
-- Agendamento `cobrancamedicoes`: `0 20 * * 1-5` (UTC, 17h em Brasília), rota /cobranca, job `cobranca`. Pula fins de semana e feriados nacionais.
+- Agendamento `cobrancamedicoes`: `0 10-23 * * 1-5` (UTC, de hora em hora das 7h às 20h de Brasília), rota /cobranca, job `cobranca`. O job só roda na hora escolhida na tela (cob_config.hora, padrão 17h), uma vez por dia útil; nas outras horas sai sem gravar nada.
 - Projetos: Histórico de Projetos (18399249920), status Em execução, Em encerramento e Pagamento pendente (Pausado e em planejamento ficam de fora). Quadro pelo link em "Quadro do projeto" (link_mm1sc0k6); projetos com o mesmo quadro são unidos. Gerente pelo "E-mail do gerente" (email_mm90t3f1) e pelo nome em "Gerente atual" (dropdown_mm15b621), comparando com os usuários da conta.
 - No quadro do projeto: grupos com "Medição" no nome; colunas achadas pelo título: Prazo de Medição, Status Medição, Responsável, Indicador Vinculado.
-- Cobra toda medição que não está Concluída nem Cancelada: véspera (último dia útil antes do prazo), dia do prazo, cada dia útil de atraso e prazo em branco a cada 14 dias. Marca responsável e gerente sem repetir.
+- Cobra toda medição que não está Concluída nem Cancelada: véspera (último dia útil antes do prazo), dia do prazo, 1º dia útil de atraso e depois reforço a cada N dias úteis (cob_config.reforcoDias, padrão 5). O reforço conta a partir do último comentário, ou da última resposta/atualização de outra pessoa no item, ou da mudança de status, o que for mais recente. Prazo em branco a cada N dias (brancoDias, padrão 14). Marca responsável e gerente sem repetir.
 - Modo teste (padrão): a rotina só grava a prévia. Na tela, um admin marca os comentários (por item, por projeto ou todos os exibidos) e clica em Confirmar envio: o job `cobranca-envio` confere o status de cada item de novo, posta com create_update e mentions_list e grava em cob_avisos_enviados para não repetir. Só envia prévia do próprio dia.
 - Modo envio automático (só admin liga, pela tela): a rotina das 17h posta sem confirmação.
 - Tela: régua clicável por situação (Sem prazo, Em atraso, Vence hoje, Véspera), busca por projeto, item, indicador ou pessoa, filtro de quadros, lista agrupada por projeto com o texto de cada comentário.

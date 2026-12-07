@@ -4,7 +4,7 @@ import { currentCtx } from '../../../server/context';
 import { gql } from '../../../server/monday';
 import { tokenCobranca } from '../../../server/oauth';
 import { startJob, jobState } from '../../../server/jobs';
-import { lerModo, gravarModo, ultimaExecucao, historico, hojeBrasilia } from './cobranca';
+import { lerModo, lerConfig, gravarConfig, ultimaExecucao, historico, hojeBrasilia } from './cobranca';
 import { mongo } from '../../../server/mongo';
 import { randomUUID } from 'node:crypto';
 
@@ -18,9 +18,10 @@ async function exigirAdmin() {
 }
 
 export const EstadoCobranca = createServerFn({ method: 'POST' }).handler(async () => {
-  const [modo, exec, job, hist, auth] = await Promise.all([lerModo(), ultimaExecucao(), jobState(), historico(), tokenCobranca()]);
+  const [cfg, exec, job, hist, auth] = await Promise.all([lerConfig(), ultimaExecucao(), jobState(), historico(), tokenCobranca()]);
+  const modo = cfg.modo;
   const ultima = exec ? { ...exec, avisos: exec.avisos.map(({ html, mencoes, ...a }) => a) } : null;
-  return { modo, hoje: hojeBrasilia(), autorizado: !!auth.token, autorizadoPor: auth.nome, ultima, job: job?.kind?.startsWith('cobranca') ? job : null, historico: hist };
+  return { modo, config: { hora: cfg.hora, reforcoDias: cfg.reforcoDias, brancoDias: cfg.brancoDias }, hoje: hojeBrasilia(), autorizado: !!auth.token, autorizadoPor: auth.nome, ultima, job: job?.kind?.startsWith('cobranca') ? job : null, historico: hist };
 });
 
 export const RodarCobranca = createServerFn({ method: 'POST' }).handler(async () => {
@@ -30,11 +31,16 @@ export const RodarCobranca = createServerFn({ method: 'POST' }).handler(async ()
 });
 
 export const DefinirModoCobranca = createServerFn({ method: 'POST' })
-  .validator((v: unknown) => z.object({ modo: z.enum(['teste', 'ativo']) }).parse(v))
-  .handler(async ({ data }: { data: { modo: 'teste' | 'ativo' } }) => {
+  .validator((v: unknown) => z.object({
+    modo: z.enum(['teste', 'ativo']),
+    hora: z.number().int().min(7).max(20),
+    reforcoDias: z.number().int().min(1).max(30),
+    brancoDias: z.number().int().min(1).max(60),
+  }).parse(v))
+  .handler(async ({ data }: { data: { modo: 'teste' | 'ativo'; hora: number; reforcoDias: number; brancoDias: number } }) => {
     const ctx = await exigirAdmin();
-    await gravarModo(data.modo, ctx.userId);
-    return { modo: data.modo };
+    await gravarConfig(data, ctx.userId);
+    return data;
   });
 
 export const EnviarCobranca = createServerFn({ method: 'POST' })
