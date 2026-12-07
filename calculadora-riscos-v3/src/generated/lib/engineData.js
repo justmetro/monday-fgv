@@ -55,6 +55,7 @@ export async function loadContext(onPhase) {
   const baseItems = await fetchAllItems(B_BASE, [
     'id_risco', 'causa', 'efeito', 'categoria', 'prob_ref', 'imp_ref',
     'status_met', 'parecer', 'dup_status', 'ativo', 'versao', 'codigo_gr',
+    'estr_ref', 'resp_ref', 'resp_exec_ref', 'prazo_ref',
   ]);
   const base = new Map();
   const rxg = new Map();
@@ -78,6 +79,10 @@ export async function loadContext(onPhase) {
       statusMet,
       parecer: t(it.cols.parecer),
       dup: t(it.cols.dup_status),
+      estrategia: t(it.cols.estr_ref),
+      resposta: txt(it.cols.resp_ref),
+      respExec: txt(it.cols.resp_exec_ref),
+      prazoRef: txt(it.cols.prazo_ref),
     });
   });
   await sleep(250);
