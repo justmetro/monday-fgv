@@ -11,13 +11,16 @@ import { chamarIA, MODELOS, ErroIA } from './iaCore';
 import { nomeModelo, fonteModelo, MODELOS as LISTA_MODELOS } from '@generated/lib/modelos';
 import { chaveGeminiDe, perfilIA } from './chaves';
 import {
-  promptAnalise, promptProdutos, promptEap, promptRiscos, promptPartes, promptIndicadores, promptComplemento,
+  promptAnalise, promptProdutos, promptEap, promptRiscos, promptPartes, promptIndicadores, promptComplemento, promptOrcamento,
   type ContextoProjeto, type DocTexto, type ProdutoResumo, type RiscoQuadro, type Prompt,
 } from './prompts';
 import { escreverTap, type DadosTap } from './tap';
 
-export type Etapa = 'analise' | 'produtos' | 'eap' | 'riscos' | 'partes' | 'indicadores' | 'complemento' | 'tap' | 'calculadora';
-const ETAPAS: Etapa[] = ['analise', 'produtos', 'eap', 'riscos', 'partes', 'indicadores', 'complemento', 'tap', 'calculadora'];
+export type Etapa = 'analise' | 'produtos' | 'eap' | 'riscos' | 'partes' | 'indicadores' | 'complemento' | 'tap' | 'calculadora' | 'orcamento';
+const ETAPAS: Etapa[] = ['analise', 'produtos', 'eap', 'riscos', 'partes', 'indicadores', 'complemento', 'tap', 'calculadora', 'orcamento'];
+
+/** Aditivo pelo nome no 02.01 (o botão Aditivo da execução liga ou desliga depois). */
+export const pareceAditivo = (nome: string) => /\baditivo\b/i.test(nome);
 
 export interface EstadoEtapa {
   status: 'nao_iniciada' | 'gerando' | 'pronta' | 'erro' | 'gravada';
@@ -95,7 +98,7 @@ export const criarExecucao = createServerFn()
       boardId: data.boardId, boardUrl: data.boardUrl,
       criadoPor: c.userId, criadoPorNome: await nomeUsuario(c.userId), criadoEm: agora(), atualizadoEm: agora(),
       modelo: 'monday-standard',
-      contexto: { nomeItem: data.nomeItem, codigo: data.codigo, eixo02: data.eixo02, valor02: data.valor02 ?? null, cliente02: data.cliente02 },
+      contexto: { nomeItem: data.nomeItem, codigo: data.codigo, eixo02: data.eixo02, valor02: data.valor02 ?? null, cliente02: data.cliente02, aditivo: pareceAditivo(data.nomeItem) },
       docs: [], etapas: {},
     };
     await (await colRuns()).insertOne(r);
@@ -105,7 +108,7 @@ export const criarExecucao = createServerFn()
 export const listarExecucoes = createServerFn()
   .validator(z.object({ itemId: z.string() }))
   .handler(async ({ data }) => {
-    const rs = await (await colRuns()).find({ itemId: data.itemId }, { projection: { 'etapas.analise.resultado': 0, 'etapas.produtos.resultado': 0, 'etapas.eap.resultado': 0, 'etapas.riscos.resultado': 0, 'etapas.partes.resultado': 0, 'etapas.indicadores.resultado': 0, 'etapas.complemento.resultado': 0 } }).sort({ criadoEm: -1 }).limit(20).toArray();
+    const rs = await (await colRuns()).find({ itemId: data.itemId }, { projection: { 'etapas.analise.resultado': 0, 'etapas.produtos.resultado': 0, 'etapas.eap.resultado': 0, 'etapas.riscos.resultado': 0, 'etapas.partes.resultado': 0, 'etapas.indicadores.resultado': 0, 'etapas.complemento.resultado': 0, 'etapas.orcamento.resultado': 0 } }).sort({ criadoEm: -1 }).limit(20).toArray();
     return rs;
   });
 
@@ -121,6 +124,7 @@ export const atualizarExecucao = createServerFn()
   .validator(z.object({
     runId: z.string(), boardId: z.string().optional(), boardUrl: z.string().optional(), hubItemId: z.string().optional(),
     modelo: z.string().optional(), modeloReserva: z.string().optional(), inicioExecucao: z.string().nullable().optional(), diasVigencia: z.number().nullable().optional(),
+    aditivo: z.boolean().optional(),
   }))
   .handler(async ({ data }) => {
     const set: Record<string, unknown> = { atualizadoEm: agora() };
@@ -137,6 +141,7 @@ export const atualizarExecucao = createServerFn()
     }
     if (data.inicioExecucao !== undefined) set['contexto.inicioExecucao'] = data.inicioExecucao;
     if (data.diasVigencia !== undefined) set['contexto.diasVigencia'] = data.diasVigencia;
+    if (data.aditivo !== undefined) set['contexto.aditivo'] = data.aditivo;
     await (await colRuns()).updateOne({ _id: data.runId }, { $set: set });
     return (await (await colRuns()).findOne({ _id: data.runId }))!;
   });
@@ -310,6 +315,8 @@ async function executarEtapa(run: Execucao, etapa: Etapa, entrada: z.infer<typeo
     await setEtapa(run._id, etapa, { progresso: `Gerando OKRs com ${refs.usados} indicadores de referência…` });
     const r = await ia(promptIndicadores(p, docs, produtos, refs.texto)); somar(r);
     resultado = { ...(r.data as object), base: base ? { indicadores: base.itens.length, projetos: base.projetos, usados: refs.usados, em: base.em } : null };
+  } else if (etapa === 'orcamento') {
+    const r = await ia(promptOrcamento(p, docs)); somar(r); resultado = r.data;
   } else if (etapa === 'complemento') {
     const rq = (entrada?.riscosQuadro ?? []) as RiscoQuadro[];
     if (!rq.length) throw new Error('Nenhum risco da calculadora para completar.');
@@ -339,7 +346,7 @@ async function executarEtapa(run: Execucao, etapa: Etapa, entrada: z.infer<typeo
 }
 
 export const gerarEtapa = createServerFn()
-  .validator(z.object({ runId: z.string(), etapa: z.enum(['analise', 'produtos', 'eap', 'riscos', 'partes', 'indicadores', 'complemento']), entrada: Entrada, continuar: z.boolean().optional(), modelo: z.string().optional() }))
+  .validator(z.object({ runId: z.string(), etapa: z.enum(['analise', 'produtos', 'eap', 'riscos', 'partes', 'indicadores', 'complemento', 'orcamento']), entrada: Entrada, continuar: z.boolean().optional(), modelo: z.string().optional() }))
   .handler(async ({ data }) => {
     const col = await colRuns();
     // Trocar de IA ao continuar: a execução passa a usar o modelo escolhido.
@@ -523,3 +530,61 @@ export const pedirAutorizacao = createServerFn().handler(async () => {
   const c = ctxOuErro();
   return { url: await linkAutorizacao(c.userId) };
 });
+
+// ---------- Quadro do ciclo anterior (aditivo) ----------
+
+// Colunas que não ajudam a IA (pessoas, botões, arquivos, espelhos, fórmulas e controle).
+const TIPOS_FORA = new Set(['people', 'button', 'file', 'mirror', 'subtasks', 'formula', 'last_updated', 'dependency', 'board_relation', 'creation_log', 'item_id', 'doc', 'link']);
+
+/**
+ * Lê um quadro da monday (o [PLAN] ou o quadro de indicadores do ciclo anterior) e guarda o texto como documento
+ * "Planejamento anterior" desta execução, por grupo, com as colunas preenchidas de cada item.
+ */
+export const importarQuadroAnterior = createServerFn()
+  .validator(z.object({ runId: z.string(), url: z.string() }))
+  .handler(async ({ data }) => {
+    ctxOuErro();
+    const id = data.url.match(/\/boards\/(\d+)/)?.[1] ?? (/^\d{6,}$/.test(data.url.trim()) ? data.url.trim() : null);
+    if (!id) throw new Error('Cole o link de um quadro da monday (…/boards/123…).');
+    const run = await (await colRuns()).findOne({ _id: data.runId });
+    if (!run) throw new Error('Execução não encontrada.');
+    if (run.boardId && run.boardId === id) throw new Error('Este é o quadro [PLAN] desta execução. Cole o link do quadro do ciclo anterior.');
+    const token = await tokenIA();
+    const q = async (query: string, variables: Record<string, unknown>) => {
+      const r = await fetch('https://api.monday.com/v2', { method: 'POST', headers: { Authorization: token, 'Content-Type': 'application/json', 'API-Version': '2026-10' }, body: JSON.stringify({ query, variables }) });
+      const j: any = await r.json().catch(() => null);
+      if (!r.ok || j?.errors?.length) throw new Error(`monday: ${j?.errors?.[0]?.message ?? r.status}`);
+      return j.data;
+    };
+    const d = await q('query ($b: [ID!]) { boards(ids: $b) { name groups { id title } columns { id title type } } }', { b: [id] });
+    const b = d?.boards?.[0];
+    if (!b) throw new Error('Não achei esse quadro ou você não tem acesso a ele.');
+    const cols = (b.columns as { id: string; title: string; type: string }[]).filter((c) => c.id !== 'name' && !TIPOS_FORA.has(c.type));
+    const titulo = Object.fromEntries(cols.map((c) => [c.id, c.title]));
+    const itens: { name: string; group: { id: string }; column_values: { id: string; text: string | null }[] }[] = [];
+    let cursor: string | null = null;
+    do {
+      const pg: any = cursor
+        ? (await q('query ($c: String!, $ids: [String!]) { next_items_page(limit: 200, cursor: $c) { cursor items { name group { id } column_values(ids: $ids) { id text } } } }', { c: cursor, ids: cols.map((c) => c.id) })).next_items_page
+        : (await q('query ($b: [ID!], $ids: [String!]) { boards(ids: $b) { items_page(limit: 200) { cursor items { name group { id } column_values(ids: $ids) { id text } } } } }', { b: [id], ids: cols.map((c) => c.id) })).boards[0].items_page;
+      itens.push(...pg.items);
+      cursor = pg.cursor;
+    } while (cursor && itens.length < 1500);
+    const linhas: string[] = [`Quadro do ciclo anterior: ${b.name} (${itens.length} itens)`];
+    for (const g of b.groups as { id: string; title: string }[]) {
+      const doGrupo = itens.filter((it) => it.group.id === g.id);
+      if (!doGrupo.length) continue;
+      linhas.push(`\n## Grupo: ${g.title} (${doGrupo.length} itens)`);
+      for (const it of doGrupo) {
+        const campos = it.column_values
+          .filter((c) => c.text && c.text.trim() && !/^(Não Iniciado|Não Selecionado|Sem estratégia|Atualizar)$/i.test(c.text.trim()))
+          .map((c) => `${titulo[c.id]}: ${c.text!.replace(/\s+/g, ' ').trim().slice(0, 300)}`);
+        linhas.push(`- ${it.name}${campos.length ? ` | ${campos.join(' | ')}` : ''}`);
+      }
+    }
+    const nome = `Quadro anterior - ${b.name}`.slice(0, 120);
+    const atuais = (await (await colDocs()).findOne({ _id: run._id }))?.docs ?? [];
+    const docs = [...atuais.filter((x) => x.nome !== nome), { nome, tipo: 'Planejamento anterior', texto: linhas.join('\n') }];
+    const out = await gravarDocs(run._id, docs);
+    return { ...out, nome, itens: itens.length };
+  });

@@ -32,6 +32,9 @@ export function diasDoProduto(p: Pick<Produto, 'dia_inicio' | 'dia_fim' | 'mes_i
   return { ini, fim: Math.max(ini, fim) };
 }
 
+// Itens de exemplo do grupo Financeiro (Insumos) no modelo v6
+export const MODELO_INSUMOS = /^(INSUMOS? DE EVENTOS|INSUMO OUTRAS DESPESAS \d+|Passagem a[eé]rea totais|Passagem terrestre totais|Hospedagem|Alimenta[çc][ãa]o \(di[áa]rias\)|Deslocamento na cidade|Deslocamento aeroportos)$/i;
+
 // Itens de exemplo que o modelo v6 traz em cada grupo (são arquivados antes da primeira gravação)
 const MODELO: Record<string, RegExp> = {
   [CP.grupos.produtos]: /^PRODUTO \d+$/i,
@@ -39,6 +42,8 @@ const MODELO: Record<string, RegExp> = {
   [CP.grupos.riscos]: /^RISCO \d+$/i,
   [CP.grupos.indicador]: /^INDICADOR (KR|KPI) \d+$/i,
   [CP.grupos.partes]: /^GRUPO \/ INSTITUI[ÇC][ÃA]O \d+$/i,
+  [CP.grupos.dimensionamento]: /^VAGA \d+$/i,
+  [CP.grupos.financeiro]: MODELO_INSUMOS,
 };
 
 export async function limparModelo(boardId: string, grupo: string): Promise<number> {
@@ -277,4 +282,69 @@ export async function gravarIndicadores(boardId: string, objetivos: Objetivo[], 
   }
   if (medicoes.length) ids.push(...await criarItens(boardId, CP.grupos.medicao, medicoes, (n) => progresso(`Criando medições ${n}/${medicoes.length}…`)));
   return { indicadores: nInd, medicoes: medicoes.length, ids };
+}
+
+// ---------- Orçamento (Dimensionamento Equipe e Financeiro (Insumos)) ----------
+/** Valores Orç. saem da precificação (documento de orçamento); Plan., do planejamento (dimensionamento). Null = não informado. */
+export interface LinhaEquipe {
+  nome: string; eixo: string; cargo: string; vinculo: string; local: string;
+  qtd_orc: number | null; meses_orc: number | null; valor_orc: number | null;
+  qtd_plan: number | null; meses_plan: number | null; valor_plan: number | null;
+  inicio: string | null; fonte: string; incluir?: boolean;
+}
+export interface LinhaInsumo {
+  nome: string; categoria: string;
+  qtd_orc: number | null; meses_orc: number | null; valor_orc: number | null;
+  qtd_plan: number | null; meses_plan: number | null; valor_plan: number | null;
+  fonte: string; incluir?: boolean;
+}
+export interface Orcamento { equipe: LinhaEquipe[]; insumos: LinhaInsumo[]; checagem?: { total_orcado: number | null; total_planejado: number | null; observacoes: string[] } }
+
+const numero = (v: number | null | undefined) => (v == null || Number.isNaN(Number(v)) ? undefined : String(v));
+const dataIso = (d: string | null | undefined) => {
+  const m = String(d ?? '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : /^\d{4}-\d{2}-\d{2}$/.test(String(d ?? '')) ? String(d) : null;
+};
+function numeros(l: { qtd_orc: number | null; meses_orc: number | null; valor_orc: number | null; qtd_plan: number | null; meses_plan: number | null; valor_plan: number | null }) {
+  const v: Record<string, unknown> = {};
+  const par: [string, number | null][] = [[CP.qtdOrc, l.qtd_orc], [CP.mesesOrc, l.meses_orc], [CP.valorOrc, l.valor_orc], [CP.qtdPlan, l.qtd_plan], [CP.mesesPlan, l.meses_plan], [CP.valorPlan, l.valor_plan]];
+  for (const [id, x] of par) { const n = numero(x); if (n !== undefined) v[id] = n; }
+  return v;
+}
+
+/** Imposto aplicado pela fórmula do quadro (Imp. Orç. / Imp. Plan.). */
+export const encargo = (vinculo: string) => (vinculo === 'CLT' ? 2 : vinculo === 'RPA' ? 1.25 : 1);
+export const totalOrc = (l: LinhaEquipe | LinhaInsumo) => (l.qtd_orc ?? 0) * (l.meses_orc ?? 0) * (l.valor_orc ?? 0) * ('vinculo' in l ? encargo(l.vinculo) : 1);
+export const totalPlan = (l: LinhaEquipe | LinhaInsumo) => (l.qtd_plan ?? 0) * (l.meses_plan ?? 0) * (l.valor_plan ?? 0) * ('vinculo' in l ? encargo(l.vinculo) : 1);
+
+export function valoresEquipe(l: LinhaEquipe): Record<string, unknown> {
+  const v: Record<string, unknown> = { ...numeros(l), [CP.categoriaInsumo]: { labels: ['EQUIPE'] }, person: RESP_PLANEJAMENTO };
+  if (l.cargo) v[CP.cargo] = { labels: [l.cargo] };
+  if (l.vinculo) v[CP.vinculo] = { labels: [l.vinculo] };
+  if (l.eixo) v[CP.eixoEquipe] = { labels: [l.eixo] };
+  if (l.local) v[CP.local] = { labels: [l.local] };
+  const ini = dataIso(l.inicio);
+  if (ini) v[CP.inicioPlan] = { date: ini };
+  // Sem valor planejado é vaga só orçada; com planejado, vaga planejada.
+  v[CP.statusDim] = { label: l.valor_plan != null ? 'Vaga Planejada' : 'Vaga Orçada' };
+  return v;
+}
+
+export function valoresInsumo(l: LinhaInsumo): Record<string, unknown> {
+  const v: Record<string, unknown> = { ...numeros(l), person: RESP_PLANEJAMENTO };
+  if (l.categoria) v[CP.categoriaInsumo] = { labels: [l.categoria] };
+  return v;
+}
+
+export async function gravarOrcamento(boardId: string, o: Orcamento, progresso: (m: string) => void) {
+  const eq = (o.equipe ?? []).filter((x) => x.incluir !== false && x.nome);
+  const ins = (o.insumos ?? []).filter((x) => x.incluir !== false && x.nome);
+  progresso('Arquivando os exemplos do modelo…');
+  await limparModelo(boardId, CP.grupos.dimensionamento);
+  await limparModelo(boardId, CP.grupos.financeiro);
+  const ids = [
+    ...await criarItens(boardId, CP.grupos.dimensionamento, eq.map((l) => ({ nome: l.nome, valores: valoresEquipe(l) })), (n) => progresso(`Criando equipe ${n}/${eq.length}…`), true),
+    ...await criarItens(boardId, CP.grupos.financeiro, ins.map((l) => ({ nome: l.nome, valores: valoresInsumo(l) })), (n) => progresso(`Criando insumos ${n}/${ins.length}…`), true),
+  ];
+  return { equipe: eq.length, insumos: ins.length, ids };
 }

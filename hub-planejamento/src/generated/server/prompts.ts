@@ -28,10 +28,32 @@ function base(extra: string): string {
   return [PAPEL, REGRAS_GERAIS, extra, SAIDA].join('\n\n');
 }
 
-export interface ContextoProjeto { nomeItem: string; codigo: string; eixo02?: string; valor02?: number | null; cliente02?: string; inicioExecucao?: string | null; diasVigencia?: number | null }
+export interface ContextoProjeto {
+  nomeItem: string; codigo: string; eixo02?: string; valor02?: number | null; cliente02?: string; inicioExecucao?: string | null; diasVigencia?: number | null;
+  /** Planejamento de termo aditivo (prorrogação com valor e produtos novos). */
+  aditivo?: boolean;
+}
 
-function cabecalho(p: ContextoProjeto) {
-  return `PROJETO NO 02.01: ${p.nomeItem} (código ${p.codigo || 'não informado'}).${p.eixo02 ? ` Eixo cadastrado: ${p.eixo02}.` : ''}${p.valor02 ? ` Valor cadastrado: ${p.valor02}.` : ''}${p.inicioExecucao ? ` Início de execução considerado: ${p.inicioExecucao}.` : ''}${p.diasVigencia ? ` Vigência considerada: ${p.diasVigencia} dias.` : ''}`;
+type EtapaPrompt = 'analise' | 'produtos' | 'eap' | 'riscos' | 'partes' | 'indicadores' | 'orcamento';
+
+const ADITIVO_GERAL = `ESTE PLANEJAMENTO É DE UM TERMO ADITIVO. Aditivo é a prorrogação do contrato: o projeto continua por mais tempo, com mais produtos e mais valor. O escopo, a estrutura de trabalho e a forma de faturamento do contrato original continuam valendo, salvo o que o termo aditivo mudar expressamente.
+Fontes, em ordem: o documento "Termo Aditivo" define vigência, valor, reajuste e o que muda; o contrato original e o TR definem escopo e regra de faturamento; o "Planejamento anterior" (planilha ou quadro do ciclo anterior) mostra como o projeto está estruturado hoje (EAP, produtos, equipe, indicadores). Use a proposta ou ficha mais recente só para o que o aditivo e o contrato não cobrirem.
+Planeje só o período do aditivo. O dia 1 é o início da vigência do aditivo. Nunca repita datas, valores ou produtos de ciclos anteriores como se fossem deste período.`;
+
+const ADITIVO: Record<EtapaPrompt, string> = {
+  analise: `No TAP: nome do projeto igual ao 02.01; data de início e vigência são as do aditivo; valor total é o valor do aditivo (não o acumulado do contrato). A justificativa diz que é a continuidade do contrato de origem (número e objeto), por quanto tempo segue e o que o aditivo muda (prorrogação, reajuste, cláusulas novas). Experiência institucional: a execução do contrato original pela FGV desde o início, com os resultados que os documentos trouxerem. Resultados esperados: os do novo período. Nas pendências, registre o que o aditivo não definiu (ex.: cronograma de produtos, quantitativos por período).`,
+  produtos: `PRODUTOS DO ADITIVO: no aditivo não há "Produto 1, 2, 3" de escopo novo. Os produtos são os relatórios ou parcelas por período de avanço que o contrato usa para faturar (ex.: "Relatório 1 - Trimestral (2027)", "Relatório 2 - Trimestral (2027)", "Relatório de Impacto Social (2027)"), com a mesma periodicidade e o mesmo nome do contrato original ou do planejamento anterior, distribuídos dentro da vigência do aditivo.
+Valores e prazos: procure nos documentos (termo aditivo, planejamento anterior, planilha financeira do novo ciclo). Se houver valor por período, use. Se só houver o valor total, reparta pela regra de faturamento do contrato (ex.: matrículas x preço por período) ou pela proporção entre relatórios do ciclo anterior, e explique a conta em "observacoes" da checagem. Reajustes, retroativos e apostilamentos citados no aditivo entram como linhas próprias quando forem faturados à parte. Código: R01, R02... na ordem cronológica, salvo numeração própria do documento.`,
+  eap: `EAP DO ADITIVO: reaproveite a estrutura do planejamento anterior. Para cada relatório de período, os entregáveis (Nível 2) são as frentes do contrato com o que é executado naquele período (ex.: "Material didático do 1º bimestre", "Encontros formativos do 1º bimestre", "Avaliação processual do 1º bimestre"); marcos e atividades seguem os do planejamento anterior, com as datas do aditivo e o que o termo mudar.`,
+  riscos: `RISCOS DO ADITIVO: se o termo aditivo trouxer matriz de riscos, cada risco dela entra na lista com o ID do termo no início do título (ex.: "R01 – Variação do número de matrículas acima da reserva"), com a probabilidade, o impacto e a resposta do termo. Inclua os riscos próprios da prorrogação que os documentos sustentarem: encerramento antecipado por nova contratação, reajuste e retroativos, transição de equipe e de contrato.`,
+  partes: `No aditivo, mantenha as partes do contrato original que seguem atuando e inclua as que o termo aditivo trouxer (ex.: novas áreas signatárias ou de controle).`,
+  indicadores: `INDICADORES DO ADITIVO: os indicadores são os mesmos do ciclo anterior. Se o "Planejamento anterior" (planilha ou quadro) trouxer indicadores, copie nome, descrição, forma de cálculo, unidade, polaridade, temporalidade e coleta sem mudar a redação, e mantenha os mesmos objetivos e a mesma ligação entre KR e KPI. Só ajuste: metas que o termo aditivo ou os documentos do novo ciclo fixarem, prazos da descrição e as medições, que passam a cair dentro da vigência do aditivo. Indicador novo só quando o termo aditivo exigir. Em "referencia" use "Ciclo anterior: nome do indicador".`,
+  orcamento: `No aditivo, o orçamento e o dimensionamento são os do novo ciclo (ex.: aba "Dimensionamento Aditivo" ou "Financeiro" do ano do aditivo). Não use a equipe nem os custos de ciclos anteriores.`,
+};
+
+function cabecalho(p: ContextoProjeto, etapa?: EtapaPrompt) {
+  const base = `PROJETO NO 02.01: ${p.nomeItem} (código ${p.codigo || 'não informado'}).${p.eixo02 ? ` Eixo cadastrado: ${p.eixo02}.` : ''}${p.valor02 ? ` Valor cadastrado: ${p.valor02}.` : ''}${p.inicioExecucao ? ` Início de execução considerado: ${p.inicioExecucao}.` : ''}${p.diasVigencia ? ` Vigência considerada: ${p.diasVigencia} dias.` : ''}`;
+  return p.aditivo ? `${base}\n\n${ADITIVO_GERAL}${etapa ? `\n${ADITIVO[etapa]}` : ''}` : base;
 }
 
 // 1. Ficha, TAP, características da calculadora e pendências
@@ -83,7 +105,7 @@ export function promptAnalise(p: ContextoProjeto, docs: DocTexto[]): Prompt {
 }`;
   return {
     system: base([EIXOS, TIPOLOGIAS, formato].join('\n\n')),
-    user: `${cabecalho(p)}\n\nLeia todos os documentos (enviados antes destas instruções) antes de responder. Se faltar o TR ou o contrato, registre nas pendências e siga com o que houver.`,
+    user: `${cabecalho(p, 'analise')}\n\nLeia todos os documentos (enviados antes destas instruções) antes de responder. Se faltar o TR ou o contrato, registre nas pendências e siga com o que houver.`,
     documentos: blocoDocumentos(docs),
     maxTokens: 16000,
   };
@@ -117,7 +139,7 @@ FORMATO DA RESPOSTA:
 }`;
   return {
     system: base([TIPOLOGIAS, formato].join('\n\n')),
-    user: `${cabecalho(p)}`,
+    user: `${cabecalho(p, 'produtos')}`,
     documentos: blocoDocumentos(docs),
     maxTokens: 16000,
   };
@@ -148,7 +170,7 @@ export function promptEap(p: ContextoProjeto, docs: DocTexto[], lote: ProdutoRes
 Os dias contam a partir do início da execução (dia 1). Dia de fim nunca menor que o de início. Atividades dentro do intervalo do marco, marcos dentro do intervalo do entregável e entregáveis dentro do prazo do produto (com folga para o fluxo de aceite quando o documento previr).`;
   return {
     system: base([EAP, formato].join('\n\n')),
-    user: `${cabecalho(p)}\n\nTODOS OS PRODUTOS DO PROJETO (para contexto de dependências):\n${fmtProdutos(todos)}\n\nGERE A EAP SÓ PARA ESTES PRODUTOS:\n${fmtProdutos(lote)}`,
+    user: `${cabecalho(p, 'eap')}\n\nTODOS OS PRODUTOS DO PROJETO (para contexto de dependências):\n${fmtProdutos(todos)}\n\nGERE A EAP SÓ PARA ESTES PRODUTOS:\n${fmtProdutos(lote)}`,
     documentos: blocoDocumentos(docs),
     maxTokens: 20000,
   };
@@ -182,7 +204,7 @@ FORMATO DA RESPOSTA:
 }`;
   return {
     system: base([TIPOS_RISCO, formato].join('\n\n')),
-    user: `${cabecalho(p)}\n\nPRODUTOS:\n${fmtProdutos(produtos)}`,
+    user: `${cabecalho(p, 'riscos')}\n\nPRODUTOS:\n${fmtProdutos(produtos)}`,
     documentos: blocoDocumentos(docs),
     maxTokens: 16000,
   };
@@ -207,7 +229,7 @@ export function promptPartes(p: ContextoProjeto, docs: DocTexto[], riscos: { id:
 Antes de fechar, releia o TR e a proposta procurando toda instituição citada; cada uma entra ou é descartada por falta de influência real. A FGV DGPE e qualquer área dela nunca entram.`;
   return {
     system: base([PARTES_INTERESSADAS, formato].join('\n\n')),
-    user: `${cabecalho(p)}\n\nRISCOS JÁ MAPEADOS:\n${riscos.map((r) => `${r.id} - ${r.titulo}`).join('\n') || '(nenhum)'}`,
+    user: `${cabecalho(p, 'partes')}\n\nRISCOS JÁ MAPEADOS:\n${riscos.map((r) => `${r.id} - ${r.titulo}`).join('\n') || '(nenhum)'}`,
     documentos: blocoDocumentos(docs),
     maxTokens: 10000,
   };
@@ -237,7 +259,7 @@ CARDÁPIO: para cada KR e KPI, procure primeiro no cardápio da tipologia do pro
 BASE DE PROJETOS ANTERIORES: a mensagem traz indicadores já usados em outros planejamentos da FGV DGPE, primeiro os do mesmo eixo. Use-os como referência de redação, forma de cálculo, unidade, temporalidade, coleta e ordem de grandeza de metas. Adapte ao escopo deste projeto: nunca copie nomes de clientes, públicos, quantidades ou datas de outros projetos.`;
   return {
     system: base([OKR, INDICADORES_PADRAO, CARDAPIO_TXT, formato].join('\n\n')),
-    user: `${cabecalho(p)}\n\nPRODUTOS:\n${fmtProdutos(produtos)}${referencias ? `\n\nINDICADORES DE PROJETOS ANTERIORES (referência):\n${referencias}` : ''}`,
+    user: `${cabecalho(p, 'indicadores')}\n\nPRODUTOS:\n${fmtProdutos(produtos)}${referencias ? `\n\nINDICADORES DE PROJETOS ANTERIORES (referência):\n${referencias}` : ''}`,
     documentos: blocoDocumentos(docs),
     maxTokens: 12000,
   };
@@ -265,5 +287,50 @@ FORMATO DA RESPOSTA:
     system: base([TIPOS_RISCO, formato].join('\n\n')),
     user: `${cabecalho(p)}\n\nRESUMO DO PROJETO:\n${resumoProjeto}\n\nPRODUTOS:\n${fmtProdutos(produtos)}\n\nRISCOS:\n${riscos.map((r) => JSON.stringify(r)).join('\n')}`,
     maxTokens: 14000,
+  };
+}
+
+// 8. Orçamento (grupos Dimensionamento Equipe e Financeiro (Insumos))
+export function promptOrcamento(p: ContextoProjeto, docs: DocTexto[]): Prompt {
+  const formato = `ORÇAMENTO DO PROJETO (grupos "Dimensionamento Equipe" e "Financeiro (Insumos)" do quadro [PLAN]).
+Há dois conjuntos de colunas e eles vêm de fontes diferentes:
+- Orç. (orçado): o que a Superintendência de Negócios precificou. Fonte: documento do tipo "Orçamento" (planilha de precificação, ex.: "Resumo de contratação equipe", "Custo logístico").
+- Plan. (planejado): o que o planejamento do projeto prevê. Fonte: dimensionamento de equipe ou planejamento financeiro do projeto (ex.: aba "Dimensionamento", "Financeiro" do planejamento anterior ou do novo ciclo).
+Quando só houver orçamento, preencha Orç. e repita os mesmos números em Plan. como ponto de partida. Quando só houver planejamento, deixe Orç. como null e preencha Plan. Nunca invente valores: campo sem fonte fica null.
+
+EQUIPE: uma linha por perfil ou vaga da tabela (se a linha tiver quantidade maior que 1, mantenha uma linha com a quantidade). "valor" é o salário ou valor mensal BRUTO, sem encargos: o quadro aplica sozinho 2,0 para CLT, 1,25 para RPA e 1,0 para PJ e bolsas. Se a planilha trouxer só o valor com encargos, divida pelo fator. Sem informação do vínculo, use o fator de encargos da planilha (2,0 = CLT; 1,25 = RPA; 1,0 = PJ) ou CLT.
+INSUMOS: logística da equipe interna (passagens, hospedagem, alimentação, deslocamentos), logística de formação e eventos, insumos estratégicos, outras despesas e infraestrutura FGV. "qtd" é a quantidade de unidades (ex.: 40 passagens), "meses" é 1 quando o valor não for mensal, "valor" é o valor unitário. Não repita como insumo o que já está na equipe. Preço de venda, margem, custo operacional, desconto e impostos sobre o faturamento não são insumos: registre-os só nas observações.
+
+FORMATO DA RESPOSTA:
+{
+ "equipe": [{
+  "nome": string (papel ou função na equipe, ex.: "Gerente do Projeto", "Consultor(a) de Monitoramento"; nome de pessoa só se o documento trouxer, depois de " | "),
+  "eixo": um de [${lista(ROTULOS.eixoEquipe)}] ou "" (frente de atuação),
+  "cargo": um de [${lista(ROTULOS.cargo)}] (nível de senioridade; "Consultor Sênior I" = "08. Sênior I", "Gerente II" = "13. Gerente II", especialista = "19. Especialista", RPA sem nível = "21. RPA"),
+  "vinculo": um de [${lista(ROTULOS.vinculo)}],
+  "local": um de [${lista(ROTULOS.local)}] ou "",
+  "qtd_orc": number|null, "meses_orc": number|null, "valor_orc": number|null,
+  "qtd_plan": number|null, "meses_plan": number|null, "valor_plan": number|null,
+  "inicio": string|null (dd/mm/aaaa da entrada prevista, se houver),
+  "fonte": string (documento e aba ou linha)
+ }],
+ "insumos": [{
+  "nome": string (ex.: "Passagens aéreas", "Hospedagem", "Alimentação (diárias)", "Deslocamento aeroportos", "Kit cursista"),
+  "categoria": um de [${lista(ROTULOS.insumo)}],
+  "qtd_orc": number|null, "meses_orc": number|null, "valor_orc": number|null,
+  "qtd_plan": number|null, "meses_plan": number|null, "valor_plan": number|null,
+  "fonte": string
+ }],
+ "checagem": {
+  "total_orcado": number|null (total de custos que o documento de orçamento declara, sem preço de venda),
+  "total_planejado": number|null (total que o planejamento declara),
+  "observacoes": [string] (diferenças entre o total declarado e a soma das linhas, preço de venda, descontos, linhas sem valor)
+ }
+}`;
+  return {
+    system: base(formato),
+    user: `${cabecalho(p, 'orcamento')}\n\nLeia todos os documentos. Se nenhum trouxer orçamento ou dimensionamento, devolva listas vazias e explique nas observações.`,
+    documentos: blocoDocumentos(docs),
+    maxTokens: 16000,
   };
 }

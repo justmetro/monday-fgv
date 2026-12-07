@@ -15,6 +15,12 @@ export const ROTULOS = {
   coleta: ['Relatório', 'Formulário', 'Registro em ata', 'Análise documental', 'Grupo focal'],
   polaridade: ['Quanto mais, melhor', 'Quanto menos, melhor'],
   natureza: ['Privado', 'Municipal', 'Estadual', 'Federal', 'Multissetorial'],
+  // Orçamento: grupos Dimensionamento Equipe e Financeiro (Insumos) do [PLAN] v6
+  cargo: ['01. Estagiário(a)', '02. Júnior I', '03. Júnior II', '04. Júnior III', '05. Pleno I', '06. Pleno II', '07. Pleno III', '08. Sênior I', '09. Sênior II', '10. Sênior III', '11. Sênior IV', '12. Gerente I', '13. Gerente II', '14. Gerente III', '15. Gerente IV', '16. Gerente V', '17. Gerente VI', '18. Gerente VII', '19. Especialista', '20. Bolsista', '21. RPA', '22. Articulador', '23. Outro'],
+  vinculo: ['CLT', 'RPA', 'PJ', 'BOLSISTA', 'BOLSA ESTÁGIO'],
+  eixoEquipe: ['Gestão', 'Produtos', 'Dados', 'Logística', 'Apoio à Gestão', 'Pedagógico', 'Operações', 'Comunicação', 'Fluxo Escolar', 'Gente e Gestão', 'RAPP', 'Formação', 'Mobilização e Engajamento', 'Jurídico'],
+  local: ['Remoto', 'Presencial'],
+  insumo: ['LOGÍSTICA INTERNA', 'LOGÍSTICA DE FORMAÇÃO', 'INSUMOS ESTRATÉGICOS', 'OUTRAS DESPESAS', 'INFRAESTRUTURA FGV'],
   modalidade: ['Presencial', 'Remoto', 'Híbrido'],
   // Rótulos do quadro 09.1 Projetos | Calculadora de Riscos (v3)
   calc: {
@@ -32,5 +38,5 @@ export const ROTULOS = {
 /** Nome de cada etapa no registro do 09.0 e na tela. */
 export const ROTULO_ETAPA = {
   analise: 'Análise', tap: 'TAP', produtos: 'Produtos', eap: 'EAP e Cronograma', riscos: 'Riscos específicos', complemento: 'Riscos da calculadora',
-  indicadores: 'Indicadores', partes: 'Partes Interessadas', calculadora: 'Calculadora de Riscos',
+  indicadores: 'Indicadores', partes: 'Partes Interessadas', calculadora: 'Calculadora de Riscos', orcamento: 'Orçamento',
 } as const;

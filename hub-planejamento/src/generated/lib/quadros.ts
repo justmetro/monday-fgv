@@ -12,7 +12,11 @@ export const C0201 = {
 
 // Colunas do quadro [PLAN] v6 (iguais em todos os quadros criados pelo modelo)
 export const CP = {
-  grupos: { cronograma: 'group_mkx65fxg', produtos: 'group_title', indicador: 'group_mm0gtzbd', medicao: 'group_mm0g8q60', riscos: 'group_mkx6zkd3', partes: 'group_mm0q9sxj' },
+  grupos: { cronograma: 'group_mkx65fxg', produtos: 'group_title', indicador: 'group_mm0gtzbd', medicao: 'group_mm0g8q60', riscos: 'group_mkx6zkd3', partes: 'group_mm0q9sxj', dimensionamento: 'group_mkx6b6sa', financeiro: 'group_mm58zmv8' },
+  // Orçamento (Dimensionamento Equipe e Financeiro (Insumos)): colunas Orç. vêm da precificação, Plan. do planejamento
+  cargo: 'dropdown_mm54x5vf', vinculo: 'dropdown_mm54g45q', eixoEquipe: 'dropdown_mm5439f3', local: 'dropdown_mm548490', statusDim: 'color_mm549gpn',
+  qtdOrc: 'numeric_mm7r3raq', mesesOrc: 'numeric_mm7rgjgf', valorOrc: 'numeric_mm7rpd9r', qtdPlan: 'numeric_mm58nk9x', mesesPlan: 'numeric_mm58gcgc', valorPlan: 'numeric_mm583wdc',
+  inicioPlan: 'date_mm583vc6',
   status: 'status', cronograma: 'timerange_mkx683na', frentes: 'color_mkyfzcfy', eap: '18423546593__dropdown_mm5q2max', produtoRel: 'board_relation_mkx6fhk',
   // Produtos
   codigo: 'text_mkx6zb99', descricao: '18423546593__text_mm5q27ah', meses: '18423546593__text_mm6470ww', valor: 'numeric_mkx6wcm', tipoEntrega: 'dropdown_mm7gtmhy',

@@ -7,7 +7,7 @@ import type { Comparacao, ItemDiff, Situacao, ItemApagar } from '@generated/serv
 import { errorMessage } from '@generated/lib/monday';
 import { Botao, Selo, Aviso, Campo, cx } from '@generated/components/ui';
 
-type EtapaComp = 'produtos' | 'eap' | 'riscos' | 'indicadores' | 'partes';
+type EtapaComp = 'produtos' | 'eap' | 'riscos' | 'indicadores' | 'partes' | 'orcamento';
 type EtapaApagar = EtapaComp | 'calculadora';
 
 const ROTULO: Record<Situacao, string> = { novo: 'Novos', alterado: 'Alterados', ausente: 'Só no quadro', igual: 'Iguais' };

@@ -7,15 +7,15 @@ import { colRuns, agora, ctxOuErro, rodando, setEtapa, tokenIA, type Execucao, t
 import { registrar, produtosResumo } from './gravacao';
 import {
   norm, semNumero, linhasEap, criarLinhasEap, ajustarAbaCronograma, mapaProdutos, valoresProduto, valoresRisco, valoresParte,
-  valoresIndicador, medicoesDe, parteExterna, limparModelo,
-  type Produto, type EapProduto, type Risco, type Parte, type Objetivo, type Indicador, type LinhaEap,
+  valoresIndicador, medicoesDe, parteExterna, limparModelo, valoresEquipe, valoresInsumo, MODELO_INSUMOS,
+  type Orcamento, type Produto, type EapProduto, type Risco, type Parte, type Objetivo, type Indicador, type LinhaEap,
 } from '@generated/lib/gravar';
 import { CP, SUB, criarItens, alterarItens, arquivarItens, itensDosGrupos } from '@generated/lib/quadros';
 import { gql, sleep } from '@generated/lib/monday';
 
-export type EtapaQuadro = 'produtos' | 'eap' | 'riscos' | 'indicadores' | 'partes';
-const ETAPAS_QUADRO = ['produtos', 'eap', 'riscos', 'indicadores', 'partes'] as const;
-const ETAPAS_APAGAR = ['produtos', 'eap', 'riscos', 'indicadores', 'partes', 'calculadora'] as const;
+export type EtapaQuadro = 'produtos' | 'eap' | 'riscos' | 'indicadores' | 'partes' | 'orcamento';
+const ETAPAS_QUADRO = ['produtos', 'eap', 'riscos', 'indicadores', 'partes', 'orcamento'] as const;
+const ETAPAS_APAGAR = ['produtos', 'eap', 'riscos', 'indicadores', 'partes', 'calculadora', 'orcamento'] as const;
 
 export type Situacao = 'novo' | 'igual' | 'alterado' | 'ausente';
 export interface CampoDiff { campo: string; quadro: string; previa: string }
@@ -32,6 +32,7 @@ export interface LinhaP { chave: string; escopo: string; titulo: string; nome: s
 export interface LinhaQ { chave: string; escopo: string; titulo: string; nome: string; itemId: string; nivel?: string; contexto?: string; cols: Record<string, { text?: string | null; value?: string | null; linked_item_ids?: string[] }>; pai?: string; subBoard?: string; legado?: boolean }
 
 const CAMPOS: Record<EtapaQuadro, Campo[]> = {
+  orcamento: [],
   produtos: [
     { id: CP.descricao, nome: 'Descrição' }, { id: CP.meses, nome: 'Meses contratuais' }, { id: CP.valor, nome: 'Valor', numero: true },
     { id: CP.objetivo, nome: 'Objetivo' }, { id: CP.tipoEntrega, nome: 'Tipo de entrega' }, { id: CP.etapaProduto, nome: 'Fase' }, { id: CP.contratual, nome: 'Contratual início e entrega' },
@@ -52,6 +53,17 @@ const CAMPOS: Record<EtapaQuadro, Campo[]> = {
     { id: CP.poder, nome: 'Poder' }, { id: CP.expectativas, nome: 'Expectativas' }, { id: CP.riscosAssoc, nome: 'Riscos associados' },
   ],
 };
+CAMPOS.orcamento = [
+  { id: CP.cargo, nome: 'Cargo' }, { id: CP.vinculo, nome: 'Vínculo' }, { id: CP.eixoEquipe, nome: 'Eixo' }, { id: CP.local, nome: 'Local' }, { id: CP.categoriaInsumo, nome: 'Categoria' },
+  { id: CP.qtdOrc, nome: 'Qtd Orç.', numero: true }, { id: CP.mesesOrc, nome: 'Meses Orç.', numero: true }, { id: CP.valorOrc, nome: 'Valor Base Orç.', numero: true },
+  { id: CP.qtdPlan, nome: 'Qtd Plan.', numero: true }, { id: CP.mesesPlan, nome: 'Meses Plan.', numero: true }, { id: CP.valorPlan, nome: 'Valor Base Plan.', numero: true },
+  { id: CP.inicioPlan, nome: 'Início planejado' },
+];
+/** Chave única por nome: repetições ganham #2, #3… na ordem em que aparecem. */
+function numerar<T extends { chave: string }>(xs: T[]): T[] {
+  const n: Record<string, number> = {};
+  return xs.map((x) => { n[x.chave] = (n[x.chave] ?? 0) + 1; return n[x.chave] > 1 ? { ...x, chave: `${x.chave}#${n[x.chave]}` } : x; });
+}
 const CAMPOS_SUB: Campo[] = [{ id: SUB.cronograma, nome: 'Cronograma planejado' }, { id: SUB.frentes, nome: 'Frente' }];
 
 /** Texto que o monday mostraria para um valor que o hub grava. */
@@ -225,6 +237,23 @@ async function montar(run: Execucao, etapa: EtapaQuadro): Promise<Montado> {
     return { ps, qs, campos, avisos };
   }
 
+  if (etapa === 'orcamento') {
+    const o = res<Orcamento>(run, 'orcamento');
+    const ps: LinhaP[] = numerar([
+      ...(o?.equipe ?? []).filter((l) => l.incluir !== false && l.nome).map((l) => ({ chave: `Equipe|${norm(l.nome)}`, escopo: 'Equipe', titulo: l.nome, nome: l.nome, nivel: 'Equipe', contexto: l.cargo, valores: valoresEquipe(l) })),
+      ...(o?.insumos ?? []).filter((l) => l.incluir !== false && l.nome).map((l) => ({ chave: `Insumo|${norm(l.nome)}`, escopo: 'Insumo', titulo: l.nome, nome: l.nome, nivel: 'Insumo', contexto: l.categoria, valores: valoresInsumo(l) })),
+    ]);
+    const hub = new Set(run.etapas.orcamento?.itensQuadro ?? []);
+    const its = await itensDosGrupos(boardId, [CP.grupos.dimensionamento, CP.grupos.financeiro], cols);
+    const modelo = (it: { id: string; name: string; group: string }) => !hub.has(it.id) && (it.group === CP.grupos.dimensionamento ? /^VAGA \d+$/i : MODELO_INSUMOS).test(it.name.trim());
+    const qs: LinhaQ[] = numerar(its.filter((it) => !modelo(it)).map((it) => {
+      const esc = it.group === CP.grupos.dimensionamento ? 'Equipe' : 'Insumo';
+      return { chave: `${esc}|${norm(it.name)}`, escopo: esc, titulo: it.name, nome: it.name, itemId: it.id, nivel: esc, contexto: String(it.cols[esc === 'Equipe' ? CP.cargo : CP.categoriaInsumo]?.text ?? ''), cols: it.cols };
+    }));
+    avisos.push('Os exemplos do modelo (VAGA 1, INSUMOS DE EVENTOS, Passagem aérea totais…) ficam fora da comparação e são arquivados ao adicionar.');
+    return { ps, qs, campos, avisos };
+  }
+
   // indicadores
   const objetivos = res<{ objetivos: Objetivo[] }>(run, 'indicadores')?.objetivos ?? [];
   const ps: LinhaP[] = [];
@@ -329,7 +358,7 @@ async function aplicar(run: Execucao, etapa: EtapaQuadro, escolha: { adicionar: 
     const principais = alterados.filter((x) => !x.q.subBoard);
     const subs = alterados.filter((x) => x.q.subBoard);
     // Não mexe em status nem responsável de item que já existe (podem ter sido ajustados à mão).
-    const semStatus = (v: Record<string, unknown>) => { const { person: _p, [CP.status]: _s, [SUB.status]: _ss, [CP.statusMed]: _m, ...r } = v as any; return r; };
+    const semStatus = (v: Record<string, unknown>) => { const { person: _p, [CP.status]: _s, [SUB.status]: _ss, [CP.statusMed]: _m, [CP.statusDim]: _d, ...r } = v as any; return r; };
     const novoNome = (p: LinhaP, q: LinhaQ) => {
       if (iguais(p.titulo, q.titulo)) return {};
       const pre = prefixo(q.nome).trimEnd();
@@ -357,6 +386,12 @@ async function aplicar(run: Execucao, etapa: EtapaQuadro, escolha: { adicionar: 
       let n = Math.max(0, ...usados);
       await limparModelo(boardId, CP.grupos.riscos);
       criados.push(...await criarItens(boardId, CP.grupos.riscos, novos.map((p) => ({ nome: `RISCO ${String(++n).padStart(2, '0')} | ${p.titulo}`, valores: p.valores }))));
+    } else if (etapa === 'orcamento') {
+      await limparModelo(boardId, CP.grupos.dimensionamento);
+      await limparModelo(boardId, CP.grupos.financeiro);
+      const eq = novos.filter((p) => p.escopo === 'Equipe'), ins = novos.filter((p) => p.escopo === 'Insumo');
+      criados.push(...await criarItens(boardId, CP.grupos.dimensionamento, eq.map((p) => ({ nome: p.nome, valores: p.valores })), undefined, true));
+      criados.push(...await criarItens(boardId, CP.grupos.financeiro, ins.map((p) => ({ nome: p.nome, valores: p.valores })), undefined, true));
     } else if (etapa === 'partes') {
       await limparModelo(boardId, CP.grupos.partes);
       criados.push(...await criarItens(boardId, CP.grupos.partes, novos.map((p) => ({ nome: p.nome, valores: p.valores }))));

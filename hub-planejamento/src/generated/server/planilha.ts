@@ -6,9 +6,9 @@ import { randomUUID } from 'node:crypto';
 import * as XLSX from 'xlsx';
 import { mongo } from '../../../server/mongo';
 import { colRuns, agora, ctxOuErro, setEtapa, type Execucao, type Etapa, type EstadoEtapa } from './hub';
-import type { Produto, EapProduto, Risco, Parte, Objetivo, Kr, Indicador } from '@generated/lib/gravar';
+import type { Produto, EapProduto, Risco, Parte, Objetivo, Kr, Indicador, Orcamento } from '@generated/lib/gravar';
 
-const ETAPAS_PLANILHA: Etapa[] = ['analise', 'produtos', 'eap', 'riscos', 'complemento', 'indicadores', 'partes'];
+const ETAPAS_PLANILHA: Etapa[] = ['analise', 'produtos', 'eap', 'riscos', 'complemento', 'indicadores', 'partes', 'orcamento'];
 interface Arquivo { _id: string; nome: string; base64: string; criadoEm: string; userId: string }
 const colArquivos = async () => (await mongo()).collection<Arquivo>('hub_arquivos');
 
@@ -161,7 +161,20 @@ const lerParte = (r: Linha): Parte => ({
 });
 
 // ---------- Montagem da planilha ----------
-const ABA = { leia: 'Leia-me', analise: 'Análise e TAP', pend: 'Pendências', produtos: 'Produtos', eap: 'Cronograma', riscos: 'Riscos', comp: 'Riscos da calculadora', ind: 'Indicadores', partes: 'Partes interessadas', dados: '_dados' };
+const ABA = { leia: 'Leia-me', analise: 'Análise e TAP', pend: 'Pendências', produtos: 'Produtos', eap: 'Cronograma', riscos: 'Riscos', comp: 'Riscos da calculadora', ind: 'Indicadores', partes: 'Partes interessadas', orc: 'Orçamento', dados: '_dados' };
+
+const COLS_ORC = ['Grupo', 'Nome', 'Eixo ou categoria', 'Cargo', 'Vínculo', 'Local', 'Qtd Orç.', 'Meses Orç.', 'Valor Base Orç.', 'Qtd Plan.', 'Meses Plan.', 'Valor Base Plan.', 'Início', 'Fonte', 'Incluir'];
+
+function lerOrcamento(rows: Linha[], base: any): Orcamento {
+  const t = (v: unknown) => String(v ?? '').trim();
+  const nums = (r: Linha) => ({ qtd_orc: num(r['Qtd Orç.']), meses_orc: num(r['Meses Orç.']), valor_orc: num(r['Valor Base Orç.']), qtd_plan: num(r['Qtd Plan.']), meses_plan: num(r['Meses Plan.']), valor_plan: num(r['Valor Base Plan.']) });
+  const doGrupo = (g: string) => rows.filter((r) => t(r['Grupo']).toLowerCase().startsWith(g) && t(r['Nome']));
+  return {
+    ...(base ?? {}),
+    equipe: doGrupo('equipe').map((r) => ({ nome: t(r['Nome']), eixo: t(r['Eixo ou categoria']), cargo: t(r['Cargo']), vinculo: t(r['Vínculo']), local: t(r['Local']), ...nums(r), inicio: t(r['Início']) || null, fonte: t(r['Fonte']), incluir: sim(r['Incluir']) })),
+    insumos: doGrupo('insumo').map((r) => ({ nome: t(r['Nome']), categoria: t(r['Eixo ou categoria']), ...nums(r), fonte: t(r['Fonte']), incluir: sim(r['Incluir']) })),
+  };
+}
 
 function folha(rows: Linha[], cabecalho: string[]) {
   const ws = XLSX.utils.json_to_sheet(rows, { header: cabecalho });
@@ -196,6 +209,14 @@ export function montarPlanilha(run: Execucao) {
     XLSX.utils.book_append_sheet(wb, folha(rows, ['Objetivo', 'Tipo', 'Nome', 'Descrição', 'Forma de cálculo', 'Meta', 'Unidade', 'Polaridade', 'Temporalidade', 'Coleta', 'Medições (dias)', 'Produtos', 'Referência']), ABA.ind);
   }
   if (r('partes')) XLSX.utils.book_append_sheet(wb, folha((r('partes').partes ?? []).map(parteLinha), ['Nome', 'Cargo do cliente', 'Área', 'Classe', 'Papel', 'Interesse', 'Poder', 'Expectativas', 'Riscos associados', 'Incluir']), ABA.partes);
+  if (r('orcamento')) {
+    const o = r('orcamento') as Orcamento;
+    const rows: Linha[] = [
+      ...(o.equipe ?? []).map((l) => ({ Grupo: 'Equipe', Nome: l.nome, 'Eixo ou categoria': l.eixo, Cargo: l.cargo, Vínculo: l.vinculo, Local: l.local, 'Qtd Orç.': l.qtd_orc, 'Meses Orç.': l.meses_orc, 'Valor Base Orç.': l.valor_orc, 'Qtd Plan.': l.qtd_plan, 'Meses Plan.': l.meses_plan, 'Valor Base Plan.': l.valor_plan, Início: l.inicio ?? '', Fonte: l.fonte, Incluir: l.incluir === false ? 'não' : 'sim' })),
+      ...(o.insumos ?? []).map((l) => ({ Grupo: 'Insumo', Nome: l.nome, 'Eixo ou categoria': l.categoria, Cargo: '', Vínculo: '', Local: '', 'Qtd Orç.': l.qtd_orc, 'Meses Orç.': l.meses_orc, 'Valor Base Orç.': l.valor_orc, 'Qtd Plan.': l.qtd_plan, 'Meses Plan.': l.meses_plan, 'Valor Base Plan.': l.valor_plan, Início: '', Fonte: l.fonte, Incluir: l.incluir === false ? 'não' : 'sim' })),
+    ];
+    XLSX.utils.book_append_sheet(wb, folha(rows, COLS_ORC), ABA.orc);
+  }
   // JSON completo em pedaços (limite de 32 mil caracteres por célula), numa aba oculta.
   const json = JSON.stringify({ itemId: run.itemId, etapas: Object.fromEntries(ETAPAS_PLANILHA.map((e) => [e, r(e) ?? null])) });
   const pedacos: string[][] = [];
@@ -262,6 +283,9 @@ export function lerPlanilha(buf: Buffer, run: Execucao, etapas?: string[]) {
   if (quer('indicadores') && ind) { const x = lerIndicadores(ind); avisos.push(...x.avisos); novos.indicadores = { ...(b('indicadores') ?? {}), objetivos: x.objetivos }; }
   const pa = aba(ABA.partes);
   if (quer('partes') && pa) novos.partes = { ...(b('partes') ?? {}), partes: pa.map(lerParte).filter((p) => p.nome) };
+
+  const orc = aba(ABA.orc);
+  if (quer('orcamento') && orc) novos.orcamento = lerOrcamento(orc, b('orcamento'));
 
   return { novos, avisos };
 }

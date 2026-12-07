@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
-import { Upload, FileText, X, Loader2, Trash2 } from 'lucide-react';
+import { Upload, FileText, X, Loader2, Trash2, LayoutGrid } from 'lucide-react';
 import { useHub } from '@generated/lib/estado';
-import { lerArquivo, adivinharTipo, paraBase64, TIPOS_DOC, type DocLocal } from '@generated/lib/documentos';
-import { salvarDocumentos, anexarDocumento, ajustarDocumentos } from '@generated/server/hub';
+import { lerArquivo, adivinharTipo, paraBase64, TIPOS_DOC, ACEITOS, type DocLocal } from '@generated/lib/documentos';
+import { salvarDocumentos, anexarDocumento, ajustarDocumentos, importarQuadroAnterior } from '@generated/server/hub';
 import { C0201 } from '@generated/lib/quadros';
 import { errorMessage } from '@generated/lib/monday';
-import { Botao, Cartao, Aviso, Escolha, Progresso } from '@generated/components/ui';
+import { Botao, Cartao, Aviso, Escolha, Progresso, Campo } from '@generated/components/ui';
 
 export function EtapaDocumentos({ onPronto }: { onPronto: () => void }) {
   const { projeto, run, recarregar } = useHub();
@@ -19,7 +19,21 @@ export function EtapaDocumentos({ onPronto }: { onPronto: () => void }) {
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const [removendo, setRemovendo] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const [linkAnterior, setLinkAnterior] = useState('');
+  const [lendoQuadro, setLendoQuadro] = useState(false);
   if (!projeto || !run) return null;
+  const aditivo = !!run.contexto.aditivo;
+
+  // Aditivo: o [PLAN] ou o quadro de indicadores do ciclo anterior entra como documento "Planejamento anterior".
+  const lerQuadroAnterior = async () => {
+    setLendoQuadro(true); setErro(''); setOk('');
+    try {
+      const r: any = await importarQuadroAnterior({ data: { runId: run._id, url: linkAnterior.trim() } });
+      await recarregar();
+      setOk(`Quadro lido: ${r.nome} (${r.itens} itens) entrou como Planejamento anterior.`);
+      setLinkAnterior('');
+    } catch (e) { setErro(errorMessage(e)); } finally { setLendoQuadro(false); }
+  };
 
   const adicionar = (files: FileList | File[]) => {
     const novos: DocLocal[] = Array.from(files).map((f) => ({ chave: `${f.name}-${f.size}-${Math.random()}`, arquivo: f, nome: f.name, tipo: adivinharTipo(f.name), estado: 'lendo', texto: '', paginas: 0 }));
@@ -77,7 +91,18 @@ export function EtapaDocumentos({ onPronto }: { onPronto: () => void }) {
     <div className="space-y-4">
       <Cartao className="p-4 space-y-3">
         <h2 className="text-[15px] font-semibold">2. Documentos de pactuação</h2>
-        <p className="text-[13px] text-muted-foreground">Envie o TR, a proposta, o contrato e os anexos (normalmente baixados do SGI). O texto é lido aqui no navegador e vai para a IA. A ordem de prioridade entre documentos é TR, contrato, proposta, minuta e demais anexos.</p>
+        <p className="text-[13px] text-muted-foreground">Envie o TR, a proposta, o contrato e os anexos (normalmente baixados do SGI). O texto é lido aqui no navegador e vai para a IA. A ordem de prioridade entre documentos é TR, contrato, proposta, minuta e demais anexos. A planilha de orçamento (tipo Orçamento) alimenta a etapa Orçamento.</p>
+        {aditivo && (
+          <div className="rounded-xl border border-border/60 p-3 space-y-2">
+            <div className="text-[13px] font-medium">Aditivo: base do ciclo anterior</div>
+            <p className="text-[12.5px] text-muted-foreground">Envie o termo aditivo, o contrato original e a planilha de planejamento do ciclo anterior (tipo Planejamento anterior, em .xlsx). Se o ciclo anterior estiver na monday, cole aqui o link do [PLAN] ou do quadro de indicadores: o hub lê os grupos e guarda como documento.</p>
+            <div className="flex items-center gap-2">
+              <LayoutGrid className="h-4 w-4 text-muted-foreground shrink-0" />
+              <Campo className="flex-1" placeholder="https://fgvdgpe-projetos.monday.com/boards/…" value={linkAnterior} onChange={(e) => setLinkAnterior(e.target.value)} />
+              <Botao onClick={lerQuadroAnterior} carregando={lendoQuadro} disabled={!linkAnterior.trim()}>Ler quadro</Botao>
+            </div>
+          </div>
+        )}
         {run.docs.length > 0 && (
           <div className="rounded-xl bg-muted/60 p-3 space-y-1.5">
             <div className="flex items-center gap-2">
@@ -104,8 +129,8 @@ export function EtapaDocumentos({ onPronto }: { onPronto: () => void }) {
           onClick={() => input.current?.click()}
           className={`cursor-pointer rounded-2xl border-2 border-dashed p-8 text-center transition ${arrastando ? 'border-primary bg-accent' : 'border-border hover:bg-muted/50'}`}>
           <Upload className="h-6 w-6 mx-auto text-muted-foreground" />
-          <div className="mt-2 text-[13px]">Arraste os arquivos aqui ou clique para escolher (PDF, DOCX ou TXT)</div>
-          <input ref={input} type="file" multiple accept=".pdf,.docx,.txt,.md" className="hidden" onChange={(e) => e.target.files && adicionar(e.target.files)} />
+          <div className="mt-2 text-[13px]">Arraste os arquivos aqui ou clique para escolher (PDF, DOCX, XLSX, CSV, PPTX ou TXT)</div>
+          <input ref={input} type="file" multiple accept={ACEITOS} className="hidden" onChange={(e) => e.target.files && adicionar(e.target.files)} />
         </div>
         {docs.length > 0 && (
           <div className="divide-y divide-border/60 rounded-xl border border-border/60">

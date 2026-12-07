@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Moon, Sun, Search, RefreshCw, Plus, ExternalLink, Check, CircleDashed, Loader2, AlertTriangle, KeyRound, Download, Upload, Sparkles, Trash2 } from 'lucide-react';
+import { Moon, Sun, Search, RefreshCw, Plus, ExternalLink, Check, CircleDashed, Loader2, AlertTriangle, KeyRound, Download, Upload, Sparkles, Trash2, FilePlus2 } from 'lucide-react';
 import { mondayClient } from '@/context/MondayContextProvider';
 import { listarProjetos, ehAtivo, type Projeto } from '@generated/lib/quadros';
 import { errorMessage } from '@generated/lib/monday';
@@ -21,8 +21,9 @@ import { EtapaEap } from '@generated/components/EtapaEap';
 import { EtapaRiscos } from '@generated/components/EtapaRiscos';
 import { EtapaIndicadores } from '@generated/components/EtapaIndicadores';
 import { EtapaPartes } from '@generated/components/EtapaPartes';
+import { EtapaOrcamento } from '@generated/components/EtapaOrcamento';
 
-type Aba = 'quadro' | 'documentos' | 'analise' | 'produtos' | 'eap' | 'riscos' | 'indicadores' | 'partes';
+type Aba = 'quadro' | 'documentos' | 'analise' | 'produtos' | 'eap' | 'riscos' | 'indicadores' | 'partes' | 'orcamento';
 const ABAS: { id: Aba; nome: string; etapas: Etapa[] }[] = [
   { id: 'quadro', nome: 'Quadro', etapas: [] },
   { id: 'documentos', nome: 'Documentos', etapas: [] },
@@ -32,6 +33,7 @@ const ABAS: { id: Aba; nome: string; etapas: Etapa[] }[] = [
   { id: 'riscos', nome: 'Riscos', etapas: ['riscos', 'complemento'] },
   { id: 'indicadores', nome: 'Indicadores', etapas: ['indicadores'] },
   { id: 'partes', nome: 'Partes Interessadas', etapas: ['partes'] },
+  { id: 'orcamento', nome: 'Orçamento', etapas: ['orcamento'] },
 ];
 
 function lerTema(): 'claro' | 'escuro' {
@@ -277,6 +279,7 @@ export default function App() {
                   <div className="mt-1.5 flex flex-wrap gap-1.5 text-[12px]">
                     <Selo>{projeto.status}</Selo>
                     {projeto.eixo && <Selo tom="azul">{projeto.eixo}</Selo>}
+                    {run?.contexto.aditivo && <Selo tom="aviso">Aditivo</Selo>}
                     {projeto.focal && <Selo>Ponto focal: {projeto.focal}</Selo>}
                     {run?.boardUrl && <a href={run.boardUrl} target="_blank" rel="noreferrer"><Selo tom="ok">Quadro [PLAN] <ExternalLink className="h-3 w-3" /></Selo></a>}
                   </div>
@@ -309,6 +312,13 @@ export default function App() {
                       {MODELOS.filter((m) => m.id !== run.modelo).map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
                     </select>
                   </label>
+                )}
+                {run && (
+                  <button title={run.contexto.aditivo ? 'Planejamento de termo aditivo: a IA usa o contrato original e o planejamento anterior como base e planeja só o período do aditivo. Clique para desligar.' : 'Clique se este planejamento for de um termo aditivo (prorrogação com valor e produtos novos).'}
+                    onClick={async () => setRun((await atualizarExecucao({ data: { runId: run._id, aditivo: !run.contexto.aditivo } })) as Execucao)}
+                    className={cx('inline-flex items-center gap-1.5 rounded-lg px-2.5 h-8 text-[12.5px] border transition', run.contexto.aditivo ? 'bg-foreground text-background border-foreground font-medium' : 'border-input text-muted-foreground hover:text-foreground')}>
+                    <FilePlus2 className="h-4 w-4" /> Aditivo{run.contexto.aditivo ? ': sim' : ''}
+                  </button>
                 )}
                 {run && (
                   <Botao className="whitespace-nowrap" variante="primario" onClick={() => tudo()} carregando={disparando} disabled={!run.docs?.length || !!run.tudo?.ativo}
@@ -374,6 +384,7 @@ export default function App() {
               {aba === 'riscos' && <EtapaRiscos />}
               {aba === 'indicadores' && <EtapaIndicadores />}
               {aba === 'partes' && <EtapaPartes />}
+              {aba === 'orcamento' && <EtapaOrcamento />}
             </HubProvider>
           )}
           {run && <div className="text-[11.5px] text-muted-foreground text-right">Custos de IA desta execução: <span className="num">{(Object.keys(ROTULO_ETAPA) as Etapa[]).reduce((s, e) => s + (run.etapas?.[e]?.custo ?? 0), 0).toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })}</span></div>}

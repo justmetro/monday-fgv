@@ -8,14 +8,15 @@ import {
   type Execucao, type Etapa,
 } from './hub';
 import {
-  gravarProdutos, mapaProdutos, gravarEap, gravarRiscosIA, gravarPartes, gravarIndicadores, limparModelo,
-  type Produto, type EapProduto, type Risco, type Parte, type Objetivo,
+  gravarProdutos, mapaProdutos, gravarEap, gravarRiscosIA, gravarPartes, gravarIndicadores, gravarOrcamento, limparModelo,
+  type Produto, type EapProduto, type Risco, type Parte, type Objetivo, type Orcamento,
 } from '@generated/lib/gravar';
 import { prepararProjetoCalc, rodarCalculadora, enviarAoPlanejamento, riscosDoQuadro, aplicarComplemento, type Caracteristicas, type Complemento } from '@generated/lib/calc';
 import { CP, registrarNoHub, itensDosGrupos } from '@generated/lib/quadros';
+import { MODELO_INSUMOS } from '@generated/lib/gravar';
 import { ROTULO_ETAPA } from '@generated/lib/rotulos';
 
-const ACOES = ['produtos', 'eap', 'riscos', 'partes', 'indicadores', 'complemento', 'calculadora'] as const;
+const ACOES = ['produtos', 'eap', 'riscos', 'partes', 'indicadores', 'complemento', 'calculadora', 'orcamento'] as const;
 type Acao = (typeof ACOES)[number];
 
 const res = <T,>(run: Execucao, e: Etapa) => run.etapas[e]?.resultado as T | undefined;
@@ -81,6 +82,15 @@ async function executar(run: Execucao, acao: Acao, userId: string, prog: (m: str
       if (ja) throw new Error(DUPLICARIA(ja));
       const out = await gravarIndicadores(boardId, r.objetivos, inicio, prog);
       return { resumo: `${out.indicadores} indicadores (KRs e KPIs) e ${out.medicoes} medições criados`, ids: out.ids };
+    }
+    case 'orcamento': {
+      const r = res<Orcamento>(run, 'orcamento');
+      if (!r?.equipe?.length && !r?.insumos?.length) throw new Error('Não há orçamento para gravar.');
+      const naoModelo = (nome: string) => !/^VAGA \d+$/i.test(nome.trim()) && !MODELO_INSUMOS.test(nome.trim());
+      const ja = (await itensDosGrupos(boardId, [CP.grupos.dimensionamento, CP.grupos.financeiro], [])).filter((it) => naoModelo(it.name)).length;
+      if (ja) throw new Error(DUPLICARIA(ja));
+      const out = await gravarOrcamento(boardId, r, prog);
+      return { resumo: `${out.equipe} vagas no Dimensionamento Equipe e ${out.insumos} insumos no Financeiro (Insumos)`, ids: out.ids };
     }
     case 'complemento': {
       const r = res<{ riscos: Complemento[] }>(run, 'complemento');

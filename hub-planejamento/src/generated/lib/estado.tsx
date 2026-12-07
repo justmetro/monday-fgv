@@ -12,7 +12,7 @@ interface Ctx {
   userId: string;
   setRun: (r: Execucao | null) => void;
   recarregar: () => Promise<void>;
-  atualizar: (p: { boardId?: string; boardUrl?: string; hubItemId?: string; modelo?: string; modeloReserva?: string; inicioExecucao?: string | null; diasVigencia?: number | null }) => Promise<void>;
+  atualizar: (p: { boardId?: string; boardUrl?: string; hubItemId?: string; modelo?: string; modeloReserva?: string; inicioExecucao?: string | null; diasVigencia?: number | null; aditivo?: boolean }) => Promise<void>;
   etapa: (e: Etapa) => EstadoEtapa;
   gerar: (e: Exclude<Etapa, 'tap'>, entrada?: unknown) => Promise<void>;
   /** Continua uma geração que parou (ex.: IA sem crédito), opcionalmente com outra IA. */
@@ -22,7 +22,7 @@ interface Ctx {
   gravarQuadro: (e: AcaoGravar) => Promise<void>;
 }
 
-export type AcaoGravar = 'produtos' | 'eap' | 'riscos' | 'partes' | 'indicadores' | 'complemento' | 'calculadora';
+export type AcaoGravar = 'produtos' | 'eap' | 'riscos' | 'partes' | 'indicadores' | 'complemento' | 'calculadora' | 'orcamento';
 
 const C = createContext<Ctx | null>(null);
 export const useHub = () => {

@@ -10,7 +10,7 @@ import { B_PROJ, B_RISCOS } from '@generated/lib/engineData';
 
 // ---------- Gerar tudo ----------
 
-type EtapaIA = 'analise' | 'produtos' | 'eap' | 'riscos' | 'indicadores' | 'partes';
+type EtapaIA = 'analise' | 'produtos' | 'eap' | 'riscos' | 'indicadores' | 'partes' | 'orcamento';
 const PRONTA = (s?: string) => s === 'pronta' || s === 'gravada';
 
 export interface EstadoTudo { ativo: boolean; inicio: string; fim?: string; etapas: EtapaIA[]; puladas: EtapaIA[]; falhas: string[]; userId: string }
@@ -42,7 +42,9 @@ export const gerarTudo = createServerFn()
     const chave = `${run0._id}:tudo`;
     if (rodando.has(chave)) return { iniciada: false, motivo: 'Já está gerando tudo.' };
 
-    const todas: EtapaIA[] = ['analise', 'produtos', 'eap', 'riscos', 'indicadores', 'partes'];
+    // Orçamento só entra quando há documento de orçamento ou de planejamento anterior.
+    const temOrc = (run0.docs ?? []).some((d) => d.tipo === 'Orçamento' || d.tipo === 'Planejamento anterior');
+    const todas: EtapaIA[] = ['analise', 'produtos', 'eap', 'riscos', 'indicadores', 'partes', ...(temOrc ? ['orcamento' as EtapaIA] : [])];
     const precisa = (r: Execucao, e: EtapaIA) => {
       const st = r.etapas[e]?.status;
       if (st === 'gravada') return false;
@@ -72,6 +74,7 @@ export const gerarTudo = createServerFn()
     const job = (async () => {
       const ondaProdutos = (async () => { await espera('produtos'); await rodar('produtos'); })();
       const analise = (async () => { await espera('analise'); await rodar('analise'); })();
+      const orcamento = (async () => { await espera('orcamento'); await rodar('orcamento'); })();
       await ondaProdutos;
       const temProdutos = PRONTA((await lerRun(run0._id)).etapas.produtos?.status);
       let ramos: Promise<void>[] = [];
@@ -89,7 +92,7 @@ export const gerarTudo = createServerFn()
         for (const e of ['eap', 'riscos', 'indicadores'] as EtapaIA[]) if (alvo.includes(e)) falhas.push(`${e}: não gerada porque os Produtos falharam`);
         ramos = [rodar('partes', { riscos: [] })];
       }
-      await Promise.all([analise, ...ramos]);
+      await Promise.all([analise, orcamento, ...ramos]);
     })()
       .catch((e) => { falhas.push(e instanceof Error ? e.message : String(e)); })
       .finally(async () => {
