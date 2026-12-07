@@ -9,6 +9,7 @@ import { type Etapa, type Farol, etapasDe, severidade, proximoPrazo } from '@gen
 import { ChevronRight } from 'lucide-react';
 import { FarolChip, FAROL_META, Panel, EmptyState, StatusPill, InfoDica, useAberto } from '@generated/components/ui-bits';
 import { isInativo } from '@generated/lib/board-options';
+import { ResumoRelatorio } from '@generated/components/ResumoRelatorio';
 
 type Filtro = 'todos' | 'atrasado' | 'vence';
 const PAGE = 60;
@@ -61,7 +62,8 @@ function EtapaCell({ e }: { e: Etapa }) {
   );
 }
 
-export function PrazosTab({ items, onOpen }: { items: Projeto[]; onOpen: (p: Projeto) => void }) {
+export function PrazosTab({ items, esteira, concluidos, onOpen }: { items: Projeto[]; esteira: Projeto[]; concluidos: Projeto[]; onOpen: (p: Projeto) => void }) {
+  const [visao, setVisao] = useState<'farois' | 'relatorio'>('farois');
   const [filtro, setFiltro] = useState<Filtro>('todos');
   const [visiveis, setVisiveis] = useState(PAGE);
   const abAss = useAberto('prazos:assinados');
@@ -105,8 +107,24 @@ export function PrazosTab({ items, onOpen }: { items: Projeto[]; onOpen: (p: Pro
   const abertas = grupos.flatMap((g) => (g.ab.aberto ? g.linhas.map((l) => ({ l, g })) : []));
   const mostradas = new Set(abertas.slice(0, visiveis).map((x) => x.l.p.id));
 
+  const trocaVisao = (
+    <fieldset className="m-0 flex w-fit items-center gap-0.5 rounded-[var(--radius-md)] border border-border bg-card p-0.5">
+      <legend className="sr-only">Visão</legend>
+      {([['farois', 'Faróis e prazos'], ['relatorio', 'Resumo para o relatório mensal']] as const).map(([k, l]) => (
+        <button key={k} type="button" aria-pressed={visao === k} onClick={() => setVisao(k)}
+          className={cn('h-11 rounded-[var(--radius-sm)] px-2.5 text-[13px] transition-colors duration-150 md:h-7', visao === k ? 'bg-[hsl(var(--surface-3))] text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+          {l}
+        </button>
+      ))}
+    </fieldset>
+  );
+
+  if (visao === 'relatorio') {
+    return <div className="flex flex-col gap-4">{trocaVisao}<ResumoRelatorio esteira={esteira} concluidos={concluidos} avanco={avanco} /></div>;
+  }
+
   if (!items.length) {
-    return <EmptyState title="Nenhum projeto para listar" hint="Os farois aparecem aqui assim que houver projetos no escopo dos filtros." />;
+    return <div className="flex flex-col gap-4">{trocaVisao}<EmptyState title="Nenhum projeto para listar" hint="Os farois aparecem aqui assim que houver projetos no escopo dos filtros." /></div>;
   }
 
   const seg = (k: Filtro, label: string, n?: number) => (
@@ -129,6 +147,7 @@ export function PrazosTab({ items, onOpen }: { items: Projeto[]; onOpen: (p: Pro
 
   return (
     <div className="flex flex-col gap-4">
+      {trocaVisao}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
           {(Object.keys(FAROL_META) as Farol[]).map((f) => (

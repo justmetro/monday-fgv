@@ -4,20 +4,21 @@ import getServerApiClient from '@api/api-client.server';
 import { BOARD_ID } from '@generated/lib/links';
 
 /** Avanço do planejamento pelos subitens: Concluído ÷ (subitens − Despriorizado). */
-export interface Avanco { concluidos: number; total: number; pct: number | null }
+export interface Avanco { concluidos: number; total: number; pct: number | null; pendentes: string[] }
 
-type PaginaSub = { items: { id: string; subitems: { column_values: { text: string | null }[] }[] | null }[]; cursor: string | null };
-const CAMPOS_SUB = 'cursor items { id subitems { column_values(ids: ["status"]) { text } } }';
+type PaginaSub = { items: { id: string; subitems: { name: string; column_values: { text: string | null }[] }[] | null }[]; cursor: string | null };
+const CAMPOS_SUB = 'cursor items { id subitems { name column_values(ids: ["status"]) { text } } }';
 
 async function lerAvanco(): Promise<Map<string, Avanco>> {
   const { client } = await getServerApiClient();
   const mapa = new Map<string, Avanco>();
   const somar = (pg: PaginaSub | undefined) => {
     for (const it of pg?.items ?? []) {
-      const st = (it.subitems ?? []).map((s) => (s.column_values[0]?.text ?? '').trim());
-      const validos = st.filter((t) => t !== 'Despriorizado');
-      const concluidos = validos.filter((t) => t === 'Concluído').length;
-      mapa.set(String(it.id), { concluidos, total: validos.length, pct: validos.length ? Math.round((concluidos / validos.length) * 100) : null });
+      const subs = (it.subitems ?? []).map((s) => ({ nome: (s.name ?? '').trim(), st: (s.column_values[0]?.text ?? '').trim() }));
+      const validos = subs.filter((x) => x.st !== 'Despriorizado');
+      const concluidos = validos.filter((x) => x.st === 'Concluído').length;
+      const pendentes = validos.filter((x) => x.st !== 'Concluído').map((x) => x.nome).filter(Boolean);
+      mapa.set(String(it.id), { concluidos, total: validos.length, pct: validos.length ? Math.round((concluidos / validos.length) * 100) : null, pendentes });
     }
   };
   const r = await client.request<{ boards: { items_page: PaginaSub }[] }>(

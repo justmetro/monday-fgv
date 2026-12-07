@@ -329,7 +329,7 @@ export default function App() {
               </div>
             )}
             {aba === 'geral' && <OverviewTab items={items} concluidos={concluidos} mostrar={{ 'Novo Cadastro - 30 a 45 dias': filtros.includeNovo30, 'Novo Cadastro - 45 a 60 dias': filtros.includeNovo45, Pausado: filtros.includePausado }} opcoesStatus={edicao.res?.opts.statusPlanejamento ?? OPT.statusPlanejamento} salvar={salvar} baseSnapshot={baseSnapshot} periodo={periodo} resAcum={resAcum} />}
-            {aba === 'prazos' && <PrazosTab items={itemsPrazos} onOpen={setAberto} />}
+            {aba === 'prazos' && <PrazosTab items={itemsPrazos} esteira={itemsFuturo} concluidos={concluidos} onOpen={setAberto} />}
             {aba === 'financeiro' && <FinanceiroTab items={itemsFin} resAcum={resAcum} onOpen={setAberto} />}
             {aba === 'sgi' && <StatusSgiTab items={itemsSgi} opcoes={(edicao.res?.opts.statusSgi ?? OPT.statusSgi).filter((o) => o !== 'Despriorizado')} onOpen={setAberto} salvar={salvar} />}
             {aba === 'alocacao' && (
