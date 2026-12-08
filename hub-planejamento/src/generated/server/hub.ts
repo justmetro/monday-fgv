@@ -15,6 +15,7 @@ import {
   type ContextoProjeto, type DocTexto, type ProdutoResumo, type RiscoQuadro, type Prompt,
 } from './prompts';
 import { escreverTap, type DadosTap } from './tap';
+import { mapaIndicadores } from './mapaIndicadores';
 import { normalizarEap, type EapProduto } from '@generated/lib/gravar';
 
 export type Etapa = 'analise' | 'produtos' | 'eap' | 'riscos' | 'partes' | 'indicadores' | 'complemento' | 'tap' | 'calculadora' | 'orcamento';
@@ -320,9 +321,10 @@ async function executarEtapa(run: Execucao, etapa: Etapa, entrada: z.infer<typeo
     await setEtapa(run._id, etapa, { progresso: 'Lendo indicadores de planejamentos anteriores…' });
     const base = await baseIndicadores().catch((e) => { console.error('[base indicadores]', e); return null; });
     const refs = base ? referenciasIndicadores(base.itens, p.eixo02 ?? '') : { texto: '', usados: 0 };
-    await setEtapa(run._id, etapa, { progresso: `Gerando OKRs com ${refs.usados} indicadores de referência…` });
-    const r = await ia(promptIndicadores(p, docs, produtos, refs.texto)); somar(r);
-    resultado = { ...(r.data as object), base: base ? { indicadores: base.itens.length, projetos: base.projetos, usados: refs.usados, em: base.em } : null };
+    const mapa = await mapaIndicadores().catch((e) => { console.error('[mapa indicadores]', e); return { texto: '', total: 0 }; });
+    await setEtapa(run._id, etapa, { progresso: `Gerando OKRs com o mapa estratégico (${mapa.total} indicadores) e ${refs.usados} indicadores de referência…` });
+    const r = await ia(promptIndicadores(p, docs, produtos, refs.texto, mapa.texto)); somar(r);
+    resultado = { ...(r.data as object), mapa: mapa.total, base: base ? { indicadores: base.itens.length, projetos: base.projetos, usados: refs.usados, em: base.em } : null };
   } else if (etapa === 'orcamento') {
     const r = await ia(promptOrcamento(p, docs)); somar(r); resultado = r.data;
   } else if (etapa === 'complemento') {

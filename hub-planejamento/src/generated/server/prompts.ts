@@ -236,7 +236,7 @@ Antes de fechar, releia o TR e a proposta procurando toda instituição citada; 
 }
 
 // 6. Painel de indicadores (OKRs)
-export function promptIndicadores(p: ContextoProjeto, docs: DocTexto[], produtos: ProdutoResumo[], referencias = ''): Prompt {
+export function promptIndicadores(p: ContextoProjeto, docs: DocTexto[], produtos: ProdutoResumo[], referencias = '', mapa = ''): Prompt {
   const formato = `FORMATO DA RESPOSTA:
 {
  "objetivos": [{
@@ -249,16 +249,17 @@ export function promptIndicadores(p: ContextoProjeto, docs: DocTexto[], produtos
    "temporalidade": um de [${lista(ROTULOS.temporalidade)}], "coleta": um de [${lista(ROTULOS.coleta)}],
    "medicoes": [number] (dias, desde o início da execução, em que cada medição acontece; coerente com a temporalidade e a vigência),
    "produtos": [string] (códigos),
-   "referencia": string (indicador do cardápio usado, no formato "Cardápio: nome", ou da base de projetos anteriores, no formato "Projeto: nome do indicador"; vazio se não houver),
+   "referencia": string (código do mapa estratégico, no formato "Mapa: FC-KR1"; ou indicador do cardápio, "Cardápio: nome"; ou da base de projetos anteriores, "Projeto: nome do indicador"; vazio se não houver),
    "kpis": [{"nome": string, "descricao": string, "formula": string, "meta": number, "unidade": um de [${lista(ROTULOS.unidade)}], "polaridade": um de [${lista(ROTULOS.polaridade)}], "temporalidade": um de [${lista(ROTULOS.temporalidade)}], "coleta": um de [${lista(ROTULOS.coleta)}], "medicoes": [number], "produtos": [string]}]
   }]
  }]
 }
 Até 3 objetivos, até 5 KRs por objetivo e até 3 KPIs por KR, proporcional ao escopo. Indicadores de medição de resultado exigidos pelo TR ou contrato entram obrigatoriamente.
-CARDÁPIO: para cada KR e KPI, procure primeiro no cardápio da tipologia do produto um indicador que meça a mesma coisa e use o nome dele sem mudar. Só crie um nome novo quando nenhum couber, seguindo o padrão de redação.
+${mapa ? `MAPA ESTRATÉGICO (prioridade): escolha o eixo do projeto e, dentro dele, os objetivos do mapa que o projeto entrega. Use o texto do objetivo do mapa (preencha o modelo editável com os dados dos documentos, sem colchetes) no lugar do texto livre. Para cada objetivo, use os KRs e KPIs do mapa com o nome exato, a ligação KR > KPI do mapa, a fórmula e a meta padrão (salvo meta fixada nos documentos) e respeite a modalidade (indicador "Presencial" só com formação presencial; "EaD" só com EaD). Não inclua indicador do mapa que não se aplica ao escopo (ex.: AVA, fórum ou farol sem curso EaD; hospedagem sem hospedagem). Entregas do contrato que nenhum indicador do mapa mede (ex.: produção e entrega de material, provimento de logística, carga horária) entram como KRs ou KPIs novos no padrão de redação, com "referencia" vazia. Em "referencia" use "Mapa: código".` : ''}
+CARDÁPIO: ${mapa ? 'só para indicadores fora do mapa, ' : ''}procure no cardápio da tipologia do produto um indicador que meça a mesma coisa e use o nome dele sem mudar. Só crie um nome novo quando nenhum couber, seguindo o padrão de redação.
 BASE DE PROJETOS ANTERIORES: a mensagem traz indicadores já usados em outros planejamentos da FGV DGPE, primeiro os do mesmo eixo. Use-os como referência de redação, forma de cálculo, unidade, temporalidade, coleta e ordem de grandeza de metas. Adapte ao escopo deste projeto: nunca copie nomes de clientes, públicos, quantidades ou datas de outros projetos.`;
   return {
-    system: base([OKR, INDICADORES_PADRAO, CARDAPIO_TXT, formato].join('\n\n')),
+    system: base([OKR, INDICADORES_PADRAO, mapa, CARDAPIO_TXT, formato].filter(Boolean).join('\n\n')),
     user: `${cabecalho(p, 'indicadores')}\n\nPRODUTOS:\n${fmtProdutos(produtos)}${referencias ? `\n\nINDICADORES DE PROJETOS ANTERIORES (referência):\n${referencias}` : ''}`,
     documentos: blocoDocumentos(docs),
     maxTokens: 12000,
