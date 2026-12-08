@@ -88,12 +88,13 @@ Regras:
 - Para cada objetivo, escreva o texto do objetivo do projeto. Se houver modelo editável, preencha os campos entre colchetes com o que está nos documentos (competências, público, quantidade, rede, UF). Se não houver modelo, adapte o texto do catálogo ao projeto em uma frase. Sem colchetes no resultado; se faltar informação, use termos gerais.
 - Modalidade da formação: "Presencial", "EaD" ou "Híbrido" quando o projeto tem formação; deixe "" se não houver formação.
 - Metas: só informe meta de um indicador do catálogo (código) quando os documentos trazem um número para ele (percentual, quantidade, nota). Percentuais em número de 0 a 100. Não invente metas.
-- Indicadores a excluir: códigos de indicadores dos objetivos escolhidos que claramente não se aplicam ao projeto (ex.: hospedagem quando não há hospedagem). Seja conservador.
+- Indicadores a excluir: códigos de indicadores dos objetivos escolhidos que claramente não se aplicam ao projeto (ex.: hospedagem quando não há hospedagem; atividades no AVA, fórum ou farol de abandono quando não há curso EaD ou plataforma). Seja conservador.
+- Lacunas: entregas ou obrigações relevantes do contrato que nenhum indicador do catálogo mede (ex.: produção e entrega de materiais impressos, provimento de logística, carga horária). Uma frase por lacuna, com a quantidade quando houver. Servem para a Coordenação de Monitoramento revisar o mapa do eixo.
 - Para cada escolha, traga uma evidência curta (até 25 palavras) copiada ou resumida dos documentos, com o nome do documento.
-- Meses de execução: duração do projeto em meses, se os documentos disserem (vigência ou cronograma); senão 0.
+- Meses de execução: prazo de execução do projeto em meses. Prefira o prazo de execução ou o cronograma da proposta à vigência do contrato, que costuma ser maior. Se os documentos não disserem, 0.
 - Observações: público, quantitativos, prazos e particularidades úteis ao monitoramento, em até 5 frases, linguagem direta.
 - Responda só com JSON, sem texto fora dele, neste formato:
-{"eixo":"FC","evidenciaEixo":"...","objetivos":[{"codigo":"FC-O1","texto":"...","evidencia":"..."}],"modalidade":"Presencial","evidenciaModalidade":"...","metas":[{"codigo":"FC-KR1","meta":85,"evidencia":"..."}],"excluir":[{"codigo":"FC-KR4.2","motivo":"..."}],"mesesExecucao":12,"observacoes":"..."}
+{"eixo":"FC","evidenciaEixo":"...","objetivos":[{"codigo":"FC-O1","texto":"...","evidencia":"..."}],"modalidade":"Presencial","evidenciaModalidade":"...","metas":[{"codigo":"FC-KR1","meta":85,"evidencia":"..."}],"excluir":[{"codigo":"FC-KR4.2","motivo":"..."}],"mesesExecucao":12,"lacunas":["..."],"observacoes":"..."}
 
 CATÁLOGO
 ${catalogoTexto(cat)}`;
@@ -142,7 +143,7 @@ async function chamar(modelo: string, sistema: string, documentos: string, userI
 // ---------- execução ----------
 export interface ResultadoIA {
   eixo: string; evidenciaEixo?: string; objetivos: { codigo: string; texto: string; evidencia?: string }[]; modalidade: string; evidenciaModalidade?: string;
-  metas: { codigo: string; meta: number; evidencia?: string }[]; excluir: { codigo: string; motivo?: string }[]; observacoes: string; meses?: number;
+  metas: { codigo: string; meta: number; evidencia?: string }[]; excluir: { codigo: string; motivo?: string }[]; observacoes: string; meses?: number; lacunas: string[];
 }
 interface ExecIA { _id: string; status: 'rodando' | 'concluido' | 'erro'; modelo: string; por: string; inicio: string; fim?: string; documentos: { nome: string; tipo: string; caracteres: number }[]; resultado?: ResultadoIA; erro?: string; tokensEntrada?: number; tokensSaida?: number; custo?: number | null; aplicado?: boolean }
 const colIA = async () => (await mongo()).collection<ExecIA>('ind_ia');
@@ -160,6 +161,7 @@ function limpar(r: any, cat: Catalogo): ResultadoIA {
     metas: arr(r?.metas).filter((m: any) => inds.has(m?.codigo) && Number.isFinite(Number(m?.meta))).map((m: any) => ({ codigo: String(m.codigo), meta: Number(m.meta), evidencia: m.evidencia ? String(m.evidencia) : undefined })),
     excluir: arr(r?.excluir).filter((m: any) => inds.has(m?.codigo)).map((m: any) => ({ codigo: String(m.codigo), motivo: m.motivo ? String(m.motivo) : undefined })),
     observacoes: String(r?.observacoes ?? '').trim(),
+    lacunas: arr(r?.lacunas).map((x: any) => String(x ?? '').trim()).filter(Boolean).slice(0, 12),
     meses: Number.isFinite(Number(r?.mesesExecucao)) && Number(r.mesesExecucao) > 0 ? Math.round(Number(r.mesesExecucao)) : undefined,
   };
 }
