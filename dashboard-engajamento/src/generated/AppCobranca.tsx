@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Moon, Sun, RotateCw, Search, ChevronDown, ChevronRight, Check, X, ArrowUpRight, Send, AlertTriangle, Settings2, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { useMondayContext } from '@/context/MondayContextProvider';
-import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca, EditarComentario } from './server/cobrancaPainel';
+import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca, EditarComentario, GestoresCobranca } from './server/cobrancaPainel';
 
 type Tipo = 'branco' | 'valor' | 'atraso' | 'dia' | 'vespera';
 type Situacao = 'previa' | 'enviado' | 'erro' | 'ja_enviado' | 'resolvido';
-type Aviso = { editado?: boolean; chave: string; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; projeto: string; quadroId: string; itemId: string; item: string; url: string; indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string; situacao: Situacao; erro?: string };
+type Aviso = { autor?: { id: string; nome: string; proprio: boolean }; editado?: boolean; chave: string; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; projeto: string; quadroId: string; itemId: string; item: string; url: string; indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string; situacao: Situacao; erro?: string };
 type Problema = { projeto: string; motivo: string; url?: string };
 type Exec = { _id: string; em: string; hoje: string; origem: string; modo: 'teste' | 'ativo'; pulado?: string; resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number }; avisos?: Aviso[]; problemas?: Problema[] };
 type Job = { kind: string; status: 'rodando' | 'concluido' | 'erro'; startedAt: string; error?: string; result?: any } | null;
-type Config = { hora: number; reforcoDias: number; brancoDias: number; quadros: string[] };
+type Config = { hora: number; reforcoDias: number; brancoDias: number; quadros: string[]; postador?: 'admin' | 'gestor' };
+type GestorR = { id: string; nome: string; autorizadoEm: string | null };
 type EstadoR = { modo: 'teste' | 'ativo'; config: Config; hoje: string; autorizado: boolean; autorizadoPor: string | null; ultima: Exec | null; job: Job; historico: Exec[] };
 
 const TIPOS: { t: Tipo; nome: string; dica: string }[] = [
@@ -177,7 +178,7 @@ function Linha({ a, marcado, podeMarcar, alternar, execId, onEditado }: { a: Avi
           <span className="cm-t1" title={a.indicador || a.item}>{a.indicador || a.item}</span>
           <span className="cm-t2">{[a.indicador ? a.item : '', a.etapa === 'reforco' ? 'reforço' : a.etapa === 'primeiro' ? '1º dia de atraso' : '', a.prazo ? `prazo ${dataBr(a.prazo)}${a.diasAtraso ? `, ${a.diasAtraso} dias de atraso` : ''}` : 'sem prazo definido'].filter(Boolean).join(', ')}</span>
         </button>
-        <span className="cm-t2 cm-pes" title={a.pessoas.join(', ')}>{a.pessoas.join(', ') || 'ninguém para marcar'}</span>
+        <span className="cm-t2 cm-pes" title={`${a.pessoas.join(', ')}${a.autor ? `\nPostado por: ${a.autor.proprio ? a.autor.nome : `Admin (falta ${a.autor.nome} autorizar)`}` : ''}`}>{a.pessoas.join(', ') || 'ninguém para marcar'}{a.autor && <><br /><span style={{ color: a.autor.proprio ? undefined : 'var(--warn, #a86400)' }}>por {a.autor.proprio ? a.autor.nome.split(' ')[0] : 'Admin'}</span></>}</span>
         <span className={`cm-sit ${a.situacao}`}>{SIT[a.situacao]}</span>
         <a className="cm-pulse" href={a.url} target="_blank" rel="noreferrer" title="Abrir o item"><ArrowUpRight size={16} /></a>
         <button onClick={() => setAberto((x) => !x)} aria-label="Ver comentário" style={{ color: 'var(--mut)' }}>
@@ -230,6 +231,9 @@ export default function AppCobranca() {
   const [verProb, setVerProb] = useState(false);
   const [fechados, setFechados] = useState<Set<string>>(new Set());
   const [dlg, setDlg] = useState<(Config & { modo: 'teste' | 'ativo' }) | null>(null);
+  const [gestores, setGestores] = useState<GestorR[] | null>(null);
+  const [copiado, setCopiado] = useState(false);
+  useEffect(() => { if (dlg?.postador === 'gestor' && !gestores) void (GestoresCobranca() as Promise<GestorR[]>).then(setGestores).catch(() => setGestores([])); }, [dlg?.postador, gestores]);
   const [salvando, setSalvando] = useState(false);
   const [quadrosTxt, setQuadrosTxt] = useState('');
   const popRef = useRef<HTMLDivElement>(null);
@@ -314,14 +318,14 @@ export default function AppCobranca() {
   async function enviar() {
     if (!ult || !marcados.size) return;
     const n = marcados.size;
-    if (!window.confirm(`Enviar ${n} comentário(s) agora? Eles serão postados nos itens, em nome de ${estado?.autorizadoPor ?? 'quem autorizou o app'}, e não podem ser desfeitos por aqui.`)) return;
+    if (!window.confirm(`Enviar ${n} comentário(s) agora? Eles serão postados nos itens, em nome de ${estado?.config.postador === 'gestor' ? 'cada gestor do projeto (ou do Admin, para quem ainda não autorizou)' : estado?.autorizadoPor ?? 'quem autorizou o app'}, e não podem ser desfeitos por aqui.`)) return;
     setErro(''); setOk('');
     try { await EnviarCobranca({ data: { execId: ult._id, chaves: [...marcados] } }); await carregar(); } catch (e) { setErro((e as Error).message); }
   }
 
   function abrirConfig() {
     if (!estado) return;
-    setDlg({ modo: estado.modo, ...estado.config, quadros: estado.config.quadros ?? [] });
+    setDlg({ modo: estado.modo, ...estado.config, quadros: estado.config.quadros ?? [], postador: estado.config.postador ?? 'admin' }); setGestores(null);
     setQuadrosTxt((estado.config.quadros ?? []).join('\n'));
   }
   async function salvarConfig() {
@@ -540,6 +544,25 @@ export default function AppCobranca() {
               <textarea value={quadrosTxt} onChange={(e) => setQuadrosTxt(e.target.value)} rows={3} placeholder="Vazio: todos os projetos ativos do Histórico de Projetos. Ou cole links ou IDs de quadros, um por linha."
                 style={{ font: 'inherit', fontSize: 13, color: 'var(--ink)', background: 'var(--sf2)', border: 0, borderRadius: 10, padding: 10, resize: 'vertical' }} />
               <span className="cm-mini">{(quadrosTxt.match(/\d{8,}/g) ?? []).length ? `Só ${new Set(quadrosTxt.match(/\d{8,}/g)).size} quadro(s). O gerente vem do Histórico pelo código do projeto no nome do quadro.` : 'Todos os projetos em execução, em encerramento ou com pagamento pendente.'}</span>
+            </div>
+            <div className="cm-campo" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+              <span>Quem posta os comentários</span>
+              <div className="cm-opc" style={{ marginTop: 6 }}>
+                <button className={dlg.postador !== 'gestor' ? 'on' : ''} onClick={() => setDlg({ ...dlg, postador: 'admin' })}><b>Admin</b><span>No nome de {estado?.autorizadoPor ?? 'quem autorizou a cobrança'}.</span></button>
+                <button className={dlg.postador === 'gestor' ? 'on' : ''} onClick={() => setDlg({ ...dlg, postador: 'gestor' })}><b>Gestor do projeto</b><span>No nome do Gestor (Manual) do Quadro de Encaminhamentos.</span></button>
+              </div>
+              {dlg.postador === 'gestor' && (
+                <div style={{ marginTop: 8, fontSize: 13, lineHeight: 1.45 }}>
+                  <span className="cm-mini">Cada gestor autoriza uma vez, logado na própria conta, abrindo o link abaixo. Enquanto não autorizar, os comentários dos projetos dele saem pelo Admin.</span>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '6px 0' }}>
+                    <code style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', background: 'var(--sf2)', borderRadius: 8, padding: '6px 8px', fontSize: 12 }}>{`${location.origin}/oauth/start?alvo=gestor`}</code>
+                    <button className="cm-btn2" onClick={() => { void navigator.clipboard?.writeText(`${location.origin}/oauth/start?alvo=gestor`).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 1500); }); }}>{copiado ? 'Copiado' : 'Copiar link'}</button>
+                  </div>
+                  {gestores === null ? <span className="cm-mini">Lendo os gestores…</span> : gestores.map((g) => (
+                    <div key={g.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span>{g.nome}</span><span className="cm-mini" style={{ color: g.autorizadoEm ? 'var(--ok, #1e7a46)' : undefined }}>{g.autorizadoEm ? `autorizou em ${new Date(g.autorizadoEm).toLocaleDateString('pt-BR')}` : 'falta autorizar'}</span></div>
+                  ))}
+                </div>
+              )}
             </div>
             <p>O reforço só sai se ninguém respondeu nem mudou a medição desde o último comentário. Se houver resposta, a contagem recomeça a partir dela.</p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
