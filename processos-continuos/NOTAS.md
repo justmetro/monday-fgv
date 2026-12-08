@@ -11,6 +11,7 @@ Cria todo mês, no 1º dia útil, as atividades recorrentes do quadro 01.01 Mapa
 
 - Modelo: item com nome "[MODELO] Nome". Copia Responsável, Frente, Prioridade, Categoria, Estag e Acompanhamento.
 - Subitens do modelo: colunas "Início (dia útil do mês)" (numeric_mm9p7tk8) e "Duração (dias úteis)" (numeric_mm9pkz1m). Sem esses valores o subitem é criado sem data.
+- Nome da etapa pode usar {mes} e {proximo}, trocados pelo nome do mês gerado e do seguinte (ex.: "Lote 1 - Enviar contratações de {mes}").
 - Item criado: "Nome [Mês-AA]" no grupo Mapa de Atividades (group_mky7j38t), status "A iniciar", cronograma do pai = menor início até maior fim dos subitens.
 - Não duplica: se já existir item com o mesmo nome no quadro, pula.
 - Edição pela aba: o lápis de cada cartão edita nome do modelo, nome das etapas, início e fim (convertidos em dia útil e duração), adiciona e exclui etapas (src/generated/server/edicao.ts). Só altera itens do grupo de modelos; grava pelo login de quem usa. Botão "Novo processo" cria um modelo vazio.

@@ -130,11 +130,13 @@ export async function planejar(mes: string, modelos?: Modelo[]): Promise<{ mes: 
   const lista = modelos ?? (await lerModelos());
   const uteis = diasUteisDesde(ano, m - 1, 60);
   const rotulo = rotuloMes(mes);
+  // {mes} e {proximo} no nome da etapa viram o nome do mês gerado e do seguinte
+  const nomeEtapa = (n: string) => n.replace(/\{m[eê]s\}/gi, MESES[m - 1]).replace(/\{pr[oó]ximo\}/gi, MESES[m % 12]);
   const planos: Plano[] = [];
   for (const mod of lista) {
     const subitens = mod.subitens.map((s) => {
       const pessoas = ((s.pessoa as any)?.personsAndTeams ?? []).filter((p: any) => p.kind === 'person').map((p: any) => Number(p.id));
-      const base = { id: s.id, nome: s.nome, inicio: s.inicio, duracao: s.duracao, pessoas };
+      const base = { id: s.id, nome: nomeEtapa(s.nome), inicio: s.inicio, duracao: s.duracao, pessoas };
       if (!s.inicio || !s.duracao) return { ...base, de: null, ate: null };
       return { ...base, de: uteis[s.inicio - 1], ate: uteis[s.inicio + s.duracao - 2] };
     });
@@ -175,7 +177,7 @@ export async function gerar(mes: string, origem: string): Promise<Resultado> {
       if (sp.de && sp.ate) sv[SUB_CRONO] = { from: sp.de, to: sp.ate };
       await gql(
         `mutation ($p: ID!, $n: String!, $v: JSON!) { create_subitem(parent_item_id: $p, item_name: $n, column_values: $v) { id } }`,
-        { p: pai, n: s.nome, v: JSON.stringify(sv) },
+        { p: pai, n: sp.nome, v: JSON.stringify(sv) },
       );
     }
     res.criados.push({ nome: plano.nome, id: pai });
