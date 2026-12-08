@@ -1,17 +1,20 @@
 // Motor de Indicadores (sem IA): monta a árvore Objetivo > KR > KPI a partir do catálogo e das respostas do formulário,
 // e faz o diagnóstico dos indicadores que o projeto já tem.
 import type { Catalogo, IndicadorCat, ObjetivoCat, IndicadorAtual } from '../server/indicadores';
+import { formulaPadrao, coletaPadrao, descricaoPadrao, qtdMedicoes } from './padroesIndicadores';
 
 export type Modalidade = 'Presencial' | 'EaD' | 'Híbrido';
-export interface Ajuste { incluir?: boolean; meta?: string; temporalidade?: string; formula?: string; nome?: string }
+export interface Ajuste { incluir?: boolean; meta?: string; temporalidade?: string; formula?: string; nome?: string; descricao?: string; coleta?: string }
 export interface Formulario {
   eixo: string;
   objetivos: { codigo: string; texto: string }[];
   modalidade: Modalidade | '';
   observacoes: string;
+  temporalidade: string; // padrão do projeto para indicadores sem temporalidade na Base
+  meses: string; // meses de execução (para a quantidade de medições)
   ajustes: Record<string, Ajuste>; // por código do indicador
 }
-export const formularioVazio = (): Formulario => ({ eixo: '', objetivos: [], modalidade: '', observacoes: '', ajustes: {} });
+export const formularioVazio = (): Formulario => ({ eixo: '', objetivos: [], modalidade: '', observacoes: '', temporalidade: 'Semestral', meses: '', ajustes: {} });
 
 export interface NoArvore {
   ind: IndicadorCat;
@@ -22,6 +25,9 @@ export interface NoArvore {
   meta: string;
   temporalidade: string;
   formula: string;
+  descricao: string;
+  coleta: string;
+  qtd: number | null;
   existente: IndicadorAtual | null; // item parecido que o quadro já tem
   kpis: NoArvore[];
 }
@@ -79,12 +85,16 @@ export function montarArvore(cat: Catalogo, f: Formulario, atuais: IndicadorAtua
         const existente = acharExistente(nome, atuais, usados);
         const padrao = padraoBase;
         const motivo = existente ? 'já existe no quadro' : motivoBase;
+        const meta = aj.meta ?? fmtMeta(ind.meta);
+        const temporalidade = aj.temporalidade || ind.temporalidade || f.temporalidade || '';
         return {
           ind, nome, padrao, motivo, existente, kpis: [],
           incluido: existente ? true : (aj.incluir ?? padrao),
-          meta: aj.meta ?? fmtMeta(ind.meta),
-          temporalidade: aj.temporalidade ?? ind.temporalidade,
-          formula: aj.formula ?? ind.formula,
+          meta, temporalidade,
+          formula: aj.formula ?? (ind.formula || formulaPadrao(nome)),
+          descricao: aj.descricao ?? descricaoPadrao(nome, meta, ind.unidade, ind.polaridade, ind.descricao),
+          coleta: aj.coleta || ind.coleta || coletaPadrao(nome),
+          qtd: qtdMedicoes(temporalidade, Number(f.meses) || null),
         };
       };
       const krNo = no(kr, true, '');

@@ -90,9 +90,10 @@ Regras:
 - Metas: só informe meta de um indicador do catálogo (código) quando os documentos trazem um número para ele (percentual, quantidade, nota). Percentuais em número de 0 a 100. Não invente metas.
 - Indicadores a excluir: códigos de indicadores dos objetivos escolhidos que claramente não se aplicam ao projeto (ex.: hospedagem quando não há hospedagem). Seja conservador.
 - Para cada escolha, traga uma evidência curta (até 25 palavras) copiada ou resumida dos documentos, com o nome do documento.
+- Meses de execução: duração do projeto em meses, se os documentos disserem (vigência ou cronograma); senão 0.
 - Observações: público, quantitativos, prazos e particularidades úteis ao monitoramento, em até 5 frases, linguagem direta.
 - Responda só com JSON, sem texto fora dele, neste formato:
-{"eixo":"FC","evidenciaEixo":"...","objetivos":[{"codigo":"FC-O1","texto":"...","evidencia":"..."}],"modalidade":"Presencial","evidenciaModalidade":"...","metas":[{"codigo":"FC-KR1","meta":85,"evidencia":"..."}],"excluir":[{"codigo":"FC-KR4.2","motivo":"..."}],"observacoes":"..."}
+{"eixo":"FC","evidenciaEixo":"...","objetivos":[{"codigo":"FC-O1","texto":"...","evidencia":"..."}],"modalidade":"Presencial","evidenciaModalidade":"...","metas":[{"codigo":"FC-KR1","meta":85,"evidencia":"..."}],"excluir":[{"codigo":"FC-KR4.2","motivo":"..."}],"mesesExecucao":12,"observacoes":"..."}
 
 CATÁLOGO
 ${catalogoTexto(cat)}`;
@@ -141,7 +142,7 @@ async function chamar(modelo: string, sistema: string, documentos: string, userI
 // ---------- execução ----------
 export interface ResultadoIA {
   eixo: string; evidenciaEixo?: string; objetivos: { codigo: string; texto: string; evidencia?: string }[]; modalidade: string; evidenciaModalidade?: string;
-  metas: { codigo: string; meta: number; evidencia?: string }[]; excluir: { codigo: string; motivo?: string }[]; observacoes: string;
+  metas: { codigo: string; meta: number; evidencia?: string }[]; excluir: { codigo: string; motivo?: string }[]; observacoes: string; meses?: number;
 }
 interface ExecIA { _id: string; status: 'rodando' | 'concluido' | 'erro'; modelo: string; por: string; inicio: string; fim?: string; documentos: { nome: string; tipo: string; caracteres: number }[]; resultado?: ResultadoIA; erro?: string; tokensEntrada?: number; tokensSaida?: number; custo?: number | null; aplicado?: boolean }
 const colIA = async () => (await mongo()).collection<ExecIA>('ind_ia');
@@ -159,6 +160,7 @@ function limpar(r: any, cat: Catalogo): ResultadoIA {
     metas: arr(r?.metas).filter((m: any) => inds.has(m?.codigo) && Number.isFinite(Number(m?.meta))).map((m: any) => ({ codigo: String(m.codigo), meta: Number(m.meta), evidencia: m.evidencia ? String(m.evidencia) : undefined })),
     excluir: arr(r?.excluir).filter((m: any) => inds.has(m?.codigo)).map((m: any) => ({ codigo: String(m.codigo), motivo: m.motivo ? String(m.motivo) : undefined })),
     observacoes: String(r?.observacoes ?? '').trim(),
+    meses: Number.isFinite(Number(r?.mesesExecucao)) && Number(r.mesesExecucao) > 0 ? Math.round(Number(r.mesesExecucao)) : undefined,
   };
 }
 
