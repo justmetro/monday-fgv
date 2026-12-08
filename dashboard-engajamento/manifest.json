@@ -17,7 +17,8 @@
         "boards:write",
         "updates:read",
         "workspaces:read",
-        "updates:write"
+        "updates:write",
+        "ai:consume"
       ]
     },
     "features": [

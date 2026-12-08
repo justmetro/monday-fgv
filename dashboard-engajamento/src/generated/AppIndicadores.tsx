@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Moon, Sun, RotateCw, Search, Check, ArrowUpRight, AlertTriangle, Info, ChevronDown, Plus, Database } from 'lucide-react';
+import { Moon, Sun, RotateCw, Search, Check, ArrowUpRight, AlertTriangle, Info, ChevronDown, Plus, Database, Sparkles, FileUp, X, Link2 } from 'lucide-react';
 import { useMondayContext, mondayClient } from '@/context/MondayContextProvider';
-import { CatalogoIndicadores, ProjetosIndicadores, ProjetoIndicadores, SalvarFormularioIndicadores, RegistrarCriacaoIndicadores, LimparCacheIndicadores } from './server/indicadores';
+import { CatalogoIndicadores, ProjetosIndicadores, ProjetoIndicadores, SalvarFormularioIndicadores, RegistrarCriacaoIndicadores, EstadoCopiaIndicadores, AtualizarCopiaIndicadores, QuadroAvulsoIndicadores, CatalogoCompletoIndicadores } from './server/indicadores';
+import { MinhaChaveIndicadores, SalvarChaveIndicadores, ExcluirChaveIndicadores, IniciarIAIndicadores, EstadoIAIndicadores, MarcarIAAplicada } from './server/iaIndicadores';
+import type { ResultadoIA } from './server/iaIndicadores';
+import { lerArquivo, ACEITOS, adivinharTipo, TIPOS_DOC } from './lib/documentos';
+import { abasDaPlanilha, ehMapa, lerMapa, adivinharEixo, comparar, valoresIndicador, type Mudanca, type ItemQuadro } from './lib/importarPlanilha';
 import type { Catalogo, Estrutura, IndicadorAtual, ProjetoLista } from './server/indicadores';
 import { montarArvore, validarArvore, paraCriar, diagnosticar, formularioVazio, precisaModalidade, nomeObjetivo, type Formulario, type NoArvore, type ObjetivoArvore, type Modalidade, type Ajuste } from './lib/motorIndicadores';
 
@@ -91,6 +95,11 @@ font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"He
 .ci-al.leve{background:var(--sf2);color:var(--mut)}
 .ci-ok{color:var(--ok);font-size:12px}
 .ci-mut{color:var(--mut);font-size:13px}
+.ci-gira{animation:ci-g 1s linear infinite}@keyframes ci-g{to{transform:rotate(360deg)}}
+.ci-btn2.on{background:var(--btn);color:var(--btnt)}
+.ci-doc{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--sf2);margin-top:6px;font-size:13px}
+.ci-doc select{height:28px;border:0;border-radius:8px;background:var(--sf);padding:0 6px;font-size:12px}
+.ci-ev{display:block;color:var(--mut);font-size:12px;margin-top:2px;font-style:italic}
 .ci-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
 .ci-kpi{padding:16px;border-radius:16px;background:var(--sf)}
 .ci-kpi b{display:block;font-size:30px;letter-spacing:-.03em}.ci-kpi span{font-size:13px;color:var(--mut)}
@@ -118,15 +127,28 @@ export default function AppIndicadores() {
   const [salvoEm, setSalvoEm] = useState('');
   const pronto = useRef(false);
 
-  async function carregarBase(forcar = false) {
+  const [copia, setCopia] = useState<{ catalogoEm: string | null; atualizando: boolean; erro: { msg: string } | null } | null>(null);
+  const [tela, setTela] = useState<'projeto' | 'catalogo'>('projeto');
+  async function carregarBase() {
     setErro('');
     try {
-      if (forcar) await LimparCacheIndicadores();
-      const [c, p] = await Promise.all([CatalogoIndicadores({ data: { forcar } }) as Promise<Catalogo>, ProjetosIndicadores() as Promise<ProjetoLista[]>]);
-      setCat(c); setProjetos(p);
+      const [c, p, e] = await Promise.all([CatalogoIndicadores() as Promise<Catalogo>, ProjetosIndicadores() as Promise<ProjetoLista[]>, EstadoCopiaIndicadores() as Promise<any>]);
+      setCat(c); setProjetos(p); setCopia(e);
     } catch (e) { setErro((e as Error).message); }
   }
   useEffect(() => { void carregarBase(); }, []);
+  // Recarregar: a atualização roda no servidor; a tela continua usável e troca os dados quando ela termina.
+  async function recarregar() {
+    try {
+      await AtualizarCopiaIndicadores();
+      setCopia((c) => ({ catalogoEm: c?.catalogoEm ?? null, erro: null, atualizando: true }));
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const e = (await EstadoCopiaIndicadores()) as any;
+        if (!e.atualizando) { setCopia(e); if (e.erro) setErro(`Atualização do catálogo: ${e.erro.msg}`); await carregarBase(); return; }
+      }
+    } catch (e) { setErro((e as Error).message); }
+  }
 
   async function abrirProjeto(p: ProjetoLista) {
     setProj(p); setDados(null); setCarregando(true); setErro(''); pronto.current = false;
@@ -164,15 +186,17 @@ export default function AppIndicadores() {
             <p className="ci-sub">O gerente responde o formulário do projeto, o motor monta a árvore de objetivos, KRs e KPIs a partir dos mapas estratégicos dos eixos e cria os indicadores no quadro do projeto. Sem IA: as regras ficam nos quadros Base de Indicadores e Regras.</p>
           </div>
           <div className="ci-acoes">
-            {cat && <a className="ci-btn2" href={`https://fgvdgpe-projetos.monday.com/boards/${cat.quadros.base}`} target="_blank" rel="noreferrer"><Database size={15} /> Catálogo</a>}
-            <button className="ci-ic" title="Recarregar catálogo e projetos" onClick={() => void carregarBase(true)}><RotateCw size={16} /></button>
+            {copia && <span className="ci-mut" title="Cópia do catálogo e da lista de projetos; atualiza sozinha a cada 24 h">{copia.atualizando ? 'Atualizando…' : copia.catalogoEm ? `Dados de ${quando(copia.catalogoEm)}` : ''}</span>}
+            <button className="ci-ic" title="Atualizar catálogo e projetos agora (a tela continua usável)" onClick={() => void recarregar()} disabled={copia?.atualizando}><RotateCw size={16} className={copia?.atualizando ? 'ci-gira' : ''} /></button>
+            {cat && <button className={`ci-btn2 ${tela === 'catalogo' ? 'on' : ''}`} onClick={() => setTela(tela === 'catalogo' ? 'projeto' : 'catalogo')}><Database size={15} /> {tela === 'catalogo' ? 'Voltar ao projeto' : 'Catálogo'}</button>}
             <button className="ci-ic" title="Tema" onClick={alternar}>{escuro ? <Sun size={16} /> : <Moon size={16} />}</button>
           </div>
         </div>
         {erro && <div className="ci-aviso erro"><AlertTriangle size={16} /> {erro}</div>}
         {!cat && !erro && <div className="ci-aviso">Carregando catálogo…</div>}
-        {cat?.vazio && <CargaInicial cat={cat} aoTerminar={() => void carregarBase(true)} />}
-        {cat && !cat.vazio && (
+        {cat?.vazio && <CargaInicial cat={cat} aoTerminar={() => void recarregar()} />}
+        {cat && !cat.vazio && tela === 'catalogo' && <AtualizarCatalogo cat={cat} aoAplicar={() => void recarregar()} />}
+        {cat && !cat.vazio && tela === 'projeto' && (
           <>
             <SeletorProjeto projetos={projetos} atual={proj} escolher={abrirProjeto} />
             {carregando && <div className="ci-aviso">Lendo o quadro do projeto…</div>}
@@ -187,7 +211,7 @@ export default function AppIndicadores() {
                   </div>
                   <span className="ci-mut">{salvoEm ? `Rascunho salvo ${quando(salvoEm)}` : 'Rascunho ainda não salvo'} · <a href={dados.estrutura.url} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>abrir quadro</a></span>
                 </div>
-                {aba === 'formulario' && <FormularioProjeto cat={cat} form={form} setForm={setForm} avancar={() => setAba('arvore')} />}
+                {aba === 'formulario' && <><PainelIA cat={cat} chave={proj.itemId} form={form} setForm={setForm} /><FormularioProjeto cat={cat} form={form} setForm={setForm} avancar={() => setAba('arvore')} /></>}
                 {aba === 'arvore' && <Arvore cat={cat} form={form} setForm={setForm} arvore={arvore} avisos={avisos} dados={dados} projeto={proj} recarregar={() => abrirProjeto(proj)} />}
                 {aba === 'diagnostico' && <DiagnosticoProjeto cat={cat} dados={dados} form={form} />}
               </>
@@ -203,8 +227,20 @@ function SeletorProjeto({ projetos, atual, escolher }: { projetos: ProjetoLista[
   const [aberto, setAberto] = useState(!atual);
   const [q, setQ] = useState('');
   const [todos, setTodos] = useState(false);
+  const [avulsos, setAvulsos] = useState<ProjetoLista[]>(() => { try { return JSON.parse(localStorage.getItem('ci-avulsos') ?? '[]'); } catch { return []; } });
+  const [link, setLink] = useState('');
+  const [erroLink, setErroLink] = useState('');
+  async function usarLink() {
+    setErroLink('');
+    try {
+      const p = (await QuadroAvulsoIndicadores({ data: { link } })) as ProjetoLista;
+      const novos = [p, ...avulsos.filter((x) => x.quadroId !== p.quadroId)].slice(0, 10);
+      setAvulsos(novos); try { localStorage.setItem('ci-avulsos', JSON.stringify(novos)); } catch { /* */ }
+      setLink(''); setAberto(false); escolher(p);
+    } catch (e) { setErroLink((e as Error).message); }
+  }
   const meus = projetos.filter((p) => p.meu);
-  const base = todos || !meus.length ? projetos : meus;
+  const base = [...avulsos, ...(todos || !meus.length ? projetos : meus)];
   const lista = base.filter((p) => !q || normq(`${p.nome} ${p.gerentes.join(' ')} ${p.status}`).includes(normq(q))).slice(0, 200);
   return (
     <div className="ci-proj">
@@ -223,11 +259,15 @@ function SeletorProjeto({ projetos, atual, escolher }: { projetos: ProjetoLista[
           <div className="ci-lista">
             {lista.map((p) => (
               <button key={p.itemId} className={`ci-op ${atual?.itemId === p.itemId ? 'on' : ''}`} onClick={() => { setAberto(false); escolher(p); }}>
-                {p.nome}<small>{p.status || 'sem status'} · {p.gerentes.join(', ') || 'sem gerente'}</small>
+                {p.nome}<small>{p.avulso ? 'Quadro avulso (fora do Histórico)' : `${p.status || 'sem status'} · ${p.gerentes.join(', ') || 'sem gerente'}`}</small>
               </button>
             ))}
             {!lista.length && <div className="ci-op ci-mut">Nenhum projeto encontrado.</div>}
           </div>
+          <div className="ci-busca" style={{ borderTop: '1px solid var(--line)', borderBottom: 0 }}>
+            <Link2 size={16} /><input value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && link.trim()) void usarLink(); }} placeholder="Outro quadro (ex.: duplicata para teste): cole o link e Enter" />
+          </div>
+          {erroLink && <div className="ci-op" style={{ color: 'var(--err)' }}>{erroLink}</div>}
         </div>
       )}
     </div>
@@ -482,6 +522,231 @@ function CargaInicial({ cat, aoTerminar }: { cat: Catalogo; aoTerminar: () => vo
       <p className="ci-mut" style={{ lineHeight: 1.45 }}>A carga inicial traz os mapas estratégicos de dez/2026 (Formação Continuada V3, EPT V2, Alfabetização V3, Gestão Estratégica e Pública V2 e EJA V2): 5 eixos, 27 objetivos, 171 indicadores e os parâmetros do Manual (até 3 objetivos por projeto, de 1 a 3 KPIs por KR). Depois disso, as revisões são feitas direto nos quadros.</p>
       {erro && <div className="ci-aviso erro"><AlertTriangle size={16} /> {erro}</div>}
       <button className="ci-btn" style={{ marginTop: 12 }} disabled={!!prog} onClick={() => void carregar()}>{prog ? `Carregando ${prog.feito} de ${prog.total}…` : 'Fazer a carga inicial'}</button>
+    </div>
+  );
+}
+
+// ---------- preenchimento por IA a partir dos documentos ----------
+type DocIA = { chave: string; nome: string; tipo: string; estado: 'lendo' | 'ok' | 'erro'; texto: string; erro?: string };
+type ExecIA = { status: 'rodando' | 'concluido' | 'erro'; modelo: string; inicio: string; fim?: string; documentos: { nome: string }[]; resultado?: ResultadoIA; erro?: string; tokensEntrada?: number; custo?: number | null; aplicado?: boolean } | null;
+
+function PainelIA({ cat, chave, form, setForm }: { cat: Catalogo; chave: string; form: Formulario; setForm: (f: Formulario) => void }) {
+  const [docs, setDocs] = useState<DocIA[]>([]);
+  const [modelos, setModelos] = useState<{ id: string; nome: string; fonte: string }[]>([]);
+  const [modelo, setModelo] = useState(() => { try { return localStorage.getItem('ci-modelo') || 'monday-standard'; } catch { return 'monday-standard'; } });
+  const [gemini, setGemini] = useState<{ final: string } | null>(null);
+  const [novaChave, setNovaChave] = useState('');
+  const [exec, setExec] = useState<ExecIA>(null);
+  const [erro, setErro] = useState('');
+  const [aberto, setAberto] = useState(false);
+  const entrada = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    void (MinhaChaveIndicadores() as Promise<any>).then((r) => { setModelos(r.modelos); setGemini(r.gemini); }).catch(() => null);
+    void (EstadoIAIndicadores({ data: { chave } }) as Promise<ExecIA>).then((e) => { setExec(e); if (e) setAberto(true); }).catch(() => null);
+  }, [chave]);
+  useEffect(() => {
+    if (exec?.status !== 'rodando') return;
+    const t = setInterval(async () => { const e = (await EstadoIAIndicadores({ data: { chave } }).catch(() => null)) as ExecIA; if (e) setExec(e); }, 4000);
+    return () => clearInterval(t);
+  }, [exec?.status, chave]);
+
+  async function adicionar(fs: FileList | null) {
+    for (const f of Array.from(fs ?? [])) {
+      const k = `${f.name}-${f.size}`;
+      setDocs((d) => [...d.filter((x) => x.chave !== k), { chave: k, nome: f.name, tipo: adivinharTipo(f.name), estado: 'lendo', texto: '' }]);
+      try { const r = await lerArquivo(f); setDocs((d) => d.map((x) => (x.chave === k ? { ...x, estado: r.texto.trim() ? 'ok' : 'erro', texto: r.texto, erro: r.texto.trim() ? undefined : 'sem texto (PDF digitalizado?)' } : x))); }
+      catch (e) { setDocs((d) => d.map((x) => (x.chave === k ? { ...x, estado: 'erro', erro: (e as Error).message } : x))); }
+    }
+  }
+  async function gerar() {
+    setErro('');
+    try {
+      try { localStorage.setItem('ci-modelo', modelo); } catch { /* */ }
+      const e = (await IniciarIAIndicadores({ data: { chave, modelo, documentos: docs.filter((d) => d.estado === 'ok').map((d) => ({ nome: d.nome, tipo: d.tipo, texto: d.texto })) } })) as ExecIA;
+      setExec(e);
+    } catch (e) { setErro((e as Error).message); }
+  }
+  async function salvarChave() {
+    setErro('');
+    try { const r = (await SalvarChaveIndicadores({ data: { chave: novaChave } })) as { final: string }; setGemini({ final: r.final }); setNovaChave(''); } catch (e) { setErro((e as Error).message); }
+  }
+  function aplicar(r: ResultadoIA) {
+    const ajustes = { ...form.ajustes };
+    for (const m of r.metas) ajustes[m.codigo] = { ...ajustes[m.codigo], meta: String(m.meta) };
+    for (const x of r.excluir) ajustes[x.codigo] = { ...ajustes[x.codigo], incluir: false };
+    setForm({ ...form, eixo: r.eixo || form.eixo, objetivos: r.objetivos.length ? r.objetivos.map((o) => ({ codigo: o.codigo, texto: o.texto })) : form.objetivos, modalidade: (r.modalidade as Modalidade) || form.modalidade, observacoes: r.observacoes || form.observacoes, ajustes });
+    void MarcarIAAplicada({ data: { chave } }).then(() => setExec((e) => (e ? { ...e, aplicado: true } : e)));
+  }
+  const ehGemini = /^gemini/.test(modelo);
+  const r = exec?.resultado;
+  const nomeInd = (c: string) => cat.indicadores.find((i) => i.codigo === c)?.nome ?? c;
+  const nomeObj = (c: string) => { const o = cat.objetivos.find((x) => x.codigo === c); return o ? nomeObjetivo(o) : c; };
+  return (
+    <div className="ci-card">
+      <button style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left' }} onClick={() => setAberto((x) => !x)}>
+        <Sparkles size={18} /><b style={{ flex: 1 }}>Preencher com IA a partir dos documentos</b>
+        <span className="ci-mut">{exec?.status === 'rodando' ? 'gerando…' : exec?.status === 'concluido' ? (exec.aplicado ? 'aplicado' : 'resultado pronto') : 'TR, proposta, contrato'}</span>
+        <ChevronDown size={16} style={{ transform: aberto ? 'rotate(180deg)' : undefined }} />
+      </button>
+      {aberto && (
+        <div style={{ marginTop: 12 }}>
+          <p className="ci-mut" style={{ margin: 0, lineHeight: 1.45 }}>A IA lê os documentos e sugere eixo, objetivos (com o texto do projeto), modalidade, metas citadas nos documentos e indicadores que não se aplicam. Nada vai para o quadro: você revisa e aplica ao formulário.</p>
+          <input ref={entrada} type="file" multiple accept={ACEITOS} style={{ display: 'none' }} onChange={(e) => { void adicionar(e.target.files); e.target.value = ''; }} />
+          {docs.map((d) => (
+            <div key={d.chave} className="ci-doc">
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.nome}</span>
+              <span className="ci-mut">{d.estado === 'lendo' ? 'lendo…' : d.estado === 'erro' ? d.erro : `${Math.round(d.texto.length / 1000)} mil caracteres`}</span>
+              <select value={d.tipo} onChange={(e) => setDocs((l) => l.map((x) => (x.chave === d.chave ? { ...x, tipo: e.target.value } : x)))}>{TIPOS_DOC.map((t) => <option key={t}>{t}</option>)}</select>
+              <button onClick={() => setDocs((l) => l.filter((x) => x.chave !== d.chave))} title="Tirar"><X size={14} /></button>
+            </div>
+          ))}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 10 }}>
+            <button className="ci-btn2" onClick={() => entrada.current?.click()}><FileUp size={15} /> Adicionar documentos</button>
+            <select className="ci-in" style={{ width: 'auto', height: 38 }} value={modelo} onChange={(e) => setModelo(e.target.value)}>
+              {(modelos.length ? modelos : [{ id: 'monday-standard', nome: 'Padrão da monday', fonte: 'monday' }]).map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+            </select>
+            <button className="ci-btn" disabled={!docs.some((d) => d.estado === 'ok') || exec?.status === 'rodando' || (ehGemini && !gemini)} onClick={() => void gerar()}><Sparkles size={15} /> {exec?.status === 'rodando' ? 'Gerando…' : 'Preencher com IA'}</button>
+          </div>
+          {ehGemini && (
+            <div className="ci-doc" style={{ marginTop: 10 }}>
+              {gemini ? <><span style={{ flex: 1 }}>Sua chave do Gemini: ••••{gemini.final}</span><button className="ci-mut" style={{ textDecoration: 'underline' }} onClick={() => void ExcluirChaveIndicadores().then(() => setGemini(null))}>excluir</button></>
+                : <><input className="ci-in" style={{ flex: 1 }} type="password" value={novaChave} onChange={(e) => setNovaChave(e.target.value)} placeholder="Cole sua chave do Google AI Studio (fica criptografada e só você usa)" /><button className="ci-btn2" style={{ height: 32 }} disabled={novaChave.length < 20} onClick={() => void salvarChave()}>Salvar</button></>}
+            </div>
+          )}
+          {erro && <div className="ci-aviso erro"><AlertTriangle size={16} /> {erro}</div>}
+          {exec?.status === 'rodando' && <div className="ci-aviso"><RotateCw size={16} className="ci-gira" /> Lendo {exec.documentos.length} documento(s) com {modelos.find((m) => m.id === exec.modelo)?.nome ?? exec.modelo}. Pode continuar usando a tela.</div>}
+          {exec?.status === 'erro' && <div className="ci-aviso erro"><AlertTriangle size={16} /> {exec.erro}</div>}
+          {exec?.status === 'concluido' && r && (
+            <div style={{ marginTop: 12, padding: 14, borderRadius: 14, background: 'var(--sf2)', fontSize: 14, lineHeight: 1.45 }}>
+              <div><b>Eixo:</b> {cat.eixos.find((e) => e.codigo === r.eixo)?.nome ?? 'não identificado'}{r.evidenciaEixo && <span className="ci-ev">{r.evidenciaEixo}</span>}</div>
+              {r.objetivos.map((o) => <div key={o.codigo} style={{ marginTop: 8 }}><b>{nomeObj(o.codigo)}:</b> {o.texto}{o.evidencia && <span className="ci-ev">{o.evidencia}</span>}</div>)}
+              {r.modalidade && <div style={{ marginTop: 8 }}><b>Modalidade:</b> {r.modalidade}{r.evidenciaModalidade && <span className="ci-ev">{r.evidenciaModalidade}</span>}</div>}
+              {r.metas.length > 0 && <div style={{ marginTop: 8 }}><b>Metas dos documentos:</b>{r.metas.map((m) => <div key={m.codigo}>{m.codigo} {nomeInd(m.codigo)}: {m.meta}{m.evidencia && <span className="ci-ev">{m.evidencia}</span>}</div>)}</div>}
+              {r.excluir.length > 0 && <div style={{ marginTop: 8 }}><b>Sugere desmarcar:</b>{r.excluir.map((m) => <div key={m.codigo}>{m.codigo} {nomeInd(m.codigo)}{m.motivo && <span className="ci-ev">{m.motivo}</span>}</div>)}</div>}
+              {r.observacoes && <div style={{ marginTop: 8 }}><b>Observações:</b> {r.observacoes}</div>}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
+                <span className="ci-mut">{modelos.find((m) => m.id === exec.modelo)?.nome ?? exec.modelo} · {exec.fim ? quando(exec.fim) : ''}{exec.tokensEntrada ? ` · ${Math.round(exec.tokensEntrada / 1000)} mil tokens` : ''}{exec.custo != null ? ` · US$ ${exec.custo.toFixed(2)}` : ''}</span>
+                <button className="ci-btn" onClick={() => aplicar(r)}>{exec.aplicado ? 'Aplicar de novo' : 'Aplicar ao formulário'}</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- atualização do catálogo pela planilha do eixo ----------
+function AtualizarCatalogo({ cat, aoAplicar }: { cat: Catalogo; aoAplicar: () => void }) {
+  const [arquivo, setArquivo] = useState<File | null>(null);
+  const [abas, setAbas] = useState<{ nome: string; linhas: string[][] }[]>([]);
+  const [aba, setAba] = useState('');
+  const [eixo, setEixo] = useState('');
+  const [mud, setMud] = useState<Mudanca[] | null>(null);
+  const [fora, setFora] = useState<Set<string>>(new Set());
+  const [quadro, setQuadro] = useState<{ base: ItemQuadro[]; regras: ItemQuadro[]; quadros: { base: string; regras: string } } | null>(null);
+  const [erro, setErro] = useState('');
+  const [prog, setProg] = useState<{ feito: number; total: number } | null>(null);
+  const [feito, setFeito] = useState('');
+
+  async function abrir(f: File | null) {
+    setErro(''); setMud(null); setFeito(''); setArquivo(f); if (!f) return;
+    try {
+      const todas = await abasDaPlanilha(f);
+      const mapas = todas.filter((a) => ehMapa(a.linhas));
+      if (!mapas.length) throw new Error('Nenhuma aba com o mapa estratégico (cabeçalho OBJETIVO, Indicador, Bloco).');
+      setAbas(mapas); setAba(mapas[0].nome); setEixo(adivinharEixo(f.name, mapas[0].linhas));
+    } catch (e) { setErro((e as Error).message); }
+  }
+  async function compararAgora() {
+    setErro(''); setFeito('');
+    try {
+      const a = abas.find((x) => x.nome === aba)!;
+      const plano = lerMapa(a.linhas, eixo);
+      const q = (await CatalogoCompletoIndicadores()) as any;
+      setQuadro(q); setMud(comparar(eixo, plano, q.base, q.regras)); setFora(new Set());
+    } catch (e) { setErro((e as Error).message); }
+  }
+  async function aplicar() {
+    if (!mud || !quadro) return;
+    setErro('');
+    const escolhidas = mud.filter((m) => !fora.has(m.codigo));
+    const grupoBase = quadro.base.find((b) => b.v.eixo === eixo)?.grupoId ?? (await mApi('query ($b: [ID!]) { boards(ids: $b) { groups { id title } } }', { b: [quadro.quadros.base] }))?.boards?.[0]?.groups?.find((g: any) => normq(g.title).startsWith(normq(eixo)))?.id;
+    const grupoObj = quadro.regras.find((r) => /^objetivo/i.test(normq(r.grupo)))?.grupoId;
+    if (!grupoBase || !grupoObj) { setErro(`Não achei o grupo do eixo ${eixo} na Base ou o grupo Objetivos nas Regras.`); return; }
+    const ops: { q: string; v: Record<string, unknown> }[] = [];
+    for (const m of escolhidas) {
+      if (m.tipo === 'novo-obj') ops.push({ q: 'create_item(board_id: $b, group_id: $g, item_name: $n, column_values: $v) { id }', v: { b: quadro.quadros.regras, g: grupoObj, n: m.o.nome, v: JSON.stringify({ codigo: m.codigo, eixo: { label: eixo }, texto: { text: m.o.texto }, modelo: { text: m.o.modelo }, tipologia: m.o.tipologia, ativo: { label: 'Sim' }, ordem: String(m.o.ordem) }) } });
+      else if (m.tipo === 'alt-obj') ops.push({ q: 'change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id }', v: { b: quadro.quadros.regras, i: m.id, v: JSON.stringify({ name: m.o.nome, ...(m.o.texto ? { texto: { text: m.o.texto } } : {}), ...(m.o.modelo ? { modelo: { text: m.o.modelo } } : {}), ...(m.o.tipologia ? { tipologia: m.o.tipologia } : {}), ativo: { label: 'Sim' }, ordem: String(m.o.ordem) }) } });
+      else if (m.tipo === 'novo') ops.push({ q: 'create_item(board_id: $b, group_id: $g, item_name: $n, column_values: $v) { id }', v: { b: quadro.quadros.base, g: grupoBase, n: m.i.nome.slice(0, 255), v: JSON.stringify(valoresIndicador(eixo, m.codigo, m, true)) } });
+      else if (m.tipo === 'alterado') ops.push({ q: 'change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id }', v: { b: quadro.quadros.base, i: m.id, v: JSON.stringify({ name: m.i.nome.slice(0, 255), ...valoresIndicador(eixo, m.codigo, m, false) }) } });
+      else ops.push({ q: 'change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id }', v: { b: quadro.quadros.base, i: m.id, v: JSON.stringify({ ativo: { label: 'Não' } }) } });
+    }
+    setProg({ feito: 0, total: ops.length });
+    try {
+      for (let k = 0; k < ops.length; k += 10) {
+        const lote = ops.slice(k, k + 10);
+        const defs: string[] = [], corpo: string[] = [], vars: Record<string, unknown> = {};
+        lote.forEach((op, j) => {
+          let q = op.q;
+          for (const [nome, val] of Object.entries(op.v)) {
+            const tipo = nome === 'b' || nome === 'i' ? 'ID!' : nome === 'v' ? 'JSON!' : 'String!';
+            defs.push(`$${nome}${j}: ${tipo}`); vars[`${nome}${j}`] = val; q = q.replace(new RegExp(`\\$${nome}\\b`, 'g'), `$${nome}${j}`);
+          }
+          corpo.push(`m${j}: ${q}`);
+        });
+        await mApi(`mutation (${defs.join(', ')}) {\n${corpo.join('\n')}\n}`, vars);
+        setProg({ feito: Math.min(k + 10, ops.length), total: ops.length });
+      }
+      setFeito(`${ops.length} mudança(s) gravadas nos quadros. A cópia do catálogo está sendo atualizada.`);
+      setMud(null); aoAplicar();
+    } catch (e) { setErro((e as Error).message); }
+    setProg(null);
+  }
+  const grupos: { t: Mudanca['tipo']; nome: string }[] = [
+    { t: 'novo-obj', nome: 'Objetivos novos' }, { t: 'alt-obj', nome: 'Objetivos alterados' }, { t: 'novo', nome: 'Indicadores novos' },
+    { t: 'alterado', nome: 'Indicadores alterados' }, { t: 'sai', nome: 'Saem da planilha (ficam com Ativo = Não)' },
+  ];
+  const alternar = (c: string) => setFora((s) => { const n = new Set(s); if (n.has(c)) n.delete(c); else n.add(c); return n; });
+  return (
+    <div className="ci-card" style={{ marginTop: 22 }}>
+      <b style={{ fontSize: 17 }}>Atualizar o catálogo pela planilha do eixo</b>
+      <p className="ci-mut" style={{ lineHeight: 1.45 }}>Envie a planilha de análise do eixo. O app lê a aba do mapa estratégico, compara com os quadros <a href={`https://fgvdgpe-projetos.monday.com/boards/${cat.quadros.base}`} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>Base de Indicadores</a> e <a href={`https://fgvdgpe-projetos.monday.com/boards/${cat.quadros.regras}`} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>Regras</a> e mostra o que muda antes de gravar. Indicadores que saem não são apagados: ficam com Ativo = Não. Unidade, polaridade, temporalidade e fórmula já preenchidas na Base são mantidas.</p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <label className="ci-btn2" style={{ cursor: 'pointer' }}><FileUp size={15} /> {arquivo ? arquivo.name : 'Escolher planilha (.xlsx)'}<input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={(e) => { void abrir(e.target.files?.[0] ?? null); e.target.value = ''; }} /></label>
+        {abas.length > 0 && <>
+          <select className="ci-in" style={{ width: 'auto', height: 38 }} value={aba} onChange={(e) => setAba(e.target.value)}>{abas.map((a) => <option key={a.nome}>{a.nome}</option>)}</select>
+          <select className="ci-in" style={{ width: 'auto', height: 38 }} value={eixo} onChange={(e) => setEixo(e.target.value)}><option value="">eixo…</option>{cat.eixos.map((e) => <option key={e.codigo} value={e.codigo}>{e.nome}</option>)}</select>
+          <button className="ci-btn" disabled={!eixo} onClick={() => void compararAgora()}>Comparar</button>
+        </>}
+      </div>
+      {erro && <div className="ci-aviso erro"><AlertTriangle size={16} /> {erro}</div>}
+      {feito && <div className="ci-aviso"><Check size={16} /> {feito}</div>}
+      {mud && !mud.length && <div className="ci-aviso"><Check size={16} /> A aba está igual ao catálogo. Nada a mudar.</div>}
+      {mud && mud.length > 0 && <>
+        {grupos.map((g) => { const l = mud.filter((m) => m.tipo === g.t); if (!l.length) return null; return (
+          <div key={g.t} style={{ marginTop: 16 }}>
+            <b>{g.nome} ({l.length})</b>
+            {l.map((m) => (
+              <div key={m.codigo} className="ci-doc" style={{ alignItems: 'flex-start' }}>
+                <button onClick={() => alternar(m.codigo)}><Caixa on={!fora.has(m.codigo)} /></button>
+                <span className="ci-tag">{m.codigo}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  {m.tipo === 'novo-obj' || m.tipo === 'alt-obj' ? m.o.nome : m.tipo === 'sai' ? m.nome : m.i.nome}
+                  {m.tipo === 'alt-obj' && <span className="ci-ev">muda: {m.campos.join(', ')}</span>}
+                  {m.tipo === 'novo' && <span className="ci-ev">{m.i.bloco}{m.pai ? ` de ${m.pai}` : ''} · meta {m.i.meta || m.i.metaTexto || 'a definir'} · {m.i.modalidade}</span>}
+                  {m.tipo === 'alterado' && <span className="ci-ev">{m.reativar ? 'volta a ficar ativo. ' : ''}{m.campos.map((c) => `${c.campo}: "${c.de.slice(0, 60) || 'vazio'}" para "${c.para.slice(0, 60) || 'vazio'}"`).join('; ') || 'só a ordem'}</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        ); })}
+        <div className="ci-res">
+          <span>{mud.filter((m) => !fora.has(m.codigo)).length} de {mud.length} mudança(s) marcadas</span>
+          <button className="ci-btn" disabled={!!prog} onClick={() => void aplicar()}>{prog ? `Gravando ${prog.feito} de ${prog.total}…` : 'Gravar nos quadros'}</button>
+        </div>
+      </>}
     </div>
   );
 }
