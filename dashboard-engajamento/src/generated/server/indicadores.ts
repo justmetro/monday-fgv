@@ -211,7 +211,9 @@ const COLS = {
   kr: 'KR vinculado', formula: 'Fórmula de cálculo', descricao: 'Descrição do KR/KPI', coleta: 'Forma de Coleta', qtd: 'Quantidade de Medições',
 } as const;
 export type ChaveCol = keyof typeof COLS;
-export interface Estrutura { quadroId: string; nome: string; url: string; grupoId: string | null; grupoNome: string; colunas: Partial<Record<ChaveCol, { id: string; tipo: string }>> }
+const COLS_MED = { prazo: 'Prazo de Medição', periodo: 'Período de Medição', status: 'Status Medição', vinculado: 'Indicador Vinculado', meta: 'Meta' } as const;
+export type ChaveMed = keyof typeof COLS_MED;
+export interface Estrutura { quadroId: string; nome: string; url: string; grupoId: string | null; grupoNome: string; colunas: Partial<Record<ChaveCol, { id: string; tipo: string }>>; medicao: { grupoId: string | null; grupoNome: string; colunas: Partial<Record<ChaveMed, { id: string; tipo: string }>> } }
 export interface IndicadorAtual { id: string; nome: string; url: string; tipo: string; objetivo: string; unidade: string; meta: number | null; temporalidade: string; polaridade: string; krIds: string[]; formula: string; descricao: string }
 
 export const ProjetoIndicadores = createServerFn({ method: 'POST' })
@@ -226,7 +228,13 @@ export const ProjetoIndicadores = createServerFn({ method: 'POST' })
       const c = (b.columns ?? []).find((c: any) => norm(c.title) === norm(t));
       if (c) colunas[k as ChaveCol] = { id: c.id, tipo: c.type };
     }
-    const est: Estrutura = { quadroId: String(b.id), nome: b.name, url: b.url, grupoId: grupo?.id ?? null, grupoNome: grupo?.title ?? '', colunas };
+    const gMed = (b.groups ?? []).find((g: any) => /medi/.test(norm(g.title)) && /indicador/.test(norm(g.title))) ?? (b.groups ?? []).find((g: any) => /^medi/.test(norm(g.title)));
+    const colMed: Estrutura['medicao']['colunas'] = {};
+    for (const [k, t] of Object.entries(COLS_MED)) {
+      const c = (b.columns ?? []).find((c: any) => norm(c.title) === norm(t));
+      if (c) colMed[k as ChaveMed] = { id: c.id, tipo: c.type };
+    }
+    const est: Estrutura = { quadroId: String(b.id), nome: b.name, url: b.url, grupoId: grupo?.id ?? null, grupoNome: grupo?.title ?? '', colunas, medicao: { grupoId: gMed?.id ?? null, grupoNome: gMed?.title ?? '', colunas: colMed } };
     let atuais: IndicadorAtual[] = [];
     if (grupo) {
       const ids = Object.values(colunas).map((c) => c!.id);
@@ -242,8 +250,14 @@ export const ProjetoIndicadores = createServerFn({ method: 'POST' })
         };
       });
     }
+    // Medições já cadastradas por indicador (coluna Indicador Vinculado no grupo de medição).
+    let medicoes: Record<string, number> | null = null;
+    if (gMed && colMed.vinculado) {
+      medicoes = {};
+      for (const it of await todosItens(est.quadroId, [colMed.vinculado.id], [gMed.id])) for (const id of valores(it)[colMed.vinculado.id]?.linked_item_ids ?? []) medicoes[String(id)] = (medicoes[String(id)] ?? 0) + 1;
+    }
     const rascunho = await (await mongo()).collection<{ _id: string; dados: unknown; por: string; em: string }>('ind_formularios').findOne({ _id: data.itemId });
-    return { estrutura: est, atuais, rascunho: rascunho ? { dados: rascunho.dados, por: rascunho.por, em: rascunho.em } : null };
+    return { estrutura: est, atuais, medicoes, rascunho: rascunho ? { dados: rascunho.dados, por: rascunho.por, em: rascunho.em } : null };
   });
 
 export const SalvarFormularioIndicadores = createServerFn({ method: 'POST' })
