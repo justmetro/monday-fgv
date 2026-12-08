@@ -52,6 +52,20 @@
           "hideBoardControls": false,
           "isMobileSupported": false
         }
+      },
+      {
+        "key": "indicadores",
+        "type": "AppFeatureBoardView",
+        "name": "Motor de Indicadores",
+        "schemaVersion": "18",
+        "data": {
+          "name": "Motor de Indicadores",
+          "mode": "iframe",
+          "hideSidekick": false,
+          "query_parmas": true,
+          "hideBoardControls": false,
+          "isMobileSupported": false
+        }
       }
     ]
   }
