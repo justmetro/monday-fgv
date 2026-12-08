@@ -4,6 +4,7 @@ import { mongo } from './mongo';
 import { consolidateWeek } from './communication';
 import { reqCtx } from './context';
 import { executar as cobrancaMedicoes, enviarSelecionados, deveRodarAgora } from '../src/generated/server/cobranca';
+import { atualizarCopia as copiaIndicadores } from '../src/generated/server/indicadores';
 
 export const JOBS: Record<string, (arg?: string) => Promise<unknown>> = {
   weekly: (arg) => consolidateWeek(arg),
@@ -13,6 +14,8 @@ export const JOBS: Record<string, (arg?: string) => Promise<unknown>> = {
     return enviarSelecionados(d.execId, d.chaves);
   }),
   cobranca: (arg) => reqCtx.run({ userId: 'cron', accountId: '', isAdmin: false, isGuest: false, viaCron: true }, () => cobrancaMedicoes(arg ?? 'agendamento')),
+  // Motor de Indicadores: atualiza a cópia do catálogo e da lista de projetos (diário, de madrugada)
+  'indicadores-cache': () => copiaIndicadores().then(() => ({ ok: true })),
   // Agendamento antigo de acessos diários: o % da equipe agora vem da Base do engajamento
   'daily-activity': async () => ({ skipped: true }),
 };

@@ -58,10 +58,7 @@ export interface ObjetivoCat { id: string; codigo: string; eixo: string; nome: s
 export interface EixoCat { codigo: string; nome: string; texto: string; ordem: number }
 export interface Catalogo { eixos: EixoCat[]; objetivos: ObjetivoCat[]; indicadores: IndicadorCat[]; parametros: { maxObjetivos: number; maxKpis: number; minKpis: number }; quadros: { base: string; regras: string }; vazio: boolean; lidoEm: string }
 
-let cache: { at: number; c: Catalogo } | null = null;
-
-async function lerCatalogo(forcar = false): Promise<Catalogo> {
-  if (!forcar && cache && Date.now() - cache.at < 60_000) return cache.c;
+async function lerCatalogoAoVivo(): Promise<Catalogo> {
   const [base, regras] = await Promise.all([todosItens(BASE_INDICADORES, null), todosItens(REGRAS_INDICADORES, null)]);
   const indicadores: IndicadorCat[] = [];
   for (const it of base) {
@@ -95,43 +92,98 @@ async function lerCatalogo(forcar = false): Promise<Catalogo> {
   objetivos.sort((a, b) => a.ordem - b.ordem);
   eixos.sort((a, b) => a.ordem - b.ordem);
   const c: Catalogo = { eixos, objetivos, indicadores, parametros, quadros: { base: BASE_INDICADORES, regras: REGRAS_INDICADORES }, vazio: base.length === 0 && regras.length === 0, lidoEm: new Date().toISOString() };
-  cache = { at: Date.now(), c };
   return c;
 }
 
-export const CatalogoIndicadores = createServerFn({ method: 'POST' })
-  .validator((v: unknown) => z.object({ forcar: z.boolean().optional() }).parse(v ?? {}))
-  .handler(async ({ data }: { data: { forcar?: boolean } }) => lerCatalogo(!!data.forcar));
+// ---------- cópia guardada (catálogo e lista de projetos) ----------
+// A tela recebe na hora a última cópia guardada no banco. Se ela tiver mais de 24 h, uma atualização começa em
+// segundo plano; o botão de recarregar e o agendamento diário (job indicadores-cache) fazem o mesmo.
+type ProjBruto = Omit<ProjetoLista, 'meu'> & { email: string };
+interface Copia<T> { _id: string; dados: T; em: string }
+const colCopia = async () => (await mongo()).collection<Copia<any>>('ind_cache');
+const DIA = 24 * 60 * 60_000;
+let memoria: { catalogo?: Copia<Catalogo>; projetos?: Copia<ProjBruto[]> } = {};
+let atualizando: Promise<void> | null = null;
+let ultimoErro: { em: string; msg: string } | null = null;
+
+async function lerProjetosAoVivo(): Promise<ProjBruto[]> {
+  const itens = await todosItens(HISTORICO, ['status', H_LINK, H_GERENTE, H_EMAIL, H_CODIGO]);
+  const l: ProjBruto[] = [];
+  for (const it of itens) {
+    const cv = valores(it);
+    const link = String(json(cv[H_LINK]?.value)?.url ?? cv[H_LINK]?.text ?? '');
+    const quadroId = link.match(/\/boards\/(\d+)/)?.[1] ?? '';
+    if (!quadroId) continue;
+    l.push({ itemId: String(it.id), nome: it.name, codigo: txt(cv, H_CODIGO) || (it.name.match(/\d{4}\/\d{3}/)?.[0] ?? ''), status: txt(cv, 'status'), quadroId, gerentes: txt(cv, H_GERENTE).split(',').map((x) => x.trim()).filter(Boolean), email: txt(cv, H_EMAIL).toLowerCase() });
+  }
+  return l.sort((a, b) => b.codigo.localeCompare(a.codigo));
+}
+
+/** Lê o catálogo e os projetos ao vivo e guarda a cópia. Uma atualização por vez. */
+export function atualizarCopia(): Promise<void> {
+  if (atualizando) return atualizando;
+  atualizando = (async () => {
+    try {
+      const [catalogo, projetos] = await Promise.all([lerCatalogoAoVivo(), lerProjetosAoVivo()]);
+      const em = new Date().toISOString();
+      const c = await colCopia();
+      await c.replaceOne({ _id: 'catalogo' }, { dados: catalogo, em } as any, { upsert: true });
+      await c.replaceOne({ _id: 'projetos' }, { dados: projetos, em } as any, { upsert: true });
+      memoria = { catalogo: { _id: 'catalogo', dados: catalogo, em }, projetos: { _id: 'projetos', dados: projetos, em } };
+      ultimoErro = null;
+    } catch (e) {
+      ultimoErro = { em: new Date().toISOString(), msg: (e as Error).message };
+      console.error('[indicadores] atualização da cópia', ultimoErro.msg);
+    } finally { atualizando = null; }
+  })();
+  return atualizando;
+}
+
+async function copia<K extends 'catalogo' | 'projetos'>(k: K) {
+  if (!memoria[k]) memoria[k] = ((await (await colCopia()).findOne({ _id: k })) ?? undefined) as any;
+  if (!memoria[k]) { await atualizarCopia(); if (!memoria[k]) throw new Error(ultimoErro?.msg ?? 'Não consegui ler o catálogo.'); }
+  if (Date.now() - Date.parse(memoria[k]!.em) > DIA) void atualizarCopia();
+  return memoria[k]!;
+}
+
+export const CatalogoIndicadores = createServerFn({ method: 'POST' }).handler(async () => (await copia('catalogo')).dados as Catalogo);
+
+export const EstadoCopiaIndicadores = createServerFn({ method: 'POST' }).handler(async () => {
+  const c = await colCopia();
+  const [a, b] = await Promise.all([c.findOne({ _id: 'catalogo' }, { projection: { em: 1 } }), c.findOne({ _id: 'projetos' }, { projection: { em: 1 } })]);
+  return { catalogoEm: a?.em ?? null, projetosEm: b?.em ?? null, atualizando: !!atualizando, erro: ultimoErro };
+});
+
+/** Botão de recarregar: começa a atualização em segundo plano e responde na hora. */
+export const AtualizarCopiaIndicadores = createServerFn({ method: 'POST' }).handler(async () => { void atualizarCopia(); return { atualizando: true }; });
 
 // ---------- projetos ----------
-export interface ProjetoLista { itemId: string; nome: string; codigo: string; status: string; quadroId: string; gerentes: string[]; meu: boolean }
-let cacheProj: { at: number; l: Omit<ProjetoLista, 'meu'>[]; emails: Map<string, string> } | null = null;
+export interface ProjetoLista { itemId: string; nome: string; codigo: string; status: string; quadroId: string; gerentes: string[]; meu: boolean; avulso?: boolean }
 
 export const ProjetosIndicadores = createServerFn({ method: 'POST' }).handler(async () => {
   const ctx = currentCtx();
-  if (!cacheProj || Date.now() - cacheProj.at > 5 * 60_000) {
-    const itens = await todosItens(HISTORICO, ['status', H_LINK, H_GERENTE, H_EMAIL, H_CODIGO]);
-    const l: Omit<ProjetoLista, 'meu'>[] = [];
-    const emails = new Map<string, string>();
-    for (const it of itens) {
-      const cv = valores(it);
-      const link = String(json(cv[H_LINK]?.value)?.url ?? cv[H_LINK]?.text ?? '');
-      const quadroId = link.match(/\/boards\/(\d+)/)?.[1] ?? '';
-      if (!quadroId) continue;
-      l.push({ itemId: String(it.id), nome: it.name, codigo: txt(cv, H_CODIGO) || (it.name.match(/\d{4}\/\d{3}/)?.[0] ?? ''), status: txt(cv, 'status'), quadroId, gerentes: txt(cv, H_GERENTE).split(',').map((s) => s.trim()).filter(Boolean) });
-      emails.set(String(it.id), txt(cv, H_EMAIL).toLowerCase());
-    }
-    l.sort((a, b) => b.codigo.localeCompare(a.codigo));
-    cacheProj = { at: Date.now(), l, emails };
-  }
+  const lista = (await copia('projetos')).dados as ProjBruto[];
   let email = '', nome = '';
   if (ctx?.userId) {
     const d = await gql<any>('query ($i: [ID!]) { users(ids: $i) { name email } }', { i: [ctx.userId] }).catch(() => null);
-    email = String(d?.users?.[0]?.email ?? '').toLowerCase(); nome = norm(String(d?.users?.[0]?.name ?? ''));
+    email = String(d?.users?.[0]?.email ?? '').toLowerCase(); nome = String(d?.users?.[0]?.name ?? '');
   }
-  const primeiroUltimo = (s: string) => { const t = norm(s).split(/\s+/); return `${t[0]} ${t[t.length - 1]}`; };
-  return cacheProj.l.map((p) => ({ ...p, meu: (!!email && cacheProj!.emails.get(p.itemId) === email) || (!!nome && p.gerentes.some((g) => primeiroUltimo(g) === primeiroUltimo(nome))) }));
+  const pu = (x: string) => { const t = norm(x).split(/\s+/); return `${t[0]} ${t[t.length - 1]}`; };
+  return lista.map(({ email: e, ...p }) => ({ ...p, meu: (!!email && e === email) || (!!nome && p.gerentes.some((g) => pu(g) === pu(nome))) }));
 });
+
+/** Quadro fora do Histórico (ex.: duplicata para teste), pelo link ou ID. */
+export const QuadroAvulsoIndicadores = createServerFn({ method: 'POST' })
+  .validator((v: unknown) => z.object({ link: z.string().min(3).max(500) }).parse(v))
+  .handler(async ({ data }: { data: { link: string } }) => {
+    const id = data.link.match(/boards\/(\d+)/)?.[1] ?? data.link.match(/^\s*(\d{6,})\s*$/)?.[1];
+    if (!id) throw new Error('Cole o link do quadro (…/boards/NNN) ou o número dele.');
+    const d = await gql<any>('query ($b: [ID!]) { boards(ids: $b) { id name } }', { b: [id] });
+    const b = d?.boards?.[0];
+    if (!b) throw new Error('Quadro não encontrado ou sem acesso.');
+    const p: ProjetoLista = { itemId: `q${b.id}`, nome: b.name, codigo: '', status: 'Quadro avulso', quadroId: String(b.id), gerentes: [], meu: false, avulso: true };
+    return p;
+  });
 
 // ---------- quadro do projeto ----------
 const COLS = {
@@ -143,7 +195,7 @@ export interface Estrutura { quadroId: string; nome: string; url: string; grupoI
 export interface IndicadorAtual { id: string; nome: string; url: string; tipo: string; objetivo: string; unidade: string; meta: number | null; temporalidade: string; polaridade: string; krIds: string[]; formula: string; descricao: string }
 
 export const ProjetoIndicadores = createServerFn({ method: 'POST' })
-  .validator((v: unknown) => z.object({ itemId: z.string().regex(/^\d+$/), quadroId: z.string().regex(/^\d+$/) }).parse(v))
+  .validator((v: unknown) => z.object({ itemId: z.string().regex(/^q?\d+$/), quadroId: z.string().regex(/^\d+$/) }).parse(v))
   .handler(async ({ data }: { data: { itemId: string; quadroId: string } }) => {
     const d = await gql<any>('query ($b: [ID!]) { boards(ids: $b) { id name url state columns { id title type } groups { id title } } }', { b: [data.quadroId] });
     const b = d?.boards?.[0];
@@ -175,7 +227,7 @@ export const ProjetoIndicadores = createServerFn({ method: 'POST' })
   });
 
 export const SalvarFormularioIndicadores = createServerFn({ method: 'POST' })
-  .validator((v: unknown) => z.object({ itemId: z.string().regex(/^\d+$/), dados: z.record(z.string(), z.unknown()) }).parse(v))
+  .validator((v: unknown) => z.object({ itemId: z.string().regex(/^q?\d+$/), dados: z.record(z.string(), z.unknown()) }).parse(v))
   .handler(async ({ data }: { data: { itemId: string; dados: Record<string, unknown> } }) => {
     const ctx = currentCtx();
     if (JSON.stringify(data.dados).length > 400_000) throw new Error('Formulário grande demais.');
@@ -192,4 +244,12 @@ export const RegistrarCriacaoIndicadores = createServerFn({ method: 'POST' })
     return { ok: true };
   });
 
-export const LimparCacheIndicadores = createServerFn({ method: 'POST' }).handler(async () => { cache = null; cacheProj = null; return { ok: true }; });
+
+/** Catálogo completo, com inativos e IDs, lido ao vivo (para comparar com uma planilha nova). */
+export const CatalogoCompletoIndicadores = createServerFn({ method: 'POST' }).handler(async () => {
+  const [base, regras] = await Promise.all([todosItens(BASE_INDICADORES, null), todosItens(REGRAS_INDICADORES, null)]);
+  const pl = (it: any) => ({ id: String(it.id), nome: String(it.name), grupo: String(it.group?.title ?? ''), grupoId: String(it.group?.id ?? ''), v: Object.fromEntries((it.column_values ?? []).map((c: any) => [c.id, String(c.text ?? '')])) });
+  return { base: base.map(pl), regras: regras.map(pl), quadros: { base: BASE_INDICADORES, regras: REGRAS_INDICADORES } };
+});
+
+export async function catalogoAtual(): Promise<Catalogo> { return (await copia('catalogo')).dados as Catalogo; }
