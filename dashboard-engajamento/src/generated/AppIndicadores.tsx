@@ -10,7 +10,7 @@ import type { Catalogo, Estrutura, IndicadorAtual, ProjetoLista } from './server
 import { montarArvore, validarArvore, paraCriar, diagnosticar, formularioVazio, precisaModalidade, nomeObjetivo, type Formulario, type NoArvore, type ObjetivoArvore, type Modalidade, type Ajuste } from './lib/motorIndicadores';
 
 type Aba = 'formulario' | 'arvore' | 'diagnostico';
-type DadosProjeto = { estrutura: Estrutura; atuais: IndicadorAtual[]; rascunho: { dados: unknown; por: string; em: string } | null };
+type DadosProjeto = { estrutura: Estrutura; atuais: IndicadorAtual[]; medicoes: Record<string, number> | null; rascunho: { dados: unknown; por: string; em: string } | null };
 
 const api = mondayClient as unknown as { api: (q: string, o?: { variables?: Record<string, unknown>; apiVersion?: string }) => Promise<any> };
 async function mApi(query: string, variables: Record<string, unknown>) {
@@ -329,9 +329,10 @@ function FormularioProjeto({ cat, form, setForm, avancar }: { cat: Catalogo; for
       <div className="ci-chips">
         {TEMPOS.filter(Boolean).map((t) => <button key={t} className={`ci-chip ${form.temporalidade === t ? 'on' : ''}`} onClick={() => setForm({ ...form, temporalidade: t })}>{t}</button>)}
       </div>
-      <span className="ci-lbl">Meses de execução do projeto</span>
+      <span className="ci-lbl">Início e meses de execução do projeto</span>
+      <input className="ci-in" type="date" style={{ width: 170, height: 38, marginRight: 8 }} value={form.inicio} onChange={(e) => setForm({ ...form, inicio: e.target.value })} title="Início da execução" />
       <input className="ci-in" style={{ width: 160, height: 38 }} inputMode="numeric" value={form.meses} onChange={(e) => setForm({ ...form, meses: e.target.value.replace(/\D/g, '') })} placeholder="ex.: 12" />
-      <p className="ci-mut" style={{ marginTop: 6 }}>Usado para a Quantidade de Medições de cada indicador (meses divididos pela temporalidade).</p>
+      <p className="ci-mut" style={{ marginTop: 6 }}>Usados para a Quantidade de Medições (meses divididos pela temporalidade) e para os prazos das medições, a cada período a partir do início.</p>
       <span className="ci-lbl">Observações para o Monitoramento</span>
       <textarea className="ci-ta" value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} placeholder="Público, metas pactuadas no TR, particularidades do projeto" />
       <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end' }}>
@@ -385,6 +386,22 @@ function Arvore({ cat, form, setForm, arvore, avisos, dados, projeto, recarregar
         const id = String(d?.create_item?.id ?? '');
         if (no.ind.bloco === 'KR') idsKR.set(no.ind.codigo, id);
         criados.push({ codigo: no.ind.codigo, nome: no.nome, id });
+        // Medições do indicador, com prazo, no grupo de medição
+        const M = est.medicao.colunas;
+        if (est.medicao.grupoId && id) {
+          for (const [k, prazo] of no.prazos.filter(Boolean).entries()) {
+            const mv: Record<string, unknown> = {};
+            if (M.prazo) mv[M.prazo.id] = { date: prazo };
+            if (M.periodo) mv[M.periodo.id] = { from: prazo, to: prazo };
+            if (M.status) mv[M.status.id] = { label: 'Não Iniciado' };
+            if (M.vinculado) mv[M.vinculado.id] = { item_ids: [Number(id)] };
+            if (M.meta && meta && Number.isFinite(Number(meta))) mv[M.meta.id] = meta;
+            try {
+              await mApi('mutation ($b: ID!, $g: String!, $n: String!, $v: JSON!) { create_item(board_id: $b, group_id: $g, item_name: $n, column_values: $v, create_labels_if_missing: true) { id } }',
+                { b: est.quadroId, g: est.medicao.grupoId, n: `Medição ${k + 1}`, v: JSON.stringify(mv) });
+            } catch (e) { erros.push(`${no.ind.codigo} medição ${k + 1}: ${(e as Error).message}`); }
+          }
+        }
       } catch (e) { erros.push(`${no.ind.codigo} ${no.nome}: ${(e as Error).message}`); }
       setCriando({ feito: ++n, total: lista.length });
     }
@@ -411,7 +428,7 @@ function Arvore({ cat, form, setForm, arvore, avisos, dados, projeto, recarregar
       ))}
       {resultado && <div className={`ci-aviso ${resultado.erros.length ? 'erro' : ''}`}>{resultado.erros.length ? <AlertTriangle size={16} /> : <Check size={16} />} <div>{resultado.ok} indicador(es) criados no grupo {dados.estrutura.grupoNome}.{resultado.erros.map((e, i) => <div key={i}>{e}</div>)}</div></div>}
       <div className="ci-res">
-        <div><b>{lista.length} indicador(es) para criar</b><br /><span>{lista.filter((x) => x.no.ind.bloco === 'KR').length} KRs e {lista.filter((x) => x.no.ind.bloco === 'KPI').length} KPIs no grupo {dados.estrutura.grupoNome || 'Indicador'} · os que o quadro já tem ficam de fora</span></div>
+        <div><b>{lista.length} indicador(es) para criar</b><br /><span>{lista.filter((x) => x.no.ind.bloco === 'KR').length} KRs e {lista.filter((x) => x.no.ind.bloco === 'KPI').length} KPIs no grupo {dados.estrutura.grupoNome || 'Indicador'}, com {lista.reduce((t, x) => t + x.no.prazos.filter(Boolean).length, 0)} medições em {dados.estrutura.medicao.grupoNome || 'grupo de medição não encontrado'} · os que o quadro já tem ficam de fora</span></div>
         <button className="ci-btn" disabled={bloqueio || !lista.length || !!criando} onClick={() => void criar()}>
           <Plus size={16} /> {criando ? `Criando ${criando.feito} de ${criando.total}…` : 'Criar no quadro do projeto'}
         </button>
@@ -430,7 +447,7 @@ function Linha({ no, kr, ajustar }: { no: NoArvore; kr?: boolean; ajustar: (c: s
         <span className={`ci-tag ${kr ? 'kr' : 'kpi'}`}>{i.codigo}</span>
         <button className="ci-nm" style={{ textAlign: 'left' }} onClick={() => setAberto((x) => !x)} title="Clique para ver e editar descrição, forma de coleta e fórmula">
           {no.nome} <ChevronDown size={13} style={{ verticalAlign: 'middle', opacity: 0.6, transform: aberto ? 'rotate(180deg)' : undefined }} />
-          <small>{[i.unidade, i.polaridade, no.coleta, no.qtd != null ? `${no.qtd} medição(ões)` : '', i.modalidade !== 'Ambos' ? i.modalidade : '', no.motivo, no.existente ? `no quadro: ${no.existente.nome}` : '', i.metaTexto ? `meta na base: ${i.metaTexto}` : ''].filter(Boolean).join(' · ')}</small>
+          <small>{[i.unidade, i.polaridade, no.coleta, no.prazos.length ? `medições em ${no.prazos.map((d) => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(2, 4)).join(', ')}` : no.qtd != null ? `${no.qtd} medição(ões), sem prazo` : '', i.modalidade !== 'Ambos' ? i.modalidade : '', no.motivo, no.existente ? `no quadro: ${no.existente.nome}` : '', i.metaTexto ? `meta na base: ${i.metaTexto}` : ''].filter(Boolean).join(' · ')}</small>
         </button>
         <input className="ci-in" value={no.meta} placeholder="meta" onChange={(e) => ajustar(i.codigo, { meta: e.target.value })} title="Meta numérica" />
         <select className="ci-in ci-tp" value={no.temporalidade} onChange={(e) => ajustar(i.codigo, { temporalidade: e.target.value })} title="Temporalidade">
@@ -445,6 +462,16 @@ function Linha({ no, kr, ajustar }: { no: NoArvore; kr?: boolean; ajustar: (c: s
           <textarea className="ci-ta" style={{ minHeight: 48, marginBottom: 8 }} value={no.descricao} onChange={(e) => ajustar(i.codigo, { descricao: e.target.value })} />
           <span className="ci-mut">Forma de coleta</span>
           <select className="ci-in" style={{ marginBottom: 8 }} value={no.coleta} onChange={(e) => ajustar(i.codigo, { coleta: e.target.value })}>{COLETAS.map((c) => <option key={c}>{c}</option>)}</select>
+          <span className="ci-mut">Prazos das medições</span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '4px 0 8px', alignItems: 'center' }}>
+            {no.prazos.map((d, k) => (
+              <span key={k} style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                <input className="ci-in" type="date" style={{ width: 150 }} value={d} onChange={(e) => ajustar(i.codigo, { prazos: no.prazos.map((x, j) => (j === k ? e.target.value : x)) })} />
+                <button className="ci-mut" title="Tirar esta medição" onClick={() => ajustar(i.codigo, { prazos: no.prazos.filter((_, j) => j !== k) })}><X size={13} /></button>
+              </span>
+            ))}
+            <button className="ci-mut" style={{ textDecoration: 'underline' }} onClick={() => ajustar(i.codigo, { prazos: [...no.prazos, no.prazos[no.prazos.length - 1] ?? ''] })}>+ medição</button>
+          </div>
           <span className="ci-mut">Fórmula de cálculo</span>
           <textarea className="ci-ta" style={{ minHeight: 48 }} value={no.formula} onChange={(e) => ajustar(i.codigo, { formula: e.target.value })} placeholder="(Nº de ... / Nº total de ...) x 100" />
           {i.orientacoes && <p className="ci-mut" style={{ lineHeight: 1.45 }}>Orientações e origem: {i.orientacoes}</p>}
@@ -455,7 +482,7 @@ function Linha({ no, kr, ajustar }: { no: NoArvore; kr?: boolean; ajustar: (c: s
 }
 
 function DiagnosticoProjeto({ cat, dados, form }: { cat: Catalogo; dados: DadosProjeto; form: Formulario }) {
-  const d = useMemo(() => diagnosticar(cat, dados.atuais, !!dados.estrutura.colunas.kr, form.objetivos.map((o) => o.codigo), form.eixo), [cat, dados, form.objetivos, form.eixo]);
+  const d = useMemo(() => diagnosticar(cat, dados.atuais, !!dados.estrutura.colunas.kr, form.objetivos.map((o) => o.codigo), form.eixo, dados.medicoes), [cat, dados, form.objetivos, form.eixo]);
   const comAlerta = d.linhas.filter((l) => l.alertas.some((a) => a !== 'Fora do catálogo')).length;
   const fora = d.linhas.filter((l) => !l.equivalente).length;
   const nomes = new Map(dados.atuais.map((a) => [a.id, a.nome]));
@@ -590,7 +617,7 @@ function PainelIA({ cat, chave, form, setForm }: { cat: Catalogo; chave: string;
     const ajustes = { ...form.ajustes };
     for (const m of r.metas) ajustes[m.codigo] = { ...ajustes[m.codigo], meta: String(m.meta) };
     for (const x of r.excluir) ajustes[x.codigo] = { ...ajustes[x.codigo], incluir: false };
-    setForm({ ...form, eixo: r.eixo || form.eixo, objetivos: r.objetivos.length ? r.objetivos.map((o) => ({ codigo: o.codigo, texto: o.texto })) : form.objetivos, modalidade: (r.modalidade as Modalidade) || form.modalidade, observacoes: r.observacoes || form.observacoes, meses: r.meses ? String(r.meses) : form.meses, ajustes });
+    setForm({ ...form, eixo: r.eixo || form.eixo, objetivos: r.objetivos.length ? r.objetivos.map((o) => ({ codigo: o.codigo, texto: o.texto })) : form.objetivos, modalidade: (r.modalidade as Modalidade) || form.modalidade, observacoes: r.observacoes || form.observacoes, meses: r.meses ? String(r.meses) : form.meses, inicio: r.inicio || form.inicio, ajustes });
     void MarcarIAAplicada({ data: { chave } }).then(() => setExec((e) => (e ? { ...e, aplicado: true } : e)));
   }
   const ehGemini = /^gemini/.test(modelo);
@@ -639,7 +666,7 @@ function PainelIA({ cat, chave, form, setForm }: { cat: Catalogo; chave: string;
               {r.modalidade && <div style={{ marginTop: 8 }}><b>Modalidade:</b> {r.modalidade}{r.evidenciaModalidade && <span className="ci-ev">{r.evidenciaModalidade}</span>}</div>}
               {r.metas.length > 0 && <div style={{ marginTop: 8 }}><b>Metas dos documentos:</b>{r.metas.map((m) => <div key={m.codigo}>{m.codigo} {nomeInd(m.codigo)}: {m.meta}{m.evidencia && <span className="ci-ev">{m.evidencia}</span>}</div>)}</div>}
               {r.excluir.length > 0 && <div style={{ marginTop: 8 }}><b>Sugere desmarcar:</b>{r.excluir.map((m) => <div key={m.codigo}>{m.codigo} {nomeInd(m.codigo)}{m.motivo && <span className="ci-ev">{m.motivo}</span>}</div>)}</div>}
-              {r.meses ? <div style={{ marginTop: 8 }}><b>Meses de execução:</b> {r.meses}</div> : null}
+              {r.meses ? <div style={{ marginTop: 8 }}><b>Meses de execução:</b> {r.meses}{r.inicio ? `, a partir de ${r.inicio.split('-').reverse().join('/')}` : ''}</div> : null}
               {(r.lacunas ?? []).length > 0 && <div style={{ marginTop: 8 }}><b>Entregas do contrato sem indicador no catálogo:</b>{r.lacunas.map((l, k) => <div key={k}>{l}</div>)}<span className="ci-ev">Não entram no formulário. Servem para revisar o mapa do eixo.</span></div>}
               {r.observacoes && <div style={{ marginTop: 8 }}><b>Observações:</b> {r.observacoes}</div>}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>

@@ -1,10 +1,10 @@
 // Motor de Indicadores (sem IA): monta a árvore Objetivo > KR > KPI a partir do catálogo e das respostas do formulário,
 // e faz o diagnóstico dos indicadores que o projeto já tem.
 import type { Catalogo, IndicadorCat, ObjetivoCat, IndicadorAtual } from '../server/indicadores';
-import { formulaPadrao, coletaPadrao, descricaoPadrao, qtdMedicoes } from './padroesIndicadores';
+import { formulaPadrao, coletaPadrao, descricaoPadrao, qtdMedicoes, prazosPadrao } from './padroesIndicadores';
 
 export type Modalidade = 'Presencial' | 'EaD' | 'Híbrido';
-export interface Ajuste { incluir?: boolean; meta?: string; temporalidade?: string; formula?: string; nome?: string; descricao?: string; coleta?: string }
+export interface Ajuste { incluir?: boolean; meta?: string; temporalidade?: string; formula?: string; nome?: string; descricao?: string; coleta?: string; prazos?: string[] }
 export interface Formulario {
   eixo: string;
   objetivos: { codigo: string; texto: string }[];
@@ -12,9 +12,10 @@ export interface Formulario {
   observacoes: string;
   temporalidade: string; // padrão do projeto para indicadores sem temporalidade na Base
   meses: string; // meses de execução (para a quantidade de medições)
+  inicio: string; // início da execução AAAA-MM-DD (para os prazos das medições)
   ajustes: Record<string, Ajuste>; // por código do indicador
 }
-export const formularioVazio = (): Formulario => ({ eixo: '', objetivos: [], modalidade: '', observacoes: '', temporalidade: 'Semestral', meses: '', ajustes: {} });
+export const formularioVazio = (): Formulario => ({ eixo: '', objetivos: [], modalidade: '', observacoes: '', temporalidade: 'Semestral', meses: '', inicio: '', ajustes: {} });
 
 export interface NoArvore {
   ind: IndicadorCat;
@@ -28,6 +29,7 @@ export interface NoArvore {
   descricao: string;
   coleta: string;
   qtd: number | null;
+  prazos: string[]; // prazos das medições a criar no grupo de medição
   existente: IndicadorAtual | null; // item parecido que o quadro já tem
   kpis: NoArvore[];
 }
@@ -94,7 +96,8 @@ export function montarArvore(cat: Catalogo, f: Formulario, atuais: IndicadorAtua
           formula: aj.formula ?? (ind.formula || formulaPadrao(nome)),
           descricao: aj.descricao ?? descricaoPadrao(nome, meta, ind.unidade, ind.polaridade, ind.descricao),
           coleta: aj.coleta || ind.coleta || coletaPadrao(nome),
-          qtd: qtdMedicoes(temporalidade, Number(f.meses) || null),
+          qtd: aj.prazos ? aj.prazos.length : qtdMedicoes(temporalidade, Number(f.meses) || null),
+          prazos: aj.prazos ?? prazosPadrao(f.inicio, temporalidade, Number(f.meses) || null),
         };
       };
       const krNo = no(kr, true, '');
@@ -117,6 +120,7 @@ export function validarArvore(cat: Catalogo, f: Formulario, arv: ObjetivoArvore[
   if (!f.eixo) av.push({ nivel: 'erro', texto: 'Escolha o eixo do projeto.' });
   if (!f.objetivos.length) av.push({ nivel: 'erro', texto: 'Escolha pelo menos um objetivo.' });
   if (f.objetivos.length > maxObjetivos) av.push({ nivel: 'alerta', texto: `O Manual recomenda até ${maxObjetivos} objetivos por projeto; há ${f.objetivos.length}.` });
+  if (f.objetivos.length && (!f.inicio || !Number(f.meses))) av.push({ nivel: 'alerta', texto: 'Informe o início e os meses de execução no Formulário para o app criar as medições com prazo.' });
   if (precisaModalidade(cat, f.objetivos.map((o) => o.codigo)) && !f.modalidade) av.push({ nivel: 'erro', texto: 'Informe a modalidade da formação (presencial, EaD ou híbrida).' });
   for (const o of arv) {
     const n = nomeObjetivo(o.obj);
@@ -146,7 +150,7 @@ export interface ResumoDiagnostico { linhas: Diagnostico[]; gerais: Aviso[]; fal
 
 const ehPerc = (u: string) => /porcent|%|percent|media|média/i.test(u);
 
-export function diagnosticar(cat: Catalogo, atuais: IndicadorAtual[], temColunaKR: boolean, objetivosEscolhidos: string[], eixo = ''): ResumoDiagnostico {
+export function diagnosticar(cat: Catalogo, atuais: IndicadorAtual[], temColunaKR: boolean, objetivosEscolhidos: string[], eixo = '', medicoes: Record<string, number> | null = null): ResumoDiagnostico {
   const candidatos = eixo && cat.indicadores.some((i) => i.eixo === eixo) ? cat.indicadores.filter((i) => i.eixo === eixo) : cat.indicadores;
   const { maxKpis, maxObjetivos } = cat.parametros;
   const ehKR = (a: IndicadorAtual) => /^kr/i.test(a.tipo.trim());
@@ -166,6 +170,7 @@ export function diagnosticar(cat: Catalogo, atuais: IndicadorAtual[], temColunaK
     if (!a.polaridade) al.push('Sem polaridade');
     if (!a.formula) al.push('Sem fórmula de cálculo');
     if (!a.temporalidade) al.push('Sem temporalidade');
+    if (medicoes && !medicoes[a.id]) al.push('Sem medições cadastradas');
     let eq: Diagnostico['equivalente'] = null;
     for (const i of candidatos) {
       const s = semelhanca(a.nome, i.nome);

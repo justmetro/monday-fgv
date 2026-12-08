@@ -160,3 +160,18 @@ export function qtdMedicoes(temporalidade: string, meses: number | null): number
   if (!p || !meses || meses <= 0) return null;
   return Math.max(1, Math.floor(meses / p));
 }
+
+/** Prazos das medições: a cada período da temporalidade, contados do início da execução (AAAA-MM-DD). */
+export function prazosPadrao(inicio: string, temporalidade: string, meses: number | null): string[] {
+  const p = MESES[temporalidade];
+  const n = qtdMedicoes(temporalidade, meses);
+  if (!p || !n || !/^\d{4}-\d{2}-\d{2}$/.test(inicio)) return [];
+  const [a, m, d] = inicio.split('-').map(Number);
+  const out: string[] = [];
+  for (let k = 1; k <= n; k++) {
+    const x = new Date(Date.UTC(a, m - 1 + k * p, d));
+    if (x.getUTCDate() !== d) x.setUTCDate(0); // fim do mês quando o dia não existe
+    out.push(x.toISOString().slice(0, 10));
+  }
+  return out;
+}
