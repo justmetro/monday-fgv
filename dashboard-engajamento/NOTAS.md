@@ -54,3 +54,21 @@ Código: src/generated/server/cobranca.ts (rotina), cobrancaPainel.ts (funções
 - Valor Apurado preenchido com Status Medição aberto: aviso próprio (tipo valor), repetido a cada N dias úteis. Com valor preenchido não há cobrança de prazo.
 - Coleções: cob_config, cob_execucoes (últimas 30), cob_avisos_enviados, cob_envios.
 - Quem pode enviar, editar e configurar: admins da conta e membros da equipe Monitoramento (team 1359403).
+
+## Motor de Indicadores (terceira aba do mesmo app, desde 08/12/2026)
+
+Versão v4 21325857 (live), features 131823397 (Dashboard, /), 131823398 (Cobrança, /cobranca) e 131823399 (Motor de Indicadores, /indicadores). Aba 295992432 no quadro 18440224008 (Coordenação de Monitoramento). Sem escopo novo.
+
+Código: src/generated/server/indicadores.ts (leituras e rascunho), src/generated/lib/motorIndicadores.ts (motor e diagnóstico, sem IA, roda no navegador), src/generated/AppIndicadores.tsx (tela), src/generated/lib/catalogoInicial.json (carga inicial dos mapas de dez/2026).
+
+- Catálogo em dois quadros da Coordenação de Monitoramento, editáveis sem publicar o app (cache de 1 min no servidor; o botão de recarregar limpa):
+  - Base de Indicadores (18443226845): um grupo por eixo (FC, EPT, ALFA, GEGP, EJA); colunas codigo, eixo, objetivo (código do objetivo, ex. FC-O1), bloco (KR/KPI), kr_vinculado (código do KR), meta, meta_texto, unidade, polaridade, modalidade (Ambos, Presencial, EaD, Não se aplica), temporalidade, formula, orientacoes, situacao, ativo (Não tira do motor), ordem.
+  - Regras do Motor de Indicadores (18443226847): grupos Eixos (objetivo geral), Objetivos (codigo, eixo, texto, modelo editável, tipologia, ativo, ordem) e Parâmetros (Máximo de objetivos por projeto, Máximo de KPIs por KR, Mínimo de KPIs por KR, coluna valor).
+  - Leitura com a autorização da cobrança (workspace fechado); sem ela, token OAuth do app.
+- Carga inicial: com os dois quadros vazios a aba mostra "Fazer a carga inicial", que grava pelo navegador de quem clica os 5 eixos, 27 objetivos, 171 indicadores e 3 parâmetros (mapas FC V3, EPT V2, ALFA V3, GE-GP V2, EJA V2). Os KRs foram renumerados em sequência por eixo; KPIs ficam como KRn.k pela ordem do mapa.
+- Projetos: Histórico de Projetos (18399249920), todos com link em "Quadro do projeto"; "meu" pelo E-mail do gerente ou pelo nome em Gerente atual (primeiro e último nome). Cache de 5 min.
+- Quadro do projeto: grupo de indicadores pelo título (Indicador ou Indicadores; senão o primeiro com "indicador" sem "medição"); colunas pelo título: Tipo de indicador, Objetivo, Unidade, Meta, Temporalidade, Polaridade, KR vinculado, Fórmula de cálculo, Descrição do KR/KPI, Forma de Coleta.
+- Formulário (gerente): eixo, objetivos adotados com o texto editável (modelo com colchetes em FC e ALFA), modalidade da formação (só quando algum indicador depende dela) e observações. Rascunho salvo sozinho na coleção ind_formularios (por item do Histórico).
+- Regras do motor: entram todos os KRs dos objetivos escolhidos; KPI de modalidade Presencial só com Presencial ou Híbrido, EaD só com EaD ou Híbrido; por KR, marca os primeiros KPIs até o máximo (os demais ficam desmarcados, para trocar); indicador com nome equivalente no quadro (semelhança >= 0,75) fica como "já existe" e não é criado. Avisos: eixo e objetivos obrigatórios, modalidade quando necessária, colchetes no texto do objetivo, mínimo e máximo de KPIs por KR, KPIs marcados com KR desmarcado, metas em branco.
+- Criação: pelo navegador de quem clica (login da pessoa), no grupo Indicador do quadro do projeto, KR antes dos seus KPIs, com create_labels_if_missing; KPI recebe o KR vinculado (relação). Registro em ind_criacoes.
+- Diagnóstico: para cada indicador do quadro, alertas de tipo, KR sem KPI, mais KPIs que o limite, KPI sem KR vinculado, KR em número absoluto, sem meta, sem polaridade, sem fórmula, sem temporalidade, equivalente no catálogo (semelhança >= 0,5, preferindo o eixo escolhido), fora do catálogo e bloco diferente do catálogo; e KRs dos objetivos escolhidos sem equivalente no quadro.
