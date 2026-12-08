@@ -27,7 +27,6 @@ async function mApi(query: string, variables: Record<string, unknown>) {
 const quando = (s: string) => new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const normq = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const TEMPOS = ['', 'Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'];
-const LIMITE_OBJ = 250;
 const COLETAS = ['Relatório', 'Formulário', 'Registro em ata', 'Análise documental', 'Grupo focal'];
 
 const CSS = `
@@ -309,7 +308,6 @@ function FormularioProjeto({ cat, form, setForm, avancar }: { cat: Catalogo; for
                   <div style={{ padding: '8px 0 4px 34px' }}>
                     <span className="ci-mut">Texto do objetivo no projeto {o.modelo ? '(modelo editável: troque o que está entre colchetes)' : ''}</span>
                     <textarea className="ci-ta" value={e.texto} onChange={(ev) => setForm({ ...form, objetivos: form.objetivos.map((x) => (x.codigo === o.codigo ? { ...x, texto: ev.target.value } : x)) })} />
-                    <span className="ci-mut" style={{ color: e.texto.length > LIMITE_OBJ ? 'var(--err)' : undefined }}>{e.texto.length} de {LIMITE_OBJ} caracteres (limite da coluna Objetivo do quadro)</span>
                   </div>
                 )}
               </div>
@@ -361,7 +359,7 @@ function Arvore({ cat, form, setForm, arvore, avisos, dados, projeto, recarregar
     const valor = (col: { id: string; tipo: string } | undefined, v: string, out: Record<string, unknown>) => {
       if (!col || !v) return;
       if (col.tipo === 'status') out[col.id] = { label: v };
-      else if (col.tipo === 'dropdown') out[col.id] = { labels: [v.slice(0, LIMITE_OBJ)] };
+      else if (col.tipo === 'dropdown') out[col.id] = { labels: [v] };
       else if (col.tipo === 'long_text') out[col.id] = { text: v };
       else if (col.tipo === 'numbers') out[col.id] = v;
       else out[col.id] = v;
@@ -370,7 +368,7 @@ function Arvore({ cat, form, setForm, arvore, avisos, dados, projeto, recarregar
     for (const { o, no, kr } of lista) {
       const cv: Record<string, unknown> = {};
       valor(C.tipo, no.ind.bloco === 'KR' ? 'KR - Resultado Chave' : 'KPI - Resultado de Processo', cv);
-      valor(C.objetivo, o.texto.trim().slice(0, LIMITE_OBJ), cv);
+      valor(C.objetivo, o.texto.trim(), cv);
       valor(C.unidade, no.ind.unidade, cv);
       const meta = no.meta.trim().replace(',', '.');
       if (meta && Number.isFinite(Number(meta))) valor(C.meta, meta, cv);
@@ -603,7 +601,7 @@ function PainelIA({ cat, chave, form, setForm }: { cat: Catalogo; chave: string;
     <div className="ci-card">
       <button style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left' }} onClick={() => setAberto((x) => !x)}>
         <Sparkles size={18} /><b style={{ flex: 1 }}>Preencher com IA a partir dos documentos</b>
-        <span className="ci-mut">{exec?.status === 'rodando' ? 'gerando…' : exec?.status === 'concluido' ? (exec.aplicado ? 'aplicado' : 'resultado pronto') : 'TR, proposta, contrato'}</span>
+        <span className="ci-mut">{exec?.status === 'rodando' ? 'gerando…' : exec?.status === 'concluido' ? (exec.aplicado ? 'aplicado' : 'resultado pronto') : 'TR, proposta, contrato, orçamento'}</span>
         <ChevronDown size={16} style={{ transform: aberto ? 'rotate(180deg)' : undefined }} />
       </button>
       {aberto && (
@@ -642,6 +640,7 @@ function PainelIA({ cat, chave, form, setForm }: { cat: Catalogo; chave: string;
               {r.metas.length > 0 && <div style={{ marginTop: 8 }}><b>Metas dos documentos:</b>{r.metas.map((m) => <div key={m.codigo}>{m.codigo} {nomeInd(m.codigo)}: {m.meta}{m.evidencia && <span className="ci-ev">{m.evidencia}</span>}</div>)}</div>}
               {r.excluir.length > 0 && <div style={{ marginTop: 8 }}><b>Sugere desmarcar:</b>{r.excluir.map((m) => <div key={m.codigo}>{m.codigo} {nomeInd(m.codigo)}{m.motivo && <span className="ci-ev">{m.motivo}</span>}</div>)}</div>}
               {r.meses ? <div style={{ marginTop: 8 }}><b>Meses de execução:</b> {r.meses}</div> : null}
+              {(r.lacunas ?? []).length > 0 && <div style={{ marginTop: 8 }}><b>Entregas do contrato sem indicador no catálogo:</b>{r.lacunas.map((l, k) => <div key={k}>{l}</div>)}<span className="ci-ev">Não entram no formulário. Servem para revisar o mapa do eixo.</span></div>}
               {r.observacoes && <div style={{ marginTop: 8 }}><b>Observações:</b> {r.observacoes}</div>}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
                 <span className="ci-mut">{modelos.find((m) => m.id === exec.modelo)?.nome ?? exec.modelo} · {exec.fim ? quando(exec.fim) : ''}{exec.tokensEntrada ? ` · ${Math.round(exec.tokensEntrada / 1000)} mil tokens` : ''}{exec.custo != null ? ` · US$ ${exec.custo.toFixed(2)}` : ''}</span>

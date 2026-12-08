@@ -6,7 +6,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 export const TIPOS_DOC = ['TR', 'Contrato', 'Termo Aditivo', 'Proposta', 'ETP', 'Minuta de escopo', 'Orçamento', 'Planejamento anterior', 'Anexo', 'Pasta de Negócios', 'Outro'] as const;
 
-export const ACEITOS = '.pdf,.docx,.txt,.md';
+export const ACEITOS = '.pdf,.docx,.txt,.md,.xlsx,.pptx';
 
 export interface DocLocal {
   chave: string; arquivo: File; nome: string; tipo: string;
@@ -18,7 +18,7 @@ export function adivinharTipo(nome: string): string {
   if (/\btr\b|termo.?de.?refer/.test(n)) return 'TR';
   if (/aditivo/.test(n) && !/\.(xlsx|xls|csv)$/.test(n)) return 'Termo Aditivo';
   if (/planejamento|\beap\b|dimensionamento/.test(n)) return 'Planejamento anterior';
-  if (/contrato|termo.?de.?colabora|conv[eê]nio/.test(n)) return 'Contrato';
+  if (/contrato|termo.?de.?colabora|conv[eê]nio|(^|[^a-z])cont([^a-z]|$)/.test(n)) return 'Contrato';
   if (/proposta/.test(n)) return 'Proposta';
   if (/\betp\b|estudo.?t[eé]cnico/.test(n)) return 'ETP';
   if (/minuta/.test(n)) return 'Minuta de escopo';
@@ -58,13 +58,49 @@ async function textoDocx(buf: ArrayBuffer): Promise<string> {
   return String(r.value ?? '');
 }
 
+/** Planilha (.xlsx): cada aba visível vira um bloco de linhas separadas por ponto e vírgula, sem linhas vazias. */
+async function textoPlanilha(buf: ArrayBuffer): Promise<{ texto: string; paginas: number }> {
+  const ExcelJS: any = (await import('exceljs')).default;
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buf);
+  const partes: string[] = [];
+  wb.eachSheet((ws: any) => {
+    if (ws.state && ws.state !== 'visible') return;
+    const linhas: string[] = [];
+    ws.eachRow({ includeEmpty: false }, (row: any) => {
+      const c: string[] = [];
+      row.eachCell({ includeEmpty: true }, (cel: any, col: number) => { let t = ''; try { t = String(cel.text ?? ''); } catch { t = ''; } c[col - 1] = t.replace(/\s+/g, ' ').trim(); });
+      const l = Array.from(c, (x) => x ?? '').join('; ').replace(/(; )+$/, '');
+      if (l.replace(/[;\s]/g, '')) linhas.push(l);
+    });
+    if (linhas.length) partes.push(`[aba ${ws.name}]\n${linhas.join('\n')}`);
+  });
+  return { texto: partes.join('\n\n'), paginas: partes.length };
+}
+
+/** PowerPoint: texto de cada slide, na ordem. */
+async function textoPptx(buf: ArrayBuffer): Promise<{ texto: string; paginas: number }> {
+  const JSZip: any = (await import('jszip')).default;
+  const zip = await JSZip.loadAsync(buf);
+  const slides = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f)).sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]));
+  const partes: string[] = [];
+  for (const [i, f] of slides.entries()) {
+    const xml: string = await zip.file(f).async('string');
+    const paragrafos = xml.split(/<\/a:p>/).map((p) => [...p.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join('')).map((t) => t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").trim()).filter(Boolean);
+    if (paragrafos.length) partes.push(`[slide ${i + 1}]\n${paragrafos.join('\n')}`);
+  }
+  return { texto: partes.join('\n\n'), paginas: slides.length };
+}
+
 export async function lerArquivo(f: File): Promise<{ texto: string; paginas: number }> {
   const buf = await f.arrayBuffer();
   const n = f.name.toLowerCase();
   if (n.endsWith('.pdf')) return textoPdf(buf);
   if (n.endsWith('.docx')) return { texto: await textoDocx(buf), paginas: 0 };
   if (n.endsWith('.txt') || n.endsWith('.md')) return { texto: new TextDecoder().decode(buf), paginas: 0 };
-  throw new Error('Formato não suportado. Envie PDF, DOCX ou TXT.');
+  if (n.endsWith('.xlsx')) return textoPlanilha(buf);
+  if (n.endsWith('.pptx')) return textoPptx(buf);
+  throw new Error('Formato não suportado. Envie PDF, DOCX, XLSX, PPTX ou TXT.');
 }
 
 export function paraBase64(f: File): Promise<string> {
