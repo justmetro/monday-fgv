@@ -27,6 +27,7 @@ async function mApi(query: string, variables: Record<string, unknown>) {
 const quando = (s: string) => new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const normq = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const TEMPOS = ['', 'Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'];
+const COLETAS = ['Relatório', 'Formulário', 'Registro em ata', 'Análise documental', 'Grupo focal'];
 
 const CSS = `
 .ci{--bg:#eef0f3;--sf:#fff;--sf2:#f6f7f9;--ink:#16181c;--mut:#646b76;--line:#e1e4e9;--btn:#16181c;--btnt:#fff;--kr:#2a5fc4;--kpi:#a86400;--err:#c3362b;--ok:#1e7a46;--warn:#a86400;
@@ -324,6 +325,13 @@ function FormularioProjeto({ cat, form, setForm, avancar }: { cat: Catalogo; for
           <p className="ci-mut" style={{ marginTop: 8 }}>Define os indicadores de AVA e fórum (EaD) e de visitas e logística (presencial).</p>
         </>
       )}
+      <span className="ci-lbl">Temporalidade das medições (para indicadores sem temporalidade na Base)</span>
+      <div className="ci-chips">
+        {TEMPOS.filter(Boolean).map((t) => <button key={t} className={`ci-chip ${form.temporalidade === t ? 'on' : ''}`} onClick={() => setForm({ ...form, temporalidade: t })}>{t}</button>)}
+      </div>
+      <span className="ci-lbl">Meses de execução do projeto</span>
+      <input className="ci-in" style={{ width: 160, height: 38 }} inputMode="numeric" value={form.meses} onChange={(e) => setForm({ ...form, meses: e.target.value.replace(/\D/g, '') })} placeholder="ex.: 12" />
+      <p className="ci-mut" style={{ marginTop: 6 }}>Usado para a Quantidade de Medições de cada indicador (meses divididos pela temporalidade).</p>
       <span className="ci-lbl">Observações para o Monitoramento</span>
       <textarea className="ci-ta" value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} placeholder="Público, metas pactuadas no TR, particularidades do projeto" />
       <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end' }}>
@@ -367,6 +375,9 @@ function Arvore({ cat, form, setForm, arvore, avisos, dados, projeto, recarregar
       valor(C.temporalidade, no.temporalidade, cv);
       valor(C.polaridade, no.ind.polaridade, cv);
       valor(C.formula, no.formula, cv);
+      valor(C.descricao, no.descricao.replace('[meta]', '').trim(), cv);
+      valor(C.coleta, no.coleta, cv);
+      if (no.qtd != null) valor(C.qtd, String(no.qtd), cv);
       if (kr && C.kr) { const id = idsKR.get(kr.ind.codigo); if (id) cv[C.kr.id] = { item_ids: [Number(id)] }; }
       try {
         const d = await mApi('mutation ($b: ID!, $g: String!, $n: String!, $v: JSON!) { create_item(board_id: $b, group_id: $g, item_name: $n, column_values: $v, create_labels_if_missing: true) { id } }',
@@ -417,9 +428,9 @@ function Linha({ no, kr, ajustar }: { no: NoArvore; kr?: boolean; ajustar: (c: s
       <div className={`ci-row ${kr ? 'kr' : 'kpi'} ${no.incluido ? '' : 'off'}`}>
         <button onClick={() => ajustar(i.codigo, { incluir: !no.incluido })} disabled={!!no.existente} title={no.existente ? 'Já existe no quadro' : 'Incluir'}><Caixa on={no.incluido} /></button>
         <span className={`ci-tag ${kr ? 'kr' : 'kpi'}`}>{i.codigo}</span>
-        <button className="ci-nm" style={{ textAlign: 'left' }} onClick={() => setAberto((x) => !x)}>
-          {no.nome}
-          <small>{[i.unidade, i.polaridade, i.modalidade !== 'Ambos' ? i.modalidade : '', no.motivo, no.existente ? `no quadro: ${no.existente.nome}` : '', i.metaTexto ? `meta na base: ${i.metaTexto}` : ''].filter(Boolean).join(' · ')}</small>
+        <button className="ci-nm" style={{ textAlign: 'left' }} onClick={() => setAberto((x) => !x)} title="Clique para ver e editar descrição, forma de coleta e fórmula">
+          {no.nome} <ChevronDown size={13} style={{ verticalAlign: 'middle', opacity: 0.6, transform: aberto ? 'rotate(180deg)' : undefined }} />
+          <small>{[i.unidade, i.polaridade, no.coleta, no.qtd != null ? `${no.qtd} medição(ões)` : '', i.modalidade !== 'Ambos' ? i.modalidade : '', no.motivo, no.existente ? `no quadro: ${no.existente.nome}` : '', i.metaTexto ? `meta na base: ${i.metaTexto}` : ''].filter(Boolean).join(' · ')}</small>
         </button>
         <input className="ci-in" value={no.meta} placeholder="meta" onChange={(e) => ajustar(i.codigo, { meta: e.target.value })} title="Meta numérica" />
         <select className="ci-in ci-tp" value={no.temporalidade} onChange={(e) => ajustar(i.codigo, { temporalidade: e.target.value })} title="Temporalidade">
@@ -430,6 +441,10 @@ function Linha({ no, kr, ajustar }: { no: NoArvore; kr?: boolean; ajustar: (c: s
         <div style={{ padding: '4px 12px 10px 66px' }}>
           <span className="ci-mut">Nome do indicador</span>
           <input className="ci-in" style={{ marginBottom: 8 }} value={no.nome} onChange={(e) => ajustar(i.codigo, { nome: e.target.value })} />
+          <span className="ci-mut">Descrição do KR/KPI</span>
+          <textarea className="ci-ta" style={{ minHeight: 48, marginBottom: 8 }} value={no.descricao} onChange={(e) => ajustar(i.codigo, { descricao: e.target.value })} />
+          <span className="ci-mut">Forma de coleta</span>
+          <select className="ci-in" style={{ marginBottom: 8 }} value={no.coleta} onChange={(e) => ajustar(i.codigo, { coleta: e.target.value })}>{COLETAS.map((c) => <option key={c}>{c}</option>)}</select>
           <span className="ci-mut">Fórmula de cálculo</span>
           <textarea className="ci-ta" style={{ minHeight: 48 }} value={no.formula} onChange={(e) => ajustar(i.codigo, { formula: e.target.value })} placeholder="(Nº de ... / Nº total de ...) x 100" />
           {i.orientacoes && <p className="ci-mut" style={{ lineHeight: 1.45 }}>Orientações e origem: {i.orientacoes}</p>}
@@ -575,7 +590,7 @@ function PainelIA({ cat, chave, form, setForm }: { cat: Catalogo; chave: string;
     const ajustes = { ...form.ajustes };
     for (const m of r.metas) ajustes[m.codigo] = { ...ajustes[m.codigo], meta: String(m.meta) };
     for (const x of r.excluir) ajustes[x.codigo] = { ...ajustes[x.codigo], incluir: false };
-    setForm({ ...form, eixo: r.eixo || form.eixo, objetivos: r.objetivos.length ? r.objetivos.map((o) => ({ codigo: o.codigo, texto: o.texto })) : form.objetivos, modalidade: (r.modalidade as Modalidade) || form.modalidade, observacoes: r.observacoes || form.observacoes, ajustes });
+    setForm({ ...form, eixo: r.eixo || form.eixo, objetivos: r.objetivos.length ? r.objetivos.map((o) => ({ codigo: o.codigo, texto: o.texto })) : form.objetivos, modalidade: (r.modalidade as Modalidade) || form.modalidade, observacoes: r.observacoes || form.observacoes, meses: r.meses ? String(r.meses) : form.meses, ajustes });
     void MarcarIAAplicada({ data: { chave } }).then(() => setExec((e) => (e ? { ...e, aplicado: true } : e)));
   }
   const ehGemini = /^gemini/.test(modelo);
@@ -624,6 +639,7 @@ function PainelIA({ cat, chave, form, setForm }: { cat: Catalogo; chave: string;
               {r.modalidade && <div style={{ marginTop: 8 }}><b>Modalidade:</b> {r.modalidade}{r.evidenciaModalidade && <span className="ci-ev">{r.evidenciaModalidade}</span>}</div>}
               {r.metas.length > 0 && <div style={{ marginTop: 8 }}><b>Metas dos documentos:</b>{r.metas.map((m) => <div key={m.codigo}>{m.codigo} {nomeInd(m.codigo)}: {m.meta}{m.evidencia && <span className="ci-ev">{m.evidencia}</span>}</div>)}</div>}
               {r.excluir.length > 0 && <div style={{ marginTop: 8 }}><b>Sugere desmarcar:</b>{r.excluir.map((m) => <div key={m.codigo}>{m.codigo} {nomeInd(m.codigo)}{m.motivo && <span className="ci-ev">{m.motivo}</span>}</div>)}</div>}
+              {r.meses ? <div style={{ marginTop: 8 }}><b>Meses de execução:</b> {r.meses}</div> : null}
               {r.observacoes && <div style={{ marginTop: 8 }}><b>Observações:</b> {r.observacoes}</div>}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
                 <span className="ci-mut">{modelos.find((m) => m.id === exec.modelo)?.nome ?? exec.modelo} · {exec.fim ? quando(exec.fim) : ''}{exec.tokensEntrada ? ` · ${Math.round(exec.tokensEntrada / 1000)} mil tokens` : ''}{exec.custo != null ? ` · US$ ${exec.custo.toFixed(2)}` : ''}</span>

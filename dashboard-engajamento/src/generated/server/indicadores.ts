@@ -7,6 +7,7 @@ import { currentCtx } from '../../../server/context';
 import { gql as gqlBase } from '../../../server/monday';
 import { tokenCobranca } from '../../../server/oauth';
 import { mongo } from '../../../server/mongo';
+import { formulaPadrao, coletaPadrao } from '../lib/padroesIndicadores';
 
 export const BASE_INDICADORES = '18443226845';
 export const REGRAS_INDICADORES = '18443226847';
@@ -53,7 +54,25 @@ const txt = (cv: any, id: string) => String(cv[id]?.text ?? '').trim();
 const num = (cv: any, id: string) => { const t = txt(cv, id); if (!t) return null; const n = Number(t.replace(',', '.')); return Number.isFinite(n) ? n : null; };
 
 // ---------- catálogo ----------
-export interface IndicadorCat { id: string; codigo: string; nome: string; eixo: string; objetivo: string; bloco: 'KR' | 'KPI'; pai: string; meta: number | null; metaTexto: string; unidade: string; polaridade: string; modalidade: string; temporalidade: string; formula: string; orientacoes: string; situacao: string; ordem: number }
+/** Grava na Base a fórmula e a forma de coleta padrão dos indicadores que estão com o campo em branco. */
+async function completarPadroes(lista: { id: string; nome: string; formula: string; coleta: string }[]) {
+  const faltam = lista.map((i) => {
+    const v: Record<string, unknown> = {};
+    if (!i.formula) { const f = formulaPadrao(i.nome); if (f) { v.formula = { text: f }; i.formula = f; } }
+    if (!i.coleta) { i.coleta = coletaPadrao(i.nome); v.coleta = { label: i.coleta }; }
+    return { id: i.id, v };
+  }).filter((x) => Object.keys(x.v).length);
+  for (let k = 0; k < faltam.length; k += 25) {
+    const lote = faltam.slice(k, k + 25);
+    const defs = lote.map((_, j) => `$i${j}: ID!, $v${j}: JSON!`).join(', ');
+    const corpo = lote.map((_, j) => `m${j}: change_multiple_column_values(board_id: ${BASE_INDICADORES}, item_id: $i${j}, column_values: $v${j}) { id }`).join('\n');
+    const vars: Record<string, unknown> = {};
+    lote.forEach((x, j) => { vars[`i${j}`] = x.id; vars[`v${j}`] = JSON.stringify(x.v); });
+    await gql(`mutation (${defs}) {\n${corpo}\n}`, vars).catch((e) => console.error('[indicadores] padrões na Base', (e as Error).message));
+  }
+}
+
+export interface IndicadorCat { id: string; codigo: string; nome: string; eixo: string; objetivo: string; bloco: 'KR' | 'KPI'; pai: string; meta: number | null; metaTexto: string; unidade: string; polaridade: string; modalidade: string; temporalidade: string; formula: string; descricao: string; coleta: string; orientacoes: string; situacao: string; ordem: number }
 export interface ObjetivoCat { id: string; codigo: string; eixo: string; nome: string; texto: string; modelo: string; tipologia: string; ordem: number }
 export interface EixoCat { codigo: string; nome: string; texto: string; ordem: number }
 export interface Catalogo { eixos: EixoCat[]; objetivos: ObjetivoCat[]; indicadores: IndicadorCat[]; parametros: { maxObjetivos: number; maxKpis: number; minKpis: number }; quadros: { base: string; regras: string }; vazio: boolean; lidoEm: string }
@@ -69,10 +88,11 @@ async function lerCatalogoAoVivo(): Promise<Catalogo> {
       id: String(it.id), codigo: txt(cv, 'codigo') || `ID${it.id}`, nome: it.name, eixo: txt(cv, 'eixo'), objetivo: txt(cv, 'objetivo'), bloco,
       pai: bloco === 'KR' ? '' : txt(cv, 'kr_vinculado'), meta: num(cv, 'meta'), metaTexto: txt(cv, 'meta_texto'), unidade: txt(cv, 'unidade') || 'Porcentagem',
       polaridade: txt(cv, 'polaridade') || 'Quanto mais, melhor', modalidade: txt(cv, 'modalidade') || 'Ambos', temporalidade: txt(cv, 'temporalidade'),
-      formula: txt(cv, 'formula'), orientacoes: txt(cv, 'orientacoes'), situacao: txt(cv, 'situacao'), ordem: num(cv, 'ordem') ?? 9999,
+      formula: txt(cv, 'formula'), descricao: txt(cv, 'descricao'), coleta: txt(cv, 'coleta'), orientacoes: txt(cv, 'orientacoes'), situacao: txt(cv, 'situacao'), ordem: num(cv, 'ordem') ?? 9999,
     });
   }
   indicadores.sort((a, b) => a.ordem - b.ordem);
+  await completarPadroes(indicadores);
   const objetivos: ObjetivoCat[] = [], eixos: EixoCat[] = [];
   const parametros = { maxObjetivos: 3, maxKpis: 3, minKpis: 1 };
   for (const it of regras) {
@@ -188,7 +208,7 @@ export const QuadroAvulsoIndicadores = createServerFn({ method: 'POST' })
 // ---------- quadro do projeto ----------
 const COLS = {
   tipo: 'Tipo de indicador', objetivo: 'Objetivo', unidade: 'Unidade', meta: 'Meta', temporalidade: 'Temporalidade', polaridade: 'Polaridade',
-  kr: 'KR vinculado', formula: 'Fórmula de cálculo', descricao: 'Descrição do KR/KPI', coleta: 'Forma de Coleta',
+  kr: 'KR vinculado', formula: 'Fórmula de cálculo', descricao: 'Descrição do KR/KPI', coleta: 'Forma de Coleta', qtd: 'Quantidade de Medições',
 } as const;
 export type ChaveCol = keyof typeof COLS;
 export interface Estrutura { quadroId: string; nome: string; url: string; grupoId: string | null; grupoNome: string; colunas: Partial<Record<ChaveCol, { id: string; tipo: string }>> }
