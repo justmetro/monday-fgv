@@ -24,6 +24,21 @@ export async function tokenCobranca(): Promise<{ token: string | null; nome: str
   return { token: await tokenOAuth(), nome: typeof d?.nome === 'string' ? d.nome : null };
 }
 
+/** Token pessoal de um gestor (/oauth/start?alvo=gestor), para a cobrança comentar no nome dele. */
+const cacheGestor = new Map<string, { at: number; token: string | null }>();
+export async function tokenGestor(userId: string): Promise<string | null> {
+  const c = cacheGestor.get(userId);
+  if (c && Date.now() - c.at < TTL) return c.token;
+  const d = await (await col()).findOne({ _id: `gestor_${userId}` }).catch(() => null);
+  const token = typeof d?.accessToken === 'string' ? d.accessToken : null;
+  cacheGestor.set(userId, { at: Date.now(), token });
+  return token;
+}
+export async function gestoresAutorizados(): Promise<{ userId: string; nome: string; em: string }[]> {
+  const l = await (await col()).find({ _id: { $regex: '^gestor_' } } as any, { projection: { userId: 1, nome: 1, em: 1 } }).toArray().catch(() => []);
+  return l.map((d) => ({ userId: String(d.userId ?? ''), nome: String(d.nome ?? ''), em: String(d.em ?? '') }));
+}
+
 export async function tokenOAuth(): Promise<string | null> {
   if (cache && Date.now() - cache.at < TTL) return cache.token;
   try {
@@ -67,7 +82,8 @@ export async function oauthStart(req: http.IncomingMessage, res: http.ServerResp
   const c = await (await col()).findOne({ _id: 'cliente' });
   if (!c?.clientId) return pagina(res, 409, '<p>Abra o app uma vez dentro do monday e depois volte a este link.</p>');
   const state = randomBytes(24).toString('hex');
-  const alvo = new URL(req.url ?? '/', 'http://x').searchParams.get('alvo') === 'cobranca' ? 'cobranca' : '';
+  const alvoQ = new URL(req.url ?? '/', 'http://x').searchParams.get('alvo');
+  const alvo = alvoQ === 'cobranca' || alvoQ === 'gestor' ? alvoQ : '';
   await (await col()).updateOne({ _id: 'state' }, { $set: { state, alvo, at: Date.now() } }, { upsert: true });
   const url = new URL('https://auth.monday.com/oauth2/authorize');
   url.searchParams.set('client_id', String(c.clientId));
@@ -102,6 +118,12 @@ export async function oauthCallback(req: http.IncomingMessage, res: http.ServerR
     body: JSON.stringify({ query: '{ me { id name kind } }' }),
   }).then((y) => y.json()).catch(() => null) as { data?: { me?: { id: string; name: string; kind: string } } } | null;
   const u = me?.data?.me;
+  if (!u?.id) return pagina(res, 400, '<p>Não consegui identificar o usuário. Tente de novo.</p>');
+  if (s?.alvo === 'gestor') {
+    await x.updateOne({ _id: `gestor_${u.id}` }, { $set: { accessToken: j.access_token, userId: String(u.id), nome: u.name, em: new Date().toISOString() } }, { upsert: true });
+    cacheGestor.delete(String(u.id));
+    return pagina(res, 200, `<p>Pronto, ${u.name.replace(/[<>]/g, '')}. Os comentários da Cobrança de Medições nos projetos em que você é gestor(a) no Quadro de Encaminhamentos vão sair no seu nome. Pode fechar esta aba.</p>`);
+  }
   if (u?.kind !== 'admin') {
     console.error('[oauth] me', JSON.stringify(me).slice(0, 500));
     return pagina(res, 403, '<p>Só um admin da conta FGV DGPE pode autorizar o app.</p>');

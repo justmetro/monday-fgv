@@ -2,9 +2,9 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { currentCtx } from '../../../server/context';
 import { gql } from '../../../server/monday';
-import { tokenCobranca } from '../../../server/oauth';
+import { tokenCobranca, gestoresAutorizados } from '../../../server/oauth';
 import { startJob, jobState } from '../../../server/jobs';
-import { editarAviso, lerModo, lerConfig, gravarConfig, ultimaExecucao, historico, hojeBrasilia } from './cobranca';
+import { editarAviso, lerModo, lerConfig, gravarConfig, ultimaExecucao, historico, hojeBrasilia, lerGestores } from './cobranca';
 import { mongo } from '../../../server/mongo';
 import { randomUUID } from 'node:crypto';
 
@@ -23,7 +23,7 @@ export const EstadoCobranca = createServerFn({ method: 'POST' }).handler(async (
   const [cfg, exec, job, hist, auth] = await Promise.all([lerConfig(), ultimaExecucao(), jobState(), historico(), tokenCobranca()]);
   const modo = cfg.modo;
   const ultima = exec ? { ...exec, avisos: exec.avisos.map(({ html, mencoes, ...a }) => a) } : null;
-  return { modo, config: { hora: cfg.hora, reforcoDias: cfg.reforcoDias, brancoDias: cfg.brancoDias, quadros: cfg.quadros }, hoje: hojeBrasilia(), autorizado: !!auth.token, autorizadoPor: auth.nome, ultima, job: job?.kind?.startsWith('cobranca') ? job : null, historico: hist };
+  return { modo, config: { hora: cfg.hora, reforcoDias: cfg.reforcoDias, brancoDias: cfg.brancoDias, quadros: cfg.quadros, postador: cfg.postador }, hoje: hojeBrasilia(), autorizado: !!auth.token, autorizadoPor: auth.nome, ultima, job: job?.kind?.startsWith('cobranca') ? job : null, historico: hist };
 });
 
 export const RodarCobranca = createServerFn({ method: 'POST' }).handler(async () => {
@@ -39,8 +39,9 @@ export const DefinirModoCobranca = createServerFn({ method: 'POST' })
     reforcoDias: z.number().int().min(1).max(30),
     brancoDias: z.number().int().min(1).max(60),
     quadros: z.array(z.string().regex(/^\d+$/)).max(300),
+    postador: z.enum(['admin', 'gestor']).default('admin'),
   }).parse(v))
-  .handler(async ({ data }: { data: { modo: 'teste' | 'ativo'; hora: number; reforcoDias: number; brancoDias: number; quadros: string[] } }) => {
+  .handler(async ({ data }: { data: { modo: 'teste' | 'ativo'; hora: number; reforcoDias: number; brancoDias: number; quadros: string[]; postador: 'admin' | 'gestor' } }) => {
     const ctx = await exigirAdmin();
     await gravarConfig(data, ctx.userId);
     return data;
@@ -62,3 +63,11 @@ export const EditarComentario = createServerFn({ method: 'POST' })
     await exigirAdmin();
     return editarAviso(data.execId, data.chave, data.corpo);
   });
+
+/** Gestores do Quadro de Encaminhamentos e quem já autorizou o app a comentar no próprio nome. */
+export const GestoresCobranca = createServerFn({ method: 'POST' }).handler(async () => {
+  const auth = await tokenCobranca();
+  const [g, ok] = await Promise.all([lerGestores(auth.token ?? undefined), gestoresAutorizados()]);
+  const em = new Map(ok.map((x) => [x.userId, x.em]));
+  return g.lista.map((x) => ({ ...x, autorizadoEm: em.get(x.id) ?? null }));
+});

@@ -2,7 +2,7 @@
 // Lê os projetos ativos no Histórico de Projetos, segue o link do quadro principal, verifica o grupo de medição
 // e comenta no item (véspera do prazo, dia do prazo, cada dia útil de atraso e prazo em branco a cada 14 dias).
 import { gql as gqlBase } from '../../../server/monday';
-import { tokenCobranca } from '../../../server/oauth';
+import { tokenCobranca, tokenGestor, gestoresAutorizados } from '../../../server/oauth';
 
 // Todas as chamadas da cobrança usam a autorização própria dela (ou a do app, se ainda não houver).
 let TK: string | undefined;
@@ -27,6 +27,7 @@ export interface Aviso {
   indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string;
   situacao: 'previa' | 'enviado' | 'erro' | 'ja_enviado' | 'resolvido'; erro?: string;
   html: string; mencoes: { id: string; type: 'User' | 'Team' }[]; statusCol: string; hoje: string;
+  autor?: { id: string; nome: string; proprio: boolean }; // quem posta quando o postador é o gestor
 }
 export interface Problema { projeto: string; motivo: string; url?: string }
 export interface Execucao {
@@ -236,8 +237,9 @@ function corpo(tipo: Tipo, indicador: string, prazo: string | null, hoje: string
 const textoPlano = (html: string) => html.replace(/<br>/g, '\n').replace(/<\/p><p>/g, '\n\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 // ---------- configuração e histórico ----------
-export interface Config { modo: Modo; hora: number; reforcoDias: number; brancoDias: number; quadros: string[]; por?: string; em?: string }
-const PADRAO: Config = { modo: 'teste', hora: 17, reforcoDias: 5, brancoDias: 14, quadros: [] };
+export type Postador = 'admin' | 'gestor';
+export interface Config { modo: Modo; hora: number; reforcoDias: number; brancoDias: number; quadros: string[]; postador: Postador; por?: string; em?: string }
+const PADRAO: Config = { modo: 'teste', hora: 17, reforcoDias: 5, brancoDias: 14, quadros: [], postador: 'admin' };
 const cfgCol = async () => (await mongo()).collection<{ _id: string } & Partial<Config>>('cob_config');
 export async function lerConfig(): Promise<Config> {
   const c = await (await cfgCol()).findOne({ _id: 'geral' });
@@ -247,6 +249,7 @@ export async function lerConfig(): Promise<Config> {
     reforcoDias: Number.isInteger(c?.reforcoDias) ? c!.reforcoDias! : PADRAO.reforcoDias,
     brancoDias: Number.isInteger(c?.brancoDias) ? c!.brancoDias! : PADRAO.brancoDias,
     quadros: Array.isArray(c?.quadros) ? c!.quadros!.map(String) : [],
+    postador: c?.postador === 'gestor' ? 'gestor' : 'admin',
     por: c?.por, em: c?.em,
   };
 }
@@ -270,6 +273,35 @@ export async function ultimaExecucao(): Promise<Execucao | null> {
 export async function historico() {
   const l = await (await execCol()).find({}, { projection: { avisos: 0, problemas: 0 } }).sort({ em: -1 }).limit(15).toArray();
   return l;
+}
+
+// ---------- gestores (Quadro de Encaminhamentos) ----------
+export const ENCAMINHAMENTOS = 18437359258;
+const E_GESTOR = 'multiple_person_mm7m55q5';
+const E_PROJETO = 'board_relation_mm02w23';
+export interface Gestor { id: string; nome: string }
+/** Código do projeto (e item do Histórico) -> gestor, pela coluna Gestor (Manual) do Quadro de Encaminhamentos. */
+export async function lerGestores(tk?: string): Promise<{ porCodigo: Map<string, Gestor>; porHistorico: Map<string, Gestor>; lista: Gestor[] }> {
+  const porCodigo = new Map<string, Gestor>(), porHistorico = new Map<string, Gestor>(), lista = new Map<string, Gestor>();
+  const campos = `cursor items { name column_values(ids: ["${E_GESTOR}", "${E_PROJETO}"]) { id text ... on PeopleValue { persons_and_teams { id kind } } ... on BoardRelationValue { linked_item_ids } } }`;
+  const q = <T = any>(x: string, v: Record<string, unknown> = {}) => gqlBase<T>(x, v, tk ?? TK);
+  let page = (await q<any>(`query { boards(ids: [${ENCAMINHAMENTOS}]) { items_page(limit: 500, query_params: { rules: [{ column_id: "${E_GESTOR}", compare_value: [], operator: is_not_empty }] }) { ${campos} } } }`))?.boards?.[0]?.items_page;
+  const tratar = (it: any) => {
+    const cv = Object.fromEntries((it.column_values ?? []).map((c: any) => [c.id, c]));
+    const p = (cv[E_GESTOR]?.persons_and_teams ?? []).find((x: any) => x.kind === 'person');
+    if (!p) return;
+    const g = { id: String(p.id), nome: String(cv[E_GESTOR]?.text ?? '').split(',')[0].trim() };
+    lista.set(g.id, g);
+    const cod = codigoDe(it.name);
+    if (cod && !porCodigo.has(cod)) porCodigo.set(cod, g);
+    for (const h of cv[E_PROJETO]?.linked_item_ids ?? []) porHistorico.set(String(h), g);
+  };
+  (page?.items ?? []).forEach(tratar);
+  while (page?.cursor) {
+    page = (await q<any>('query ($c: String!) { next_items_page(limit: 500, cursor: $c) { ' + campos + ' } }', { c: page.cursor }))?.next_items_page;
+    (page?.items ?? []).forEach(tratar);
+  }
+  return { porCodigo, porHistorico, lista: [...lista.values()].sort((a, b) => a.nome.localeCompare(b.nome)) };
 }
 
 // ---------- rotina ----------
@@ -312,6 +344,13 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
     }
     exec.resumo.projetos = projetos.length;
     const enviados = await enviadosCol();
+    let gest: Awaited<ReturnType<typeof lerGestores>> | null = null;
+    let autorizados = new Set<string>();
+    const semGestor = new Set<string>();
+    if (cfg.postador === 'gestor') {
+      try { gest = await lerGestores(); autorizados = new Set((await gestoresAutorizados()).map((g) => g.userId)); }
+      catch (e) { exec.problemas.push({ projeto: 'Quadro de Encaminhamentos', motivo: `Não consegui ler os gestores (${(e as Error).message}); os comentários saem pelo Admin.` }); }
+    }
     const me = await gql<any>('{ me { id } }');
     const eu = String(me?.me?.id ?? '');
     type Cand = { p: string; quadroId: string; m: Medicao; e: Estrutura; gerentes: { id: string; tipo: 'User'; nome: string }[]; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; ultimo?: any };
@@ -379,11 +418,14 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
     const checar = cands.filter((c) => c.etapa === 'reforco' && c.ultimo);
     const atividade = new Map<string, string>();
     for (let i = 0; i < checar.length; i += 50) {
-      const d = await gql<any>(`query ($ids: [ID!]) { items(ids: $ids, limit: 50) { id updates(limit: 15) { created_at creator_id replies { created_at creator_id } } } }`, { ids: checar.slice(i, i + 50).map((c) => c.m.id) });
+      const lote = checar.slice(i, i + 50).map((c) => c.m.id);
+      const d = await gql<any>(`query ($ids: [ID!]) { items(ids: $ids, limit: 50) { id updates(limit: 15) { id created_at creator_id replies { created_at creator_id } } } }`, { ids: lote });
+      // Comentários postados pela própria cobrança (no nome do Admin ou do gestor) não contam como resposta.
+      const nossos = new Set((await enviados.find({ itemId: { $in: lote } }, { projection: { updateId: 1 } }).toArray()).map((x) => String(x.updateId ?? '')).filter(Boolean));
       for (const it of d?.items ?? []) {
         let max = '';
         for (const u of it.updates ?? []) {
-          if (String(u.creator_id) !== eu && u.created_at > max) max = u.created_at;
+          if (String(u.creator_id) !== eu && !nossos.has(String(u.id)) && u.created_at > max) max = u.created_at;
           for (const r of u.replies ?? []) if (String(r.creator_id) !== eu && r.created_at > max) max = r.created_at;
         }
         if (max) atividade.set(String(it.id), max);
@@ -420,6 +462,11 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
         pessoas: pessoas.map((x) => x.nome), texto: textoPlano(html), situacao: 'previa',
         html, mencoes: pessoas.map((x) => ({ id: x.id, type: x.tipo })), statusCol: e.status!, hoje,
       };
+      if (gest) {
+        const g = gest.porCodigo.get(codigoDe(c.p));
+        if (g) aviso.autor = { id: g.id, nome: g.nome, proprio: autorizados.has(g.id) };
+        else if (!semGestor.has(c.p) && semGestor.add(c.p)) exec.problemas.push({ projeto: c.p, motivo: 'Projeto sem Gestor (Manual) no Quadro de Encaminhamentos (comentário sai pelo Admin)', url: `${CONTA}/boards/${ENCAMINHAMENTOS}` });
+      }
       exec.resumo.avisos[tipo]++;
 
       if (modo === 'ativo' && origem === 'agendamento') {
@@ -469,10 +516,13 @@ export async function editarAviso(execId: string, chave: string, corpoNovo: stri
 
 // ---------- envio confirmado pela tela ----------
 async function postar(a: Aviso): Promise<string> {
-  const r = await gql<any>(
+  // Postador = gestor: usa a autorização pessoal dele; sem ela, sai pelo token da cobrança (Admin).
+  const tk = a.autor?.proprio ? (await tokenGestor(a.autor.id)) ?? undefined : undefined;
+  const r = await gqlBase<any>(
     // As menções ficam só no corpo (a saudação já notifica); mentions_list duplicaria a notificação.
     `mutation ($i: ID!, $b: String!) { create_update(item_id: $i, body: $b) { id } }`,
     { i: a.itemId, b: a.html },
+    tk ?? TK,
   );
   return String(r?.create_update?.id ?? '');
 }
