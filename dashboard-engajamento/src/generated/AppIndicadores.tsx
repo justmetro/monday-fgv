@@ -27,6 +27,7 @@ async function mApi(query: string, variables: Record<string, unknown>) {
 const quando = (s: string) => new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const normq = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const TEMPOS = ['', 'Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'];
+const LIMITE_OBJ = 250;
 const COLETAS = ['Relatório', 'Formulário', 'Registro em ata', 'Análise documental', 'Grupo focal'];
 
 const CSS = `
@@ -308,6 +309,7 @@ function FormularioProjeto({ cat, form, setForm, avancar }: { cat: Catalogo; for
                   <div style={{ padding: '8px 0 4px 34px' }}>
                     <span className="ci-mut">Texto do objetivo no projeto {o.modelo ? '(modelo editável: troque o que está entre colchetes)' : ''}</span>
                     <textarea className="ci-ta" value={e.texto} onChange={(ev) => setForm({ ...form, objetivos: form.objetivos.map((x) => (x.codigo === o.codigo ? { ...x, texto: ev.target.value } : x)) })} />
+                    <span className="ci-mut" style={{ color: e.texto.length > LIMITE_OBJ ? 'var(--err)' : undefined }}>{e.texto.length} de {LIMITE_OBJ} caracteres (limite da coluna Objetivo do quadro)</span>
                   </div>
                 )}
               </div>
@@ -359,7 +361,7 @@ function Arvore({ cat, form, setForm, arvore, avisos, dados, projeto, recarregar
     const valor = (col: { id: string; tipo: string } | undefined, v: string, out: Record<string, unknown>) => {
       if (!col || !v) return;
       if (col.tipo === 'status') out[col.id] = { label: v };
-      else if (col.tipo === 'dropdown') out[col.id] = { labels: [v.slice(0, 250)] };
+      else if (col.tipo === 'dropdown') out[col.id] = { labels: [v.slice(0, LIMITE_OBJ)] };
       else if (col.tipo === 'long_text') out[col.id] = { text: v };
       else if (col.tipo === 'numbers') out[col.id] = v;
       else out[col.id] = v;
@@ -368,14 +370,14 @@ function Arvore({ cat, form, setForm, arvore, avisos, dados, projeto, recarregar
     for (const { o, no, kr } of lista) {
       const cv: Record<string, unknown> = {};
       valor(C.tipo, no.ind.bloco === 'KR' ? 'KR - Resultado Chave' : 'KPI - Resultado de Processo', cv);
-      valor(C.objetivo, o.texto.trim(), cv);
+      valor(C.objetivo, o.texto.trim().slice(0, LIMITE_OBJ), cv);
       valor(C.unidade, no.ind.unidade, cv);
       const meta = no.meta.trim().replace(',', '.');
       if (meta && Number.isFinite(Number(meta))) valor(C.meta, meta, cv);
       valor(C.temporalidade, no.temporalidade, cv);
       valor(C.polaridade, no.ind.polaridade, cv);
       valor(C.formula, no.formula, cv);
-      valor(C.descricao, no.descricao.replace('[meta]', '').trim(), cv);
+      valor(C.descricao, no.descricao.trim(), cv);
       valor(C.coleta, no.coleta, cv);
       if (no.qtd != null) valor(C.qtd, String(no.qtd), cv);
       if (kr && C.kr) { const id = idsKR.get(kr.ind.codigo); if (id) cv[C.kr.id] = { item_ids: [Number(id)] }; }

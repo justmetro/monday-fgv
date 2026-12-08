@@ -141,7 +141,7 @@ export function coletaPadrao(nome: string): string {
 /** Texto da Descrição do KR/KPI. Usa o modelo da Base (com {meta}) quando houver. */
 export function descricaoPadrao(nome: string, meta: string, unidade: string, polaridade: string, modelo = ''): string {
   const perc = unidade === 'Porcentagem' || /^(%|percentual|taxa)/i.test(nome.trim());
-  const m = meta.trim() ? (perc ? `${meta.trim()}%` : meta.trim()) : '[meta]';
+  const m = meta.trim() ? (perc ? `${meta.trim()}%` : meta.trim()) : '[meta a definir]';
   if (modelo.trim()) return modelo.replace(/\{meta\}/gi, m);
   const limpo = nome.replace(/\s*\((menor é melhor)\)\s*/i, ' ').trim();
   const p = limpo.match(/^(?:%|percentual)\s+(d[aeo]s?)\s+(.+)$/i);
@@ -149,7 +149,7 @@ export function descricaoPadrao(nome: string, meta: string, unidade: string, pol
   const menos = /menos/i.test(polaridade);
   if (p) return menos ? `Manter em até ${m} o percentual ${p[1]} ${p[2]} até o final do projeto` : `Alcançar ${m} ${p[1]} ${p[2]} até o final do projeto`;
   if (q) return `Alcançar ${m} ${q[1]} até o final do projeto`;
-  const t = limpo.charAt(0).toLowerCase() + limpo.slice(1);
+  const t = /^[A-ZÀ-Ú]{2}/.test(limpo) ? limpo : limpo.charAt(0).toLowerCase() + limpo.slice(1);
   return menos ? `Manter ${t} em até ${m} até o final do projeto` : `Alcançar ${m} em ${t} até o final do projeto`;
 }
 

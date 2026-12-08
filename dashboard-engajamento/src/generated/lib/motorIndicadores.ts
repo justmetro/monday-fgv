@@ -121,6 +121,7 @@ export function validarArvore(cat: Catalogo, f: Formulario, arv: ObjetivoArvore[
   for (const o of arv) {
     const n = nomeObjetivo(o.obj);
     if (!o.texto.trim()) av.push({ nivel: 'alerta', texto: `${n}: objetivo sem texto.` });
+    if (o.texto.trim().length > 250) av.push({ nivel: 'erro', texto: `${n}: o texto do objetivo tem ${o.texto.trim().length} caracteres; a coluna Objetivo do quadro aceita até 250. Resuma no Formulário.` });
     if (/\[[^\]]+\]/.test(o.texto)) av.push({ nivel: 'alerta', texto: `${n}: complete os campos entre colchetes no texto do objetivo.` });
     const krs = o.krs.filter((k) => k.incluido);
     if (!krs.length) av.push({ nivel: 'alerta', texto: o.krs.length && o.krs.every((k) => !valeNaModalidade(k.ind, f.modalidade)) ? `${n}: nenhum indicador vale para a modalidade ${f.modalidade}; nada será criado para este objetivo.` : `${n}: nenhum KR marcado; nada será criado para este objetivo.` });
