@@ -10,6 +10,8 @@ import { CountUp } from '@generated/components/Age';
 import { SITU, SEM_SITU, isDesalocado, vagaPrazo, TAP, desalocInfo, tapSituOf } from '@generated/lib/esteira';
 import { toDate, monthLabelOf, monthKey } from '@generated/lib/data';
 import VagasMesTable from '@generated/components/VagasMesTable';
+import OfertaDemanda from '@generated/components/OfertaDemanda';
+import { PRAZO_SEM_INICIO } from '@generated/lib/esteira';
 
 const V = MODULES.vagas.fmap, P = MODULES.perfis.fmap;
 const tip = { contentStyle: { background: 'hsl(var(--popover))', border: '1px solid hsl(var(--border))', borderRadius: 6, fontSize: 12, color: 'hsl(var(--popover-foreground))', boxShadow: 'var(--shadow-pop)' }, labelStyle: { color: 'hsl(var(--popover-foreground))' }, itemStyle: { color: 'hsl(var(--popover-foreground))' }, cursor: { fill: 'hsl(var(--accent) / 0.4)' } };
@@ -39,6 +41,7 @@ export default function Overview({ data, go }) {
     const atrasadas = abertas.filter((v) => vagaPrazo(v) === 'Atrasada');
     const atrasoMes = Object.entries(atrasadas.reduce((o, v) => { const l = monthLabelOf(toDate(v.dataDeIncioPrevista)); o[l] = (o[l] ?? 0) + 1; return o; }, {})).sort((a, b) => monthKey(a[0]) - monthKey(b[0]));
     const vagasSemMatch = abertas.filter((v) => !v._matches.length).length;
+    const semInicio = abertas.filter((v) => vagaPrazo(v) === PRAZO_SEM_INICIO).length;
     const pessoasSemMatch = data.perfis.filter((p) => desalocInfo(p) && !p._matches.length).length;
     const emMatch = data.perfis.filter((p) => p._emRodada).length;
     const entrevistados = data.perfis.filter((p) => p._entrevistado).length;
@@ -48,7 +51,7 @@ export default function Overview({ data, go }) {
     const porProjeto = distinctValues(V.projeto, data.vagas).filter((x) => x.value !== EMPTY).sort((a, b) => b.count - a.count).slice(0, 10);
     const tapCount = (l) => data.perfis.filter((p) => tapSituOf(p) === l).length;
     const tap = { ociosa: tapCount(TAP.ociosa), desaloc: tapCount(TAP.desaloc), semInfo: tapCount(TAP.semFim) + tapCount(TAP.fora), ok: data.perfis.some((p) => p._tapOk) || !data.perfis.length };
-    return { tap, abertas: abertas.length, atrasadas: atrasadas.length, emMatch, entrevistados, desaloc: desaloc.length, faixas, over60, porProjeto, atrasoMes, vagasSemMatch, pessoasSemMatch };
+    return { tap, abertas: abertas.length, atrasadas: atrasadas.length, emMatch, entrevistados, desaloc: desaloc.length, faixas, over60, porProjeto, atrasoMes: atrasoMes.map(([mes, n]) => ({ mes, n })), vagasSemMatch, pessoasSemMatch, semInicio };
   }, [data]);
 
   return (
@@ -59,15 +62,16 @@ export default function Overview({ data, go }) {
           <button onClick={() => go('vagas', withPreset('vagas', 'atraso'))} className="text-left">
             <span className="block text-sm text-muted-foreground">Vagas em aberto</span>
             <span className="mt-1 block text-6xl font-medium leading-none tracking-[-0.04em] tabular-nums"><CountUp value={m.abertas} /></span>
-            <span className="mt-3 inline-flex items-center gap-1.5 text-sm text-destructive"><AlertTriangle className="h-4 w-4" />{m.atrasadas} atrasadas</span>
+            <span className="mt-3 inline-flex items-center gap-1.5 text-sm text-destructive"><AlertTriangle className="h-4 w-4" />{m.atrasadas} atrasadas{m.semInicio ? ` · ${m.semInicio} sem data de início` : ''}</span>
           </button>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Kpi label="Vagas atrasadas" value={m.atrasadas} tone="danger" onClick={() => go('vagas', withPreset('vagas', 'atraso', { filters: { atraso: ['Atrasada'] } }))} />
+            <Kpi label="Vagas abertas sem nenhum match" value={m.vagasSemMatch} tone={m.vagasSemMatch ? 'danger' : null} onClick={() => go('vagas', withPreset('vagas', 'atraso', { filters: { emAberto: ['Sim'], comMatch: ['Não'] }, groupBy: ['atraso'] }))} />
+            <Kpi label="Vagas abertas sem data de início" value={m.semInicio} tone={m.semInicio ? 'danger' : null} onClick={() => go('vagas', withPreset('vagas', 'atraso', { filters: { atraso: [PRAZO_SEM_INICIO] }, groupBy: [] }))} />
+            <Kpi label="Pessoas disponíveis sem nenhum match" value={m.pessoasSemMatch} tone={m.pessoasSemMatch ? 'danger' : null} onClick={() => go('perfis', withPreset('perfis', 'perfis', { filters: { dispSemMatch: ['Sim'] }, groupBy: ['situacao'] }))} />
             <Kpi label="Pessoas em rodada de match" value={m.emMatch} onClick={() => go('perfis', withPreset('perfis', 'perfis', { filters: { emRodada: ['Sim'] } }))} />
             <Kpi label="Já fizeram entrevista" value={m.entrevistados} onClick={() => go('perfis', withPreset('perfis', 'perfis', { filters: { entrevistado: ['Sim'] } }))} />
             <Kpi label="Desalocados" value={m.desaloc} onClick={() => go('perfis', withPreset('perfis', 'desaloc'))} />
-            <Kpi label="Vagas abertas sem nenhum match" value={m.vagasSemMatch} tone={m.vagasSemMatch ? 'danger' : null} onClick={() => go('vagas', withPreset('vagas', 'atraso', { filters: { emAberto: ['Sim'] }, groupBy: [] }))} />
-            <Kpi label="Pessoas disponíveis sem nenhum match" value={m.pessoasSemMatch} tone={m.pessoasSemMatch ? 'danger' : null} onClick={() => go('perfis', withPreset('perfis', 'desaloc', { filters: { situacao: [] } }))} />
             {m.tap.ok ? (
               <>
                 <Kpi label={TAP.ociosa} value={m.tap.ociosa} tone={m.tap.ociosa ? 'danger' : null} onClick={() => go('perfis', withPreset('perfis', 'tap', { filters: { tap: [TAP.ociosa] }, groupBy: [] }))} />
@@ -83,14 +87,6 @@ export default function Overview({ data, go }) {
             )}
           </div>
         </div>
-        {m.atrasoMes.length > 0 && (
-          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border pt-4">
-            <span className="text-xs text-muted-foreground">Atraso por mês de início previsto</span>
-            {m.atrasoMes.map(([l, n]) => (
-              <button key={l} onClick={() => go('vagas', withPreset('vagas', 'atraso', { filters: { atraso: ['Atrasada'], mesRef: [l] }, groupBy: [] }))} className="inline-flex items-center gap-2 rounded-full border border-destructive/40 bg-destructive/5 px-3 py-1 text-xs hover:border-destructive">{l}<span className="tabular-nums text-destructive">{n}</span></button>
-            ))}
-          </div>
-        )}
         {m.faixas.length > 0 && (
           <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border pt-4">
             <span className="text-xs text-muted-foreground">Por data de disponibilidade{m.over60 ? ` · ${m.over60} ociosos (disponibilidade + 15 dias)` : ''}</span>
@@ -106,7 +102,26 @@ export default function Overview({ data, go }) {
 
       <MonthCompare data={data} />
 
-      <VagasMesTable vagas={data.allVagas} onOpen={(mes) => go('vagas', withPreset('vagas', 'mes', { filters: { statusDaVaga: [], mesRef: [mes] } }))} />
+      <VagasMesTable vagas={data.allVagas} onOpen={(mes, projeto) => go('vagas', withPreset('vagas', 'mes', { filters: { statusDaVaga: [], mesRef: [mes], ...(projeto ? { projeto: [projeto] } : {}) }, groupBy: projeto ? [] : ['projeto'] }))} />
+
+      <Panel title="Vagas atrasadas por mês" hint="mês da Data de Início Prevista · clique na barra para abrir as vagas do mês">
+        {m.atrasoMes.length ? (
+          <div className="h-64">
+            <ResponsiveContainer>
+              <BarChart data={m.atrasoMes} margin={{ left: -20, right: 8, top: 16 }}>
+                <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
+                <XAxis dataKey="mes" {...axis} interval={0} tickFormatter={(v) => { const [a, b] = String(v).split('/'); return `${a.slice(0, 3)}/${String(b).slice(2)}`; }} />
+                <YAxis allowDecimals={false} {...axis} />
+                <Tooltip {...tip} formatter={(v) => [v, 'Vagas atrasadas']} />
+                <Bar dataKey="n" fill="hsl(var(--destructive))" radius={[3, 3, 0, 0]} className="cursor-pointer" label={{ position: 'top', fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
+                  onClick={(d) => go('vagas', withPreset('vagas', 'atraso', { filters: { atraso: ['Atrasada'], mesInicio: [d.payload?.mes] }, groupBy: ['projeto'] }))} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        ) : <p className="text-sm text-muted-foreground">Nenhuma vaga atrasada.</p>}
+      </Panel>
+
+      <OfertaDemanda data={data} go={go} />
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Panel title="Vagas por projeto" hint="10 maiores">

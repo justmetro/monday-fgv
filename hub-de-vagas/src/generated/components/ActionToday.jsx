@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronRight, CheckCircle2, AlertTriangle, Hourglass, CalendarClock, UserMinus, UserX, CalendarRange } from 'lucide-react';
+import { ChevronRight, CheckCircle2, AlertTriangle, Hourglass, CalendarClock, UserMinus, UserX, CalendarRange, CalendarX } from 'lucide-react';
 import { Pill, PessoaName } from '@generated/components/Pill';
 import { RoundAge, InterviewAge, VagaAge, AgeBadge, perfilAge } from '@generated/components/Age';
 import { fmtDate, toDate } from '@generated/lib/data';
@@ -64,11 +64,12 @@ export default function ActionToday({ data, openVaga, openPerfil, openMatch }) {
     const desaloc = data.perfis.filter((p) => desalocInfo(p)?.situ === SITU.ocioso).sort(byDisp);
     const windows = [SITU.ate15, SITU.ate30, SITU.ate60].map((w) => ({ w, list: data.perfis.filter((p) => desalocInfo(p)?.situ === w).sort(byDisp) }));
     const semMatch = open.filter((v) => !v._matches.length);
-    return { atrasadas, parados, entrevistas, desaloc, windows, semMatch };
+    const semInicio = open.filter((v) => !toDate(v.dataDeIncioPrevista));
+    return { semInicio, atrasadas, parados, entrevistas, desaloc, windows, semMatch };
   }, [data, today]);
 
   const onMatch = (m) => (m._perfilId && data.byId[m._perfilId]?.type === 'perfil' ? openPerfil(m._perfilId) : openMatch(m));
-  const total = s.atrasadas.length + s.parados.length + s.entrevistas.length + s.desaloc.length + s.semMatch.length;
+  const total = s.atrasadas.length + s.parados.length + s.entrevistas.length + s.desaloc.length + s.semMatch.length + s.semInicio.length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -78,6 +79,10 @@ export default function ActionToday({ data, openVaga, openPerfil, openMatch }) {
       </section>
       <Section icon={AlertTriangle} tone="danger" title="Vagas atrasadas" hint="Em aberto com início previsto já vencido"
         rows={s.atrasadas.map(({ v, n }) => ({ key: v.id, title: v.name, sub: `Cód. ${v.id} · ${clean(v.projeto) ?? 'Sem projeto'} · início previsto ${fmtDate(v.dataDeIncioPrevista)}`, pill: <Pill fieldKey="statusDaVaga" label={v.statusDaVaga} className="hidden sm:inline-flex" />, badge: <VagaAge vaga={v} />, tone: 'danger', onClick: () => openVaga(v.id) }))} />
+      <Section icon={CalendarX} tone="warn" title="Vagas em aberto sem data de início" hint="Sem Data de Início Prevista (TAP), então o atraso não pode ser medido"
+        rows={s.semInicio.map((v) => ({ key: v.id, title: v.name, sub: `Cód. ${v.id} · ${clean(v.projeto) ?? 'Sem projeto'}`, pill: <Pill fieldKey="statusDaVaga" label={v.statusDaVaga} className="hidden sm:inline-flex" />, badge: 'sem data', tone: 'warn', onClick: () => openVaga(v.id) }))} />
+      <Section icon={UserX} title="Vagas em aberto sem nenhum match" hint="Nenhuma pessoa indicada ainda"
+        rows={s.semMatch.map((v) => ({ key: v.id, title: v.name, sub: `Cód. ${v.id} · ${clean(v.projeto) ?? 'Sem projeto'}`, pill: <Pill fieldKey="statusDaVaga" label={v.statusDaVaga} className="hidden sm:inline-flex" />, badge: 'sem matches', tone: 'warn', onClick: () => openVaga(v.id) }))} />
       <Section icon={Hourglass} title="Matches parados" hint="Aguardando retorno há mais de 7 dias desde o envio do card"
         rows={s.parados.map((m) => ({ key: m.id, title: <PessoaName match={m} />, sub: m._vagaName, pill: <Pill fieldKey="statusDoMatch" label={m.statusDoMatch} className="hidden sm:inline-flex" />, badge: <RoundAge match={m} />, tone: 'warn', onClick: () => onMatch(m) }))} />
       <Section icon={CalendarClock} title="Entrevistas nos próximos 7 dias" hint="Data da entrevista entre hoje e daqui a uma semana"
@@ -87,8 +92,6 @@ export default function ActionToday({ data, openVaga, openPerfil, openMatch }) {
       <Section icon={CalendarRange} title="Pessoas a desalocar (próximos 60 dias)" hint="Por data de disponibilidade · até 15 dias, até 1 mês, até 2 meses"
         rows={s.windows.flatMap(({ w, list }) => (list.length ? [{ key: `h-${w}`, header: true, title: w.replace('A desalocar — ', ''), count: list.length },
           ...list.map((p) => ({ key: p.id, title: p.name, sub: [clean(p.papelDeOrigem), `disponível em ${fmtDate(p.dataDeDisponibilidade)}`].filter(Boolean).join(' · '), pill: <Pill fieldKey="statusDoPerfil" label={p.statusDoPerfil} className="hidden sm:inline-flex" />, badge: perfilAge(p) ? <AgeBadge {...perfilAge(p)} /> : '', onClick: () => openPerfil(p.id) }))] : []))} />
-      <Section icon={UserX} title="Vagas em aberto sem nenhum match" hint="Nenhuma pessoa indicada ainda"
-        rows={s.semMatch.map((v) => ({ key: v.id, title: v.name, sub: `Cód. ${v.id} · ${clean(v.projeto) ?? 'Sem projeto'}`, pill: <Pill fieldKey="prioridadeDaVaga" label={v.prioridadeDaVaga} className="hidden sm:inline-flex" />, badge: 'sem matches', tone: 'warn', onClick: () => openVaga(v.id) }))} />
     </div>
   );
 }

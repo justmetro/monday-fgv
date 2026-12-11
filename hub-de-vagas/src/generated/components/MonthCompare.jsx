@@ -17,8 +17,6 @@ export const METRICS = [
   { id: 'atrasadas', label: 'Vagas atrasadas', hint: 'abertas com início previsto vencido', up: 'bad', color: 'hsl(var(--destructive))' },
   { id: 'matches', label: 'Matches iniciados', hint: 'card enviado no mês', up: 'good', color: 'hsl(var(--chart-3))' },
   { id: 'realocacoes', label: 'Realocações concluídas', hint: 'perfil realocado com processo encerrado no mês', up: 'good', color: 'hsl(var(--chart-4))' },
-  { id: 'progRec', label: 'Progressões recebidas', hint: 'pedido recebido no mês', up: 'neutral', color: 'hsl(var(--warning))' },
-  { id: 'progEf', label: 'Progressões efetivadas', hint: 'efetivação em folha no mês', up: 'good', color: 'hsl(var(--chart-5))' },
 ];
 
 function compute(data, k, today) {
@@ -38,8 +36,6 @@ function compute(data, k, today) {
     preenchidas: (data.allVagas ?? data.vagas).filter((v) => inMonth(v.dataDePreenchimento, k)).length,
     matches: (data.allMatches ?? data.matches).filter((x) => inMonth(x.dataDeEnvioDoCard, k)).length,
     realocacoes: data.perfis.filter((p) => normKey(p.statusDoPerfil).startsWith('realocad') && inMonth(p.dataDeEncerramentoDoProcesso ?? p.dataDeIncioNoDestino, k)).length,
-    progRec: data.progs.filter((p) => inMonth(p.dataDeRecebimentoDoPedido, k)).length,
-    progEf: data.progs.filter((p) => inMonth(p.dataDeEfetivaoEmFolha, k)).length,
   };
 }
 
