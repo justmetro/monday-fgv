@@ -47,6 +47,27 @@ export function keyOf(title) {
   return w[0] + w.slice(1).map((x) => x[0].toUpperCase() + x.slice(1)).join('');
 }
 
+// Quadro principal reestruturado em 10/12/2026: colunas de texto viraram "(texto antigo)" e
+// ganharam dropdowns com o título original; outras foram renomeadas. As chaves usadas pelo app
+// ficam presas aos IDs: vale o primeiro ID com valor; flat junta listas do dropdown em texto.
+const PINS = {
+  projeto: { ids: ['dropdown_mm9xam6q', 'text_mm6dw0cq', 'text_mm6hp1cb'], flat: true },
+  projetoReaDeAtuao: { ids: ['dropdown_mm9xam6q', 'text_mm6hp1cb'], flat: true },
+  gerenteDeOrigem: { ids: ['dropdown_mm9x2wea', 'text_mm6d6ev8'], flat: true },
+  papelDeOrigem: { ids: ['dropdown_mm9xt7ja', 'text_mm6d6aw'], flat: true },
+  gerenteDeProjetosDestino: { ids: ['dropdown_mm9xj7rz', 'text_mm6d4rnx'], flat: true },
+  gerentegestoraResponsvelPelaSolicitao: { ids: ['dropdown_mm9xkvz7', 'text_mm6hzts6'], flat: true },
+  funoAtualExercida: { ids: ['dropdown_mm9x52a4', 'text_mm6hb9ed'], flat: true },
+  projetoDeDestinoPerfil: { ids: ['dropdown_mm9xdpz2', 'text_mm6dnbmv'], flat: true },
+  projetoDeDestinoMatch: { ids: ['dropdown_mm9xd96h', 'text_mm6dx43w'], flat: true },
+  eixoDeAtuao: { ids: ['color_mm6dvpp8'] },
+  modalidadeDeContratao: { ids: ['color_mm6ddf0w'] },
+  dataDeIncioPrevista: { ids: ['date_mm6dtgf0'] },
+  dataDeRecebimentoDoPedido: { ids: ['date_mm6hkjvs'] },
+  dataDeEfetivaoEmFolha: { ids: ['date_mm6hbztm'] },
+  msDeComunicaoAoProjeto: { ids: ['date_mm6hph25'] },
+};
+
 let schemaP = null;
 export function schema() {
   if (!schemaP) {
@@ -60,6 +81,13 @@ export function schema() {
           const n = seen[base] ?? 0; seen[base] = n + 1;
           m[n ? `${base}${n}` : base] = { id: c.id, type: c.type };
         });
+        if (String(b.id) === MAIN) {
+          const byId = Object.fromEntries(b.columns.map((c) => [c.id, c]));
+          Object.entries(PINS).forEach(([k, p]) => {
+            const ok = p.ids.filter((id) => byId[id]);
+            if (ok.length) m[k] = { id: ok[0], type: byId[ok[0]].type, ids: ok, flat: !!p.flat };
+          });
+        }
         out[String(b.id)] = m;
       });
       return out;
@@ -97,14 +125,24 @@ function parse(cv) {
 
 function resolve(map, keys) {
   const ids = []; const back = {};
-  (keys ?? []).forEach((k) => { const c = map[k]; if (c) { ids.push(c.id); back[c.id] = k; } });
+  (keys ?? []).forEach((k) => {
+    const c = map[k]; if (!c) return;
+    (c.ids ?? [c.id]).forEach((id, prio) => { if (!back[id]) { ids.push(id); back[id] = { k, prio, flat: !!c.flat }; } });
+  });
   return { ids, back };
 }
 
 function toItem(raw, back, subBack) {
   const it = { id: String(raw.id), name: raw.name, group: raw.group ? { id: raw.group.id, title: raw.group.title } : undefined };
-  Object.values(back).forEach((k) => { it[k] = null; });
-  (raw.column_values ?? []).forEach((cv) => { const k = back[cv.id]; if (k) it[k] = parse(cv); });
+  const best = {};
+  Object.values(back).forEach(({ k }) => { it[k] = null; });
+  (raw.column_values ?? []).forEach((cv) => {
+    const b = back[cv.id]; if (!b) return;
+    let v = parse(cv);
+    if (b.flat && Array.isArray(v)) v = v.join(', ');
+    if (v == null || v === '') return;
+    if (best[b.k] == null || b.prio < best[b.k]) { it[b.k] = v; best[b.k] = b.prio; }
+  });
   if (subBack) it.subitems = (raw.subitems ?? []).map((s) => toItem(s, subBack));
   return it;
 }
