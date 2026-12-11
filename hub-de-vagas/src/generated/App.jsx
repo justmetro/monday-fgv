@@ -99,7 +99,7 @@ export default function App() {
       <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-8">
         <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">Gestão de Realocação, Progressão e Contratação</p>
+            <p className="text-xs text-muted-foreground">Gestão de Realocação e Contratação</p>
             <h2 className="mt-0.5 text-2xl font-medium tracking-tight">{page ? (page.type === 'vaga' ? 'Ficha da vaga' : 'Ficha da pessoa') : navItem?.label}</h2>
           </div>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">

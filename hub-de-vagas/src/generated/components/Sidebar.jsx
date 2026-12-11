@@ -24,7 +24,7 @@ export default function Sidebar({ active, onNav, counts, onSearch, onRefresh, re
       <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-4 md:block">
         <div>
           <div className="flex items-center gap-2 text-xs font-medium text-primary"><GlowDot /> Ao vivo</div>
-          <h1 className="mt-1 text-base font-medium leading-tight">Hub de Realocação,<br className="hidden md:block" /> Vagas e Progressão</h1>
+          <h1 className="mt-1 text-base font-medium leading-tight">Hub de Realocação<br className="hidden md:block" /> e Vagas</h1>
         </div>
         <button onClick={onSearch} className="mt-0 flex h-10 items-center gap-2 rounded-full border border-sidebar-border bg-background/60 px-3 text-sm text-muted-foreground hover:text-foreground md:mt-4 md:w-full">
           <Search className="h-4 w-4" /><span className="hidden sm:inline">Buscar</span>

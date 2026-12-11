@@ -35,7 +35,7 @@ export const SITU = {
   depois: 'A desalocar — mais de 2 meses',
 };
 export const SITU_ORDER = [SITU.ocioso, SITU.tolerancia, SITU.ate15, SITU.ate30, SITU.ate60, SITU.depois];
-const ENCERRADO = new Set(['realocado(a)', 'desligado(a)', 'encaminhado(a) para desligamento', 'retido(a) na origem']);
+const ENCERRADO = new Set(['realocado(a)', 'realocado(a)/contratado(a)', 'desligado(a)', 'encaminhado(a) para desligamento', 'retido(a) na origem']);
 
 // → null (sem data / processo encerrado) or { situ, days (desde a disponibilidade; negativo = futuro), ocioso, date }
 export function desalocInfo(p) {
@@ -51,15 +51,20 @@ export function desalocInfo(p) {
 // Itens 3/10: função terminando (disponibilidade em até 15 dias) ou terminada, cruzada com o fim do TAP
 // (Data de Saída no grupo Equipe dos quadros [PLAN]). Ociosa = TAP vigente; Em desalocação = TAP encerrado.
 export const TAP = {
-  ociosa: 'Ociosa', desaloc: 'Em desalocação', semFim: 'Sem fim do TAP no planejamento', fora: 'Não encontrada no planejamento',
+  ociosa: 'Ociosa', desaloc: 'Em desalocação', semFim: 'No planejamento, sem Data de Saída', fora: 'Não encontrada nos quadros [PLAN]',
+  janela: 'Fora da janela (disponível em mais de 15 dias)', semData: 'Sem data de disponibilidade', encerrado: 'Processo encerrado', semLeitura: 'Planejamento não lido',
   note: 'Função terminando ou terminada × fim do TAP (Data de Saída nos quadros [PLAN])',
 };
 export const TAP_ORDER = [TAP.ociosa, TAP.desaloc, TAP.semFim, TAP.fora];
+export const TAP_ORDER_ALL = [...TAP_ORDER, TAP.janela, TAP.semData, TAP.semLeitura, TAP.encerrado];
 export const TAP_PLACEHOLDERS = [];
 export const TAP_JANELA = 15;
+// Quando não há situação, devolve o motivo (antes ficava em branco).
 export function tapSituOf(p) {
   const info = desalocInfo(p);
-  if (!info || info.days < -TAP_JANELA || !p?._tapOk) return null;
+  if (!info) return ENCERRADO.has(normKey(p?.statusDoPerfil)) ? TAP.encerrado : TAP.semData;
+  if (info.days < -TAP_JANELA) return TAP.janela;
+  if (!p?._tapOk) return TAP.semLeitura;
   if (!p._noPlan) return TAP.fora;
   const fim = toDate(p._fimTap);
   if (!fim) return TAP.semFim;
@@ -72,10 +77,12 @@ export const SITU_ORDER_ALL = [...SITU_ORDER, SEM_SITU.semData, SEM_SITU.encerra
 
 // Prazo da vaga (regra do app): em aberto + Data de Início Prevista anterior a hoje → Atrasada;
 // em aberto sem data → Sem data; demais → No prazo. Não usa mais a fórmula "Vaga atrasada" do quadro.
+// Vaga em aberto sem Data de Início Prevista: não dá para medir atraso, então aparece à parte, junto das atrasadas.
+export const PRAZO_SEM_INICIO = 'Sem data de início';
 export function vagaPrazo(v) {
   const d = toDate(v?.dataDeIncioPrevista);
-  if (!d) return 'Sem data';
   const open = String(v?.vagaEmAberto ?? '').trim() === '1';
+  if (!d) return open ? PRAZO_SEM_INICIO : 'Sem data';
   return open && daysSince(d) > 0 ? 'Atrasada' : 'No prazo';
 }
 export const isOcioso = (p) => desalocInfo(p)?.situ === SITU.ocioso;

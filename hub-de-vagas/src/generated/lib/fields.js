@@ -1,6 +1,7 @@
 import { monthKey, monthLabelOf } from '@generated/lib/data';
 import { vagaAge, perfilAge } from '@generated/components/Age';
-import { ESTEIRA, VAGA_ESTEIRA, SITU_ORDER_ALL, situacaoOf, desalocInfo, vagaCodigo, vagaPrazo, TAP_PLACEHOLDERS, TAP_ORDER, tapSituOf } from '@generated/lib/esteira';
+import { vagaArea, perfilArea, familiaLabels } from '@generated/lib/compatibilidadeArea';
+import { ESTEIRA, VAGA_ESTEIRA, SITU_ORDER_ALL, situacaoOf, desalocInfo, vagaCodigo, vagaPrazo, TAP_PLACEHOLDERS, TAP_ORDER_ALL, tapSituOf } from '@generated/lib/esteira';
 
 const f = (key, label, type, extra = {}) => ({ key, label, type, ...extra });
 const isOne = (v) => String(v ?? '').trim() === '1';
@@ -20,9 +21,11 @@ export const VAGA_FIELDS = [
   f('cargoPapel', 'Cargo / Papel', 'text'),
   f('senioridadeVaga', 'Senioridade', 'status'),
   f('prioridadeDaVaga', 'Prioridade', 'status'),
-  f('eixoDeAtuao', 'Eixo de Atuação', 'status'),
-  f('modalidadeDeContratao', 'Contratação', 'status'),
+  f('eixoDeAtuao', 'Frente de Atuação', 'status'),
+  f('modalidadeDeContratao', 'Vínculo (Vaga)', 'status'),
   f('ufDeAtuao', 'UF de Atuação', 'list'),
+  f('famliaDeRea', 'Família de área (campo)', 'list'),
+  f('familiaArea', 'Família de área', 'list', { get: (i) => { try { return familiaLabels(vagaArea(i).fams); } catch { return []; } } }),
   f('dataDeIncioPrevista', 'Início Previsto', 'date'),
   f('mesRef', 'Mês Ref. Início', 'month', { get: (i) => i.msRefIncioPrevistoVaga || null, sortKey: monthKey }),
   f('previsoDePreenchimento', 'Previsão de Preenchimento', 'date'),
@@ -30,7 +33,9 @@ export const VAGA_FIELDS = [
   f('formaDePreenchimento', 'Forma de Preenchimento', 'status'),
   f('colaboradoraAlocadoa', 'Colaborador(a) Alocado(a)', 'text'),
   f('emAberto', 'Vaga em aberto', 'status', { get: (i) => (isOne(i.vagaEmAberto) ? 'Sim' : 'Não') }),
-  f('atraso', 'Prazo', 'status', { get: vagaPrazo, order: ['Atrasada', 'No prazo', 'Sem data'] }),
+  f('atraso', 'Prazo', 'status', { get: vagaPrazo, order: ['Atrasada', 'Sem data de início', 'No prazo', 'Sem data'] }),
+  f('comMatch', 'Com match', 'status', { get: (i) => (i._matches?.length ? 'Sim' : 'Não'), order: ['Não', 'Sim'] }),
+  f('mesInicio', 'Mês de início previsto', 'month', { get: (i) => monthLabelOf(i.dataDeIncioPrevista), sortKey: monthKey }),
   f('alocadoNoPrazo', 'Alocado no Prazo?', 'text'),
   f('nMatches', 'Matches', 'number', { get: (i) => i._matches?.length ?? 0 }),
   f('tempoVaga', 'Tempo', 'number', { get: (i) => { const a = vagaAge(i); return a ? (a.text.includes('atraso') ? 100000 + a.days : a.days) : null; }, age: vagaAge }),
@@ -40,7 +45,7 @@ export const PERFIL_FIELDS = [
   f('name', 'Pessoa', 'text'),
   f('statusDoPerfil', 'Status do Perfil', 'status', { order: ESTEIRA, placeholders: TAP_PLACEHOLDERS, emptyHint: 'Campo “Status do Perfil” vazio no quadro' }),
   f('situacao', 'Situação de desalocação', 'status', { get: situacaoOf, order: SITU_ORDER_ALL, placeholders: TAP_PLACEHOLDERS }),
-  f('tap', 'Situação no TAP', 'status', { get: tapSituOf, order: TAP_ORDER }),
+  f('tap', 'Situação no TAP', 'status', { get: tapSituOf, order: TAP_ORDER_ALL }),
   f('fimTap', 'Fim do TAP', 'date', { get: (i) => i._fimTap ?? null }),
   f('gatilhoDaRealocao', 'Gatilho', 'status'),
   f('gerenteDeOrigem', 'Gerente de Origem', 'text'),
@@ -48,6 +53,9 @@ export const PERFIL_FIELDS = [
   f('senioridadeAtual', 'Senioridade Atual', 'status'),
   f('vnculo', 'Vínculo', 'status'),
   f('ufDeResidncia', 'UF de Residência', 'list'),
+  f('famliaDeRea', 'Família de área (campo)', 'list'),
+  f('familiaArea', 'Família de área', 'list', { get: (i) => { try { return familiaLabels(perfilArea(i).fams); } catch { return []; } } }),
+  f('dispSemMatch', 'Disponível sem match', 'status', { get: (i) => (desalocInfo(i) && !i._matches?.length ? 'Sim' : 'Não'), order: ['Sim', 'Não'] }),
   f('interesseEmMudarDeCidade', 'Muda de cidade?', 'status'),
   f('dataDeDisponibilidade', 'Disponível em', 'date'),
   f('dias', 'Prazo (disponibilidade)', 'number', { get: (i) => desalocInfo(i)?.days ?? null, age: perfilAge }),

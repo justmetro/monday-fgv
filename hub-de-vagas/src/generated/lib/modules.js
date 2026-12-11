@@ -1,4 +1,4 @@
-import { VAGA_FIELDS, PERFIL_FIELDS, PROG_FIELDS, MATCH_FIELDS, fieldMap } from '@generated/lib/fields';
+import { VAGA_FIELDS, PERFIL_FIELDS, MATCH_FIELDS, fieldMap } from '@generated/lib/fields';
 import { SITU, TAP_ORDER } from '@generated/lib/esteira';
 
 export const VAGA_GROUP = '__vaga';
@@ -11,13 +11,13 @@ export const MODULES = {
   vagas: {
     id: 'vagas', label: 'Vagas & Matches', noun: 'vagas',
     fields: VAGA_FIELDS, fmap: fieldMap(VAGA_FIELDS), mfmap: fieldMap(MATCH_FIELDS),
-    groupOptions: ['projeto', 'mesRef', 'etapaEsteira', 'statusDaVaga', 'eixoDeAtuao', 'prioridadeDaVaga', 'senioridadeVaga', 'ufDeAtuao', 'atraso', VAGA_GROUP],
-    filterKeys: ['statusDaVaga', 'etapaEsteira', 'projeto', 'emAberto', 'atraso', 'prioridadeDaVaga', 'eixoDeAtuao', 'senioridadeVaga', 'modalidadeDeContratao', 'ufDeAtuao', 'mesRef', 'formaDePreenchimento'],
+    groupOptions: ['projeto', 'mesRef', 'etapaEsteira', 'statusDaVaga', 'eixoDeAtuao', 'senioridadeVaga', 'ufDeAtuao', 'atraso', 'mesInicio', 'comMatch', VAGA_GROUP],
+    filterKeys: ['statusDaVaga', 'etapaEsteira', 'projeto', 'emAberto', 'atraso', 'comMatch', 'mesInicio', 'eixoDeAtuao', 'senioridadeVaga', 'modalidadeDeContratao', 'ufDeAtuao', 'mesRef', 'formaDePreenchimento', 'familiaArea'],
     matchFilterKeys: ['rodada', 'statusDoMatch', 'resultadoDaRodada'],
-    searchKeys: ['name', 'codigo', 'projeto', 'cargoPapel', 'colaboradoraAlocadoa'],
-    defaultColumns: ['name', 'codigo', 'projeto', 'statusDaVaga', 'cargoPapel', 'senioridadeVaga', 'prioridadeDaVaga', 'dataDeIncioPrevista', 'tempoVaga', 'nMatches'],
-    cardFields: ['codigo', 'statusDaVaga', 'etapaEsteira', 'prioridadeDaVaga', 'senioridadeVaga', 'dataDeIncioPrevista'],
-    kanbanKeys: ['etapaEsteira', 'm:rodada', 'm:statusDoMatch', 'statusDaVaga', 'prioridadeDaVaga'],
+    searchKeys: ['name', 'codigo', 'projeto', 'colaboradoraAlocadoa'],
+    defaultColumns: ['name', 'codigo', 'projeto', 'statusDaVaga', 'senioridadeVaga', 'dataDeIncioPrevista', 'tempoVaga', 'nMatches'],
+    cardFields: ['codigo', 'statusDaVaga', 'etapaEsteira', 'senioridadeVaga', 'dataDeIncioPrevista'],
+    kanbanKeys: ['etapaEsteira', 'm:rodada', 'm:statusDoMatch', 'statusDaVaga'],
     dateKeys: ['dataDeIncioPrevista', 'previsoDePreenchimento', 'dataDePreenchimento'],
     presets: [
       preset('rodadas', 'Rodadas de match por projeto', 'Abertas ou em rodada · Projeto → Vaga', { filters: { statusDaVaga: ABERTAS }, groupBy: ['projeto', VAGA_GROUP] }),
@@ -32,7 +32,7 @@ export const MODULES = {
     id: 'perfis', label: 'Perfis para Realocação', noun: 'pessoas',
     fields: PERFIL_FIELDS, fmap: fieldMap(PERFIL_FIELDS),
     groupOptions: ['statusDoPerfil', 'situacao', 'tap', 'faixa', 'gatilhoDaRealocao', 'senioridadeAtual', 'ufDeResidncia', 'vnculo'],
-    filterKeys: ['statusDoPerfil', 'situacao', 'tap', 'emRodada', 'entrevistado', 'faixa', 'temDias', 'gatilhoDaRealocao', 'senioridadeAtual', 'vnculo', 'ufDeResidncia', 'interesseEmMudarDeCidade', 'perfilReasDeAtuao', 'colaboradoraDestaque'],
+    filterKeys: ['statusDoPerfil', 'situacao', 'tap', 'emRodada', 'entrevistado', 'faixa', 'temDias', 'gatilhoDaRealocao', 'senioridadeAtual', 'vnculo', 'ufDeResidncia', 'interesseEmMudarDeCidade', 'perfilReasDeAtuao', 'colaboradoraDestaque', 'dispSemMatch', 'familiaArea'],
     searchKeys: ['name', 'gerenteDeOrigem', 'papelDeOrigem'],
     defaultColumns: ['name', 'statusDoPerfil', 'situacao', 'tap', 'dataDeDisponibilidade', 'fimTap', 'dias', 'papelDeOrigem', 'senioridadeAtual', 'nMatches'],
     cardFields: ['statusDoPerfil', 'situacao', 'dataDeDisponibilidade', 'senioridadeAtual'],
@@ -46,18 +46,6 @@ export const MODULES = {
       preset('tap', 'Ociosas e em desalocação', 'Função terminando ou terminada × fim do TAP no planejamento', { filters: { tap: TAP_ORDER }, groupBy: ['tap'], sort: { key: 'dataDeDisponibilidade', dir: 'asc' } }),
       preset('esteira', 'Esteira do perfil', 'Kanban pelas etapas do perfil', { view: 'kanban', kanbanBy: 'statusDoPerfil', groupBy: [] }),
     ],
-  },
-  progs: {
-    id: 'progs', label: 'Progressões', noun: 'pedidos',
-    fields: PROG_FIELDS, fmap: fieldMap(PROG_FIELDS),
-    groupOptions: ['statusProgresso', 'criticidade', 'tipoDeMovimentao', 'projetoReaDeAtuao', 'mesReceb'],
-    filterKeys: ['statusProgresso', 'criticidade', 'tipoDeMovimentao', 'motivao', 'projetoReaDeAtuao', 'decisoDoComitDePessoas', 'mesReceb'],
-    searchKeys: ['name', 'projetoReaDeAtuao', 'gerentegestoraResponsvelPelaSolicitao'],
-    defaultColumns: ['name', 'statusProgresso', 'criticidade', 'tipoDeMovimentao', 'projetoReaDeAtuao', 'gerentegestoraResponsvelPelaSolicitao', 'dataDeRecebimentoDoPedido', 'decisoDoComitDePessoas'],
-    cardFields: ['statusProgresso', 'criticidade', 'tipoDeMovimentao', 'dataDeRecebimentoDoPedido'],
-    kanbanKeys: ['statusProgresso', 'criticidade', 'decisoDoComitDePessoas'],
-    dateKeys: ['dataDeRecebimentoDoPedido', 'dataDeEnvioParaASupgp', 'dataDeEfetivaoEmFolha'],
-    presets: [preset('progs', 'Progressões', 'Por Status (Progressão)', { groupBy: ['statusProgresso'] })],
   },
 };
 
