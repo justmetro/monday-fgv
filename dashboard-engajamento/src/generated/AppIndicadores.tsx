@@ -34,7 +34,8 @@ const CSS = `
 .ci{--bg:#eef1ed;--sf:#fff;--sf2:#f5f7f4;--ink:#17201c;--mut:#5b6761;--line:#d6dcd7;--line2:#e6ebe7;--btn:#1f5c4a;--btnt:#fff;--kr:#1f5c4a;--kpi:#8a5a0b;--err:#b4322a;--ok:#1f6e45;--warn:#8a5a0b;--sel:#e3eee8;
 --mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
 font-family:Switzer,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg);min-height:100vh;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
-.ci.escuro{--bg:#0f1412;--sf:#171f1b;--sf2:#1d2722;--ink:#e6ece8;--mut:#93a29a;--line:#2b3631;--line2:#222c27;--btn:#7fd0b0;--btnt:#0f1412;--kr:#7fd0b0;--kpi:#e7ad4f;--err:#ff7b6e;--ok:#6fd39b;--warn:#e7ad4f;--sel:#1f3129}
+.ci{color-scheme:light}
+.ci.escuro{color-scheme:dark;--bg:#0f1412;--sf:#171f1b;--sf2:#1d2722;--ink:#e6ece8;--mut:#93a29a;--line:#2b3631;--line2:#222c27;--btn:#7fd0b0;--btnt:#0f1412;--kr:#7fd0b0;--kpi:#e7ad4f;--err:#ff7b6e;--ok:#6fd39b;--warn:#e7ad4f;--sel:#1f3129}
 .ci *{box-sizing:border-box}
 .ci :where(button){font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
 .ci :where(input,select,textarea){font:inherit;color:var(--ink)}
@@ -47,7 +48,8 @@ font-family:Switzer,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,san
 .ci-sub{margin:6px 0 0 42px;color:var(--mut);font-size:13.5px;max-width:70ch;line-height:1.45}
 .ci-acoes{display:flex;gap:6px;align-items:center}
 .ci-ic{width:36px;height:36px;border-radius:9px;border:1px solid var(--line);background:var(--sf);display:grid;place-items:center;color:var(--mut);transition:color .15s,border-color .15s}
-.ci-ic:hover{color:var(--ink);border-color:var(--mut)}
+.ci-ic:hover:not(:disabled){color:var(--ink);border-color:var(--mut)}
+.ci-ic:disabled{opacity:.5;cursor:default}
 .ci-btn{height:40px;padding:0 18px;border-radius:10px;background:var(--btn);color:var(--btnt)!important;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:8px;transition:transform .12s,opacity .15s}
 .ci-btn:active:not(:disabled){transform:scale(.98)}
 .ci-btn:disabled{opacity:.35;cursor:default}
@@ -55,7 +57,7 @@ font-family:Switzer,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,san
 .ci-btn2.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .ci-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:28px;align-items:start;margin-top:22px}
 .ci-grid.solo{grid-template-columns:minmax(0,1fr)}
-.ci-rail{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px}
+.ci-rail{position:sticky;top:16px;z-index:20;display:flex;flex-direction:column;gap:14px}
 .ci-main{min-width:0}
 .ci-card{margin-top:14px;padding:20px 22px;border-radius:14px;background:var(--sf);border:1px solid var(--line2)}
 .ci-main>.ci-card:first-child,.ci-main>.ci-aviso:first-child{margin-top:0}
@@ -65,11 +67,11 @@ font-family:Switzer,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,san
 .ci-sel{width:100%;display:flex;align-items:center;gap:12px;padding:14px 14px 14px 16px;border-radius:12px;background:var(--sf);border:1px solid var(--line);text-align:left;transition:border-color .15s}
 .ci-sel:hover{border-color:var(--mut)}
 .ci-sel b{font-size:15px;font-weight:600;display:block;line-height:1.3}.ci-sel span{display:block;font-size:12.5px;color:var(--mut);margin-top:3px}
-.ci-pop{position:absolute;left:0;top:calc(100% + 6px);width:min(560px,92vw);z-index:30;max-height:440px;display:flex;flex-direction:column;border-radius:12px;background:var(--sf);box-shadow:0 24px 60px rgba(10,20,15,.22);border:1px solid var(--line);animation:ci-in .16s ease-out}
+.ci-pop{position:absolute;left:0;top:calc(100% + 6px);width:min(560px,92vw);z-index:30;max-height:min(440px,calc(100vh - 230px));min-height:220px;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;background:var(--sf);box-shadow:0 24px 60px rgba(10,20,15,.22);border:1px solid var(--line);animation:ci-in .16s ease-out}
 @keyframes ci-in{from{opacity:0;transform:translateY(-4px)}}
-.ci-busca{display:flex;align-items:center;gap:8px;height:46px;padding:0 14px;border-bottom:1px solid var(--line);color:var(--mut)}
+.ci-busca{flex:none;display:flex;align-items:center;gap:8px;height:46px;padding:0 14px;border-bottom:1px solid var(--line);color:var(--mut)}
 .ci-busca input{flex:1;border:0;background:transparent;outline:none;font-size:14px}
-.ci-lista{overflow:auto;padding:6px}
+.ci-lista{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .ci-op{display:block;width:100%;text-align:left;padding:9px 10px;border-radius:8px;font-size:14px}
 .ci-op:hover,.ci-op.on{background:var(--sel)}
 .ci-op small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
@@ -85,7 +87,6 @@ font-family:Switzer,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,san
 .ci-meta{font-size:12.5px;color:var(--mut);line-height:1.6;padding-top:12px;border-top:1px solid var(--line)}
 .ci-vazio{padding:56px 24px;text-align:center;color:var(--mut);font-size:14px;border:1px dashed var(--line);border-radius:14px}
 .ci-vazio b{display:block;color:var(--ink);font-size:17px;font-weight:600;margin-bottom:6px}
-.ci-tabs{display:none}
 .ci-lbl{display:block;font-size:13px;font-weight:600;margin:22px 0 10px;color:var(--ink)}
 .ci-lbl:first-child{margin-top:0}
 .ci-chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -102,12 +103,13 @@ font-family:Switzer,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,san
 .ci-tag{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:5px;font:500 11.5px var(--mono);background:var(--sf2);color:var(--mut);white-space:nowrap}
 .ci-tag.kr{color:var(--kr);background:color-mix(in srgb,var(--kr) 10%,transparent)}.ci-tag.kpi{color:var(--kpi);background:color-mix(in srgb,var(--kpi) 10%,transparent)}
 .ci-ob{margin-top:28px}
-.ci-ob:first-of-type{margin-top:8px}
 .ci-ob h3{margin:0;font-size:19px;font-weight:600;letter-spacing:-.015em;display:flex;align-items:baseline;gap:10px}
 .ci-ob>p{margin:6px 0 12px;color:var(--mut);font-size:13.5px;line-height:1.5;max-width:80ch}
 .ci-krg{margin-top:10px;background:var(--sf);border:1px solid var(--line2);border-radius:12px;padding:6px 0}
 .ci-kpig{position:relative;margin-left:31px}
-.ci-kpig::before{content:'';position:absolute;left:0;top:-6px;bottom:22px;border-left:1.5px solid var(--line)}
+.ci-kpig>*{position:relative}
+.ci-kpig>*::after{content:'';position:absolute;left:0;top:0;bottom:0;border-left:1.5px solid var(--line)}
+.ci-kpig>.ci-row:last-child::after{bottom:50%}
 .ci-row{display:grid;grid-template-columns:22px 86px minmax(0,1fr) 110px 120px;gap:10px;align-items:center;padding:8px 14px;position:relative}
 .ci-row.kr .ci-nm{font-weight:600}
 .ci-row.kpi{padding-left:24px}
@@ -297,12 +299,20 @@ function SeletorProjeto({ projetos, atual, escolher }: { projetos: ProjetoLista[
       setLink(''); setAberto(false); escolher(p);
     } catch (e) { setErroLink((e as Error).message); }
   }
+  const caixa = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => { if (caixa.current && !caixa.current.contains(e.target as Node)) setAberto(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setAberto(false); };
+    document.addEventListener('mousedown', fora); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
+  }, [aberto]);
   const meus = projetos.filter((p) => p.meu);
   const base = [...avulsos, ...(todos || !meus.length ? projetos : meus)];
   const lista = base.filter((p) => !q || normq(`${p.nome} ${p.gerentes.join(' ')} ${p.status}`).includes(normq(q))).slice(0, 200);
   return (
-    <div className="ci-proj">
-      <button className="ci-sel" onClick={() => setAberto((x) => !x)}>
+    <div className="ci-proj" ref={caixa}>
+      <button className="ci-sel" aria-expanded={aberto} onClick={() => setAberto((x) => !x)}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <b>{atual ? atual.nome : 'Escolha o projeto'}</b>
           <span>{atual ? `${atual.status || 'sem status'} · ${atual.gerentes.join(', ') || 'sem gerente no Histórico'}` : `${projetos.length} projetos no Histórico${meus.length ? `, ${meus.length} seus` : ''}`}</span>
@@ -389,8 +399,8 @@ function FormularioProjeto({ cat, form, setForm, avancar }: { cat: Catalogo; for
         {TEMPOS.filter(Boolean).map((t) => <button key={t} className={`ci-chip ${form.temporalidade === t ? 'on' : ''}`} onClick={() => setForm({ ...form, temporalidade: t })}>{t}</button>)}
       </div>
       <span className="ci-lbl">Início e meses de execução do projeto</span>
-      <input className="ci-in" type="date" style={{ width: 170, height: 38, marginRight: 8 }} value={form.inicio} onChange={(e) => setForm({ ...form, inicio: e.target.value })} title="Início da execução" />
-      <input className="ci-in" style={{ width: 160, height: 38 }} inputMode="numeric" value={form.meses} onChange={(e) => setForm({ ...form, meses: e.target.value.replace(/\D/g, '') })} placeholder="ex.: 12" />
+      <input className="ci-in" type="date" style={{ width: 170, maxWidth: '100%', height: 38, margin: '0 8px 6px 0' }} value={form.inicio} onChange={(e) => setForm({ ...form, inicio: e.target.value })} title="Início da execução" />
+      <input className="ci-in" style={{ width: 160, maxWidth: '100%', height: 38 }} inputMode="numeric" value={form.meses} onChange={(e) => setForm({ ...form, meses: e.target.value.replace(/\D/g, '') })} placeholder="ex.: 12" />
       <p className="ci-mut" style={{ marginTop: 6 }}>Usados para a Quantidade de Medições (meses divididos pela temporalidade) e para os prazos das medições, a cada período a partir do início.</p>
       <span className="ci-lbl">Observações para o Monitoramento</span>
       <textarea className="ci-ta" value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} placeholder="Público, metas pactuadas no TR, particularidades do projeto" />
