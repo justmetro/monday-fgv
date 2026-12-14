@@ -555,8 +555,8 @@ export default function AppCobranca() {
                 <div style={{ marginTop: 8, fontSize: 13, lineHeight: 1.45 }}>
                   <span className="cm-mini">Cada gestor autoriza uma vez, logado na própria conta, abrindo o link abaixo. Enquanto não autorizar, os comentários dos projetos dele saem pelo Admin.</span>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '6px 0' }}>
-                    <code style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', background: 'var(--sf2)', borderRadius: 8, padding: '6px 8px', fontSize: 12 }}>{`${location.origin}/oauth/start?alvo=gestor`}</code>
-                    <button className="cm-btn2" onClick={() => { void navigator.clipboard?.writeText(`${location.origin}/oauth/start?alvo=gestor`).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 1500); }); }}>{copiado ? 'Copiado' : 'Copiar link'}</button>
+                    <code style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', background: 'var(--sf2)', borderRadius: 8, padding: '6px 8px', fontSize: 12 }}>{`${location.origin.replace(/^https:\/\/[a-z0-9]+-service-/, 'https://live1-service-')}/oauth/start?alvo=gestor`}</code>
+                    <button className="cm-btn2" onClick={() => { void navigator.clipboard?.writeText(`${location.origin.replace(/^https:\/\/[a-z0-9]+-service-/, 'https://live1-service-')}/oauth/start?alvo=gestor`).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 1500); }); }}>{copiado ? 'Copiado' : 'Copiar link'}</button>
                   </div>
                   {gestores === null ? <span className="cm-mini">Lendo os gestores…</span> : gestores.map((g) => (
                     <div key={g.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span>{g.nome}</span><span className="cm-mini" style={{ color: g.autorizadoEm ? 'var(--ok, #1e7a46)' : undefined }}>{g.autorizadoEm ? `autorizou em ${new Date(g.autorizadoEm).toLocaleDateString('pt-BR')}` : 'falta autorizar'}</span></div>

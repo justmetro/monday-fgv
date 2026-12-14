@@ -75,6 +75,8 @@ function retorno(req: http.IncomingMessage) {
   // Dentro do monday code o host chega como o do Cloud Run; a URL pública é <prefixo>-service-<conta>-<id>.us.monday.app.
   const m = host.match(/^([a-z0-9]+)---(service-\d+-[a-z0-9]+)-[a-z0-9]+-[a-z]+\.a\.run\.app$/);
   if (m) host = `${m[1]}-${m[2]}.us.monday.app`;
+  // Só o endereço live1 está cadastrado como redirect URL no Developer Center; o de cada deploy (ex.: c103c-) é recusado.
+  host = host.replace(/^[a-z0-9]+-(service-\d+-[a-z0-9]+\.us\.monday\.app)$/, 'live1-$1');
   return `https://${host}/oauth/callback`;
 }
 
@@ -84,7 +86,7 @@ export async function oauthStart(req: http.IncomingMessage, res: http.ServerResp
   const state = randomBytes(24).toString('hex');
   const alvoQ = new URL(req.url ?? '/', 'http://x').searchParams.get('alvo');
   const alvo = alvoQ === 'cobranca' || alvoQ === 'gestor' ? alvoQ : '';
-  await (await col()).updateOne({ _id: 'state' }, { $set: { state, alvo, at: Date.now() } }, { upsert: true });
+  await (await col()).updateOne({ _id: `state:${state}` } as any, { $set: { state, alvo, at: Date.now() } }, { upsert: true }); // um por pessoa, para vários autorizarem ao mesmo tempo
   const url = new URL('https://auth.monday.com/oauth2/authorize');
   url.searchParams.set('client_id', String(c.clientId));
   url.searchParams.set('redirect_uri', retorno(req));
@@ -97,11 +99,11 @@ export async function oauthCallback(req: http.IncomingMessage, res: http.ServerR
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
   const x = await col();
-  const s = await x.findOne({ _id: 'state' });
+  const s = state ? await x.findOne({ _id: `state:${state}` } as any) : null;
   if (!code || !state || s?.state !== state || Date.now() - Number(s?.at ?? 0) > 15 * 60 * 1000) {
     return pagina(res, 400, '<p>Link de autorização inválido ou expirado. Abra /oauth/start de novo.</p>');
   }
-  await x.deleteOne({ _id: 'state' });
+  await x.deleteOne({ _id: `state:${state}` } as any);
   const c = await x.findOne({ _id: 'cliente' });
   const r = await fetch('https://auth.monday.com/oauth2/token', {
     method: 'POST',
