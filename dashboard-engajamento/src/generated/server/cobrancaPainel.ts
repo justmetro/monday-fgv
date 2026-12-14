@@ -25,7 +25,9 @@ async function exigirAdmin() {
 export const EstadoCobranca = createServerFn({ method: 'POST' }).handler(async () => {
   const [cfg, exec, job, hist, auth] = await Promise.all([lerConfig(), ultimaExecucao(), jobState(), historico(), tokenCobranca()]);
   const modo = cfg.modo;
-  const ultima = exec ? { ...exec, avisos: exec.avisos.map(({ html, mencoes, ...a }) => a) } : null;
+  // "por" de cada aviso reflete quem já autorizou agora, não só no momento da prévia.
+  const ok = new Set((await gestoresAutorizados()).map((g) => g.userId));
+  const ultima = exec ? { ...exec, avisos: exec.avisos.map(({ html, mencoes, ...a }) => (a.autor && a.situacao !== 'enviado' ? { ...a, autor: { ...a.autor, proprio: ok.has(a.autor.id) } } : a)) } : null;
   return { modo, config: { hora: cfg.hora, reforcoDias: cfg.reforcoDias, brancoDias: cfg.brancoDias, quadros: cfg.quadros, postador: cfg.postador }, hoje: hojeBrasilia(), autorizado: !!auth.token, autorizadoPor: auth.nome, ultima, job: job?.kind?.startsWith('cobranca') ? job : null, historico: hist };
 });
 

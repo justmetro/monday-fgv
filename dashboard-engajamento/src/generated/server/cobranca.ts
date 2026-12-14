@@ -28,6 +28,7 @@ export interface Aviso {
   situacao: 'previa' | 'enviado' | 'erro' | 'ja_enviado' | 'resolvido'; erro?: string;
   html: string; mencoes: { id: string; type: 'User' | 'Team' }[]; statusCol: string; hoje: string;
   autor?: { id: string; nome: string; proprio: boolean }; // quem posta quando o postador é o gestor
+  gestor?: { id: string; nome: string }; // Gestor (Manual) do Quadro de Encaminhamentos, mostrado ao lado do projeto
 }
 export interface Problema { projeto: string; motivo: string; url?: string }
 export interface Execucao {
@@ -396,10 +397,9 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
     let gest: Awaited<ReturnType<typeof lerGestores>> | null = null;
     let autorizados = new Set<string>();
     const semGestor = new Set<string>();
-    if (cfg.postador === 'gestor') {
-      try { gest = await lerGestores(); autorizados = new Set((await gestoresAutorizados()).map((g) => g.userId)); }
-      catch (e) { exec.problemas.push({ projeto: 'Quadro de Encaminhamentos', motivo: `Não consegui ler os gestores (${(e as Error).message}); os comentários saem pelo Admin.` }); }
-    }
+    // Gestores sempre lidos (o nome aparece ao lado do projeto); só postam no nome deles com postador = gestor.
+    try { gest = await lerGestores(); autorizados = new Set((await gestoresAutorizados()).map((g) => g.userId)); }
+    catch (e) { exec.problemas.push({ projeto: 'Quadro de Encaminhamentos', motivo: `Não consegui ler os gestores (${(e as Error).message})${cfg.postador === 'gestor' ? '; os comentários saem pelo Admin' : ''}.` }); }
     const me = await gql<any>('{ me { id } }');
     const eu = String(me?.me?.id ?? '');
     type Cand = { p: string; quadroId: string; m: Medicao; e: Estrutura; gerentes: { id: string; tipo: 'User'; nome: string }[]; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; ultimo?: any };
@@ -540,8 +540,8 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
       };
       if (gest) {
         const g = gest.porCodigo.get(codigoDe(c.p));
-        if (g) aviso.autor = { id: g.id, nome: g.nome, proprio: autorizados.has(g.id) };
-        else if (!semGestor.has(c.p) && semGestor.add(c.p)) exec.problemas.push({ projeto: c.p, motivo: 'Projeto sem Gestor (Manual) no Quadro de Encaminhamentos (comentário sai pelo Admin)', url: `${CONTA}/boards/${ENCAMINHAMENTOS}` });
+        if (g) { aviso.gestor = { id: g.id, nome: g.nome }; if (cfg.postador === 'gestor') aviso.autor = { id: g.id, nome: g.nome, proprio: autorizados.has(g.id) }; }
+        else if (cfg.postador === 'gestor' && !semGestor.has(c.p) && semGestor.add(c.p)) exec.problemas.push({ projeto: c.p, motivo: 'Projeto sem Gestor (Manual) no Quadro de Encaminhamentos (comentário sai pelo Admin)', url: `${CONTA}/boards/${ENCAMINHAMENTOS}` });
       }
       exec.resumo.avisos[tipo]++;
 
@@ -593,7 +593,9 @@ export async function editarAviso(execId: string, chave: string, corpoNovo: stri
 // ---------- envio confirmado pela tela ----------
 async function postar(a: Aviso): Promise<string> {
   // Postador = gestor: usa a autorização pessoal dele; sem ela, sai pelo token da cobrança (Admin).
-  const tk = a.autor?.proprio ? (await tokenGestor(a.autor.id)) ?? undefined : undefined;
+  // A autorização é conferida na hora do envio (o gestor pode ter autorizado depois da prévia).
+  const tk = a.autor ? (await tokenGestor(a.autor.id)) ?? undefined : undefined;
+  if (a.autor) a.autor.proprio = !!tk;
   const r = await gqlBase<any>(
     // As menções ficam só no corpo (a saudação já notifica); mentions_list duplicaria a notificação.
     `mutation ($i: ID!, $b: String!) { create_update(item_id: $i, body: $b) { id } }`,

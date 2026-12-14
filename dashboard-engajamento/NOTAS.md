@@ -54,6 +54,7 @@ Código: src/generated/server/cobranca.ts (rotina), cobrancaPainel.ts (funções
 - Respostas (14/12/2026, orientação da Emilia): resposta de outra pessoa no item depois de um aviso, no mesmo prazo, é lida (text_body de updates e replies). Justificativa (texto com motivo: "não vamos conseguir", "atraso", "previsão", "aguardando", "só sai em...", ou 12 palavras ou mais, sem ser só confirmação) pausa toda cobrança daquela medição até o prazo mudar, e a pausa aparece na lista de problemas (resumo.pausados). Confirmação curta ("ok", "ciente", "vou preencher") não pausa: só evita o aviso do dia do prazo quando veio depois da véspera; o 1º dia de atraso e os reforços continuam. Função ehJustificativa em cobranca.ts.
 - Valor Apurado preenchido com Status Medição aberto: aviso próprio (tipo valor), repetido a cada N dias úteis. Com valor preenchido não há cobrança de prazo.
 - Coleções: cob_config, cob_execucoes (últimas 30), cob_avisos_enviados, cob_envios.
+- Gestor (14/12/2026): o Gestor (Manual) do Quadro de Encaminhamentos aparece ao lado de cada projeto (aviso.gestor). Com postador = gestor, a autorização dele é conferida na hora do envio (não na prévia); tokenGestor não guarda ausência em cache. OAuth: redirect sempre pelo live1 (único cadastrado) e state por pessoa (state:<id>).
 - Quem pode enviar, editar e configurar: admins da conta e membros da equipe Monitoramento (team 1359403).
 
 ## Motor de Indicadores (terceira aba do mesmo app, desde 08/12/2026)

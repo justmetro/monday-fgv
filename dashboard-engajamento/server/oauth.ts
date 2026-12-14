@@ -31,7 +31,7 @@ export async function tokenGestor(userId: string): Promise<string | null> {
   if (c && Date.now() - c.at < TTL) return c.token;
   const d = await (await col()).findOne({ _id: `gestor_${userId}` }).catch(() => null);
   const token = typeof d?.accessToken === 'string' ? d.accessToken : null;
-  cacheGestor.set(userId, { at: Date.now(), token });
+  if (token) cacheGestor.set(userId, { at: Date.now(), token }); // sem token não guarda: quem autorizar agora já vale
   return token;
 }
 export async function gestoresAutorizados(): Promise<{ userId: string; nome: string; em: string }[]> {

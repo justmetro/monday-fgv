@@ -5,7 +5,7 @@ import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca, Edi
 
 type Tipo = 'branco' | 'valor' | 'atraso' | 'dia' | 'vespera';
 type Situacao = 'previa' | 'enviado' | 'erro' | 'ja_enviado' | 'resolvido';
-type Aviso = { autor?: { id: string; nome: string; proprio: boolean }; editado?: boolean; chave: string; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; projeto: string; quadroId: string; itemId: string; item: string; url: string; indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string; situacao: Situacao; erro?: string };
+type Aviso = { autor?: { id: string; nome: string; proprio: boolean }; gestor?: { id: string; nome: string }; editado?: boolean; chave: string; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; projeto: string; quadroId: string; itemId: string; item: string; url: string; indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string; situacao: Situacao; erro?: string };
 type Problema = { projeto: string; motivo: string; url?: string };
 type Exec = { _id: string; em: string; hoje: string; origem: string; modo: 'teste' | 'ativo'; pulado?: string; resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number }; avisos?: Aviso[]; problemas?: Problema[] };
 type Job = { kind: string; status: 'rodando' | 'concluido' | 'erro'; startedAt: string; error?: string; result?: any } | null;
@@ -473,6 +473,7 @@ export default function AppCobranca() {
                 <button className="cm-tog" onClick={() => alternarSet(fechados, g.id, setFechados)} aria-expanded={!fechados.has(g.id)}>
                   <ChevronRight size={16} style={{ color: 'var(--mut)', transform: fechados.has(g.id) ? undefined : 'rotate(90deg)', transition: 'transform .15s' }} />
                   <h3><span className="cm-cod">{codigo(g.nome)}</span>{semCodigo(g.nome)}</h3>
+                  {(() => { const gs = g.l.find((a) => a.gestor || a.autor); const n = gs?.gestor?.nome ?? gs?.autor?.nome; return n ? <span className="cm-mini" style={{ color: 'var(--mut)', marginLeft: 10, whiteSpace: 'nowrap' }}>Gestor: {n}</span> : null; })()}
                 </button>
                 <span className="cm-cont">
                   {(['atraso', 'dia', 'vespera', 'valor', 'branco'] as Tipo[]).map((t) => { const n = g.l.filter((a) => a.tipo === t).length; return n ? <span key={t} className="cm-chip" style={{ ['--c' as string]: `var(--${t})` } as React.CSSProperties} title={NOME[t]}>{n} {NOME[t].toLowerCase()}</span> : null; })}
