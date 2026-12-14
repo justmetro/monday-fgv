@@ -124,7 +124,7 @@ function acharUsuario(nome: string, users: Usuario[]): Usuario | null | 'ambiguo
 
 // ---------- leitura ----------
 const json = (v: string | null | undefined) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
-interface Projeto { nome: string; quadroId: string; gerentes: string[]; email: string }
+interface Projeto { nome: string; quadroId: string; gerentes: string[]; email: string; status?: string }
 
 async function lerHistorico(): Promise<{ projetos: Projeto[]; problemas: Problema[]; porCodigo: Map<string, Projeto> }> {
   const itens: any[] = [];
@@ -144,7 +144,7 @@ async function lerHistorico(): Promise<{ projetos: Projeto[]; problemas: Problem
   for (const it of itens) {
     const cv = Object.fromEntries((it.column_values ?? []).map((c: any) => [c.id, c]));
     const cod = String(cv[H_CODIGO]?.text ?? '').trim() || codigoDe(it.name);
-    if (cod) porCodigo.set(cod, { nome: it.name, quadroId: '', gerentes: String(cv[H_GERENTE]?.text ?? '').split(',').map((x) => x.trim()).filter(Boolean), email: String(cv[H_EMAIL]?.text ?? '').trim().toLowerCase() });
+    if (cod) porCodigo.set(cod, { nome: it.name, quadroId: '', gerentes: String(cv[H_GERENTE]?.text ?? '').split(',').map((x) => x.trim()).filter(Boolean), email: String(cv[H_EMAIL]?.text ?? '').trim().toLowerCase(), status: String(cv[H_STATUS]?.text ?? '') });
     if (!STATUS_ATIVOS.includes(String(cv[H_STATUS]?.text ?? ''))) continue;
     const link = String(json(cv[H_LINK]?.value)?.url ?? cv[H_LINK]?.text ?? '');
     const quadroId = link.match(/\/boards\/(\d+)/)?.[1];
@@ -154,6 +154,30 @@ async function lerHistorico(): Promise<{ projetos: Projeto[]; problemas: Problem
     projetos.push({ nome: it.name, quadroId, gerentes, email: String(cv[H_EMAIL]?.text ?? '').trim().toLowerCase() });
   }
   return { projetos, problemas, porCodigo };
+}
+
+/** Quadros de projeto achados pelo código (AAAA/NNN): área de trabalho com o código no nome e quadro com o mesmo código e grupo de Medição. */
+async function descobrirQuadros(): Promise<{ id: string; nome: string; codigo: string }[]> {
+  const ws = ((await gql<any>(`query { workspaces(limit: 1000) { id name } }`))?.workspaces ?? [])
+    .map((w: any) => ({ id: String(w.id), cod: codigoDe(String(w.name)) })).filter((w: any) => w.cod);
+  const codWs = new Map<string, string>(ws.map((w: any) => [w.id, w.cod]));
+  const out: { id: string; nome: string; codigo: string }[] = [];
+  for (let i = 0; i < ws.length; i += 25) {
+    const ids = ws.slice(i, i + 25).map((w: any) => w.id);
+    for (let page = 1; page < 10; page++) {
+      const l = (await gql<any>(`query ($w: [ID], $p: Int!) { boards(workspace_ids: $w, state: active, limit: 500, page: $p) { id name type workspace_id groups { title } } }`, { w: ids, p: page }))?.boards ?? [];
+      for (const b of l) {
+        const cod = codWs.get(String(b.workspace_id));
+        const nome = String(b.name);
+        if (b.type !== 'board' || !cod || codigoDe(nome) !== cod) continue;
+        if (/\[plan\]|modelo|^subelementos/i.test(nome)) continue;
+        if (!(b.groups ?? []).some((g: any) => /medi[cç][aã]o/i.test(String(g.title)))) continue;
+        out.push({ id: String(b.id), nome, codigo: cod });
+      }
+      if (l.length < 500) break;
+    }
+  }
+  return out;
 }
 
 async function lerUsuarios(): Promise<Usuario[]> {
@@ -349,9 +373,23 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
         projetos.push({ nome: e?.nome ?? `Quadro ${id}`, quadroId: id, gerentes: h?.gerentes ?? [], email: h?.email ?? '' });
       }
     } else {
-      exec.problemas.push(...hist.problemas);
-      projetos = hist.projetos;
-      estr = await lerEstruturas([...new Set(projetos.map((p) => p.quadroId))]);
+      // Histórico (projetos ativos com link) + quadros achados pelo código AAAA/NNN. Projeto novo, fora do Histórico, entra;
+      // projeto do Histórico com status fora dos ativos (Pausado, Finalizado, em planejamento...) fica de fora.
+      projetos = [...hist.projetos];
+      const jaTem = new Set(projetos.map((p) => p.quadroId));
+      const achados = await descobrirQuadros();
+      const codsAchados = new Set<string>();
+      for (const q of achados) {
+        codsAchados.add(q.codigo);
+        if (jaTem.has(q.id)) continue;
+        const h = hist.porCodigo.get(q.codigo);
+        if (h && !STATUS_ATIVOS.includes(h.status ?? '')) continue;
+        if (!h) exec.problemas.push({ projeto: q.nome, motivo: `Projeto ${q.codigo} fora do Histórico de Projetos (entrou pelo código; marca só o responsável)`, url: `${CONTA}/boards/${q.id}` });
+        projetos.push({ nome: q.nome, quadroId: q.id, gerentes: h?.gerentes ?? [], email: h?.email ?? '' });
+        jaTem.add(q.id);
+      }
+      exec.problemas.push(...hist.problemas.filter((x) => !(x.motivo.startsWith('Sem link') && codsAchados.has(codigoDe(x.projeto)))));
+      estr = await lerEstruturas([...jaTem]);
     }
     exec.resumo.projetos = projetos.length;
     const enviados = await enviadosCol();

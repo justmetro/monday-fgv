@@ -541,9 +541,9 @@ export default function AppCobranca() {
             </label>
             <div className="cm-campo" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
               <span>Quadros analisados</span>
-              <textarea value={quadrosTxt} onChange={(e) => setQuadrosTxt(e.target.value)} rows={3} placeholder="Vazio: todos os projetos ativos do Histórico de Projetos. Ou cole links ou IDs de quadros, um por linha."
+              <textarea value={quadrosTxt} onChange={(e) => setQuadrosTxt(e.target.value)} rows={3} placeholder="Vazio: projetos ativos do Histórico e quadros achados pelo código (AAAA/NNN) da área de trabalho. Ou cole links ou IDs de quadros, um por linha."
                 style={{ font: 'inherit', fontSize: 13, color: 'var(--ink)', background: 'var(--sf2)', border: 0, borderRadius: 10, padding: 10, resize: 'vertical' }} />
-              <span className="cm-mini">{(quadrosTxt.match(/\d{8,}/g) ?? []).length ? `Só ${new Set(quadrosTxt.match(/\d{8,}/g)).size} quadro(s). O gerente vem do Histórico pelo código do projeto no nome do quadro.` : 'Todos os projetos em execução, em encerramento ou com pagamento pendente.'}</span>
+              <span className="cm-mini">{(quadrosTxt.match(/\d{8,}/g) ?? []).length ? `Só ${new Set(quadrosTxt.match(/\d{8,}/g)).size} quadro(s). O gerente vem do Histórico pelo código do projeto no nome do quadro.` : 'Projetos ativos do Histórico e projetos novos achados pelo código AAAA/NNN (área de trabalho e quadro com grupo de Medição).'}</span>
             </div>
             <div className="cm-campo" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
               <span>Quem posta os comentários</span>
