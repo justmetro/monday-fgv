@@ -32,8 +32,19 @@ export interface Aviso {
 export interface Problema { projeto: string; motivo: string; url?: string }
 export interface Execucao {
   _id: string; em: string; hoje: string; origem: string; modo: Modo; pulado?: string;
-  resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number };
+  resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number; pausados?: number };
   avisos: Aviso[]; problemas: Problema[];
+}
+
+// ---------- justificativa ----------
+const ACK = /^(ok(ay|ey)?|okk+|blz|beleza|certo|ciente|entendido|combinado|perfeito|obrigad[oa]s?|obg|valeu|vlw|sim|claro|de acordo|pode deixar|tudo bem|tranquilo|show|feito|anotado|recebido|ja vou|vou (ver|verificar|preencher|atualizar|providenciar|olhar)|vamos (ver|verificar|preencher|atualizar|providenciar)|estou vendo|to vendo|ja (preenchi|atualizei|vi)|bom dia|boa tarde|boa noite|oi|ola|\s)+$/;
+const MOTIVO = /(nao (vai|vamos|vou|conseg|sera|ser[aá] possivel|deu|da)|atras|adiad|prorrog|nova data|novo prazo|remarc|reprogram|previsao|depende|dependemos|aguard|porque|pois|devido|em funcao|por conta|motivo|justific|impossib|impediment|problema|pendente d|ainda nao (recebemos|temos|foi|saiu)|so (sai|saem|sair|chega|vem|teremos|vamos ter|depois|apos|em|no|na)|proxima semana|semana que vem|mes que vem|ate o dia|fim do mes|final do mes)/;
+/** Resposta que explica o atraso ou o não cumprimento do prazo. Sem IA: confirmação curta ("ok", "ciente", "vou preencher") não conta. */
+export function ehJustificativa(texto: string): boolean {
+  const t = norm(texto.replace(/@\S+(\s[A-ZÀ-Ý]\S*)?/g, ' '));
+  if (!t || ACK.test(t)) return false;
+  if (MOTIVO.test(t)) return true;
+  return t.split(' ').length >= 12;
 }
 
 // ---------- calendário ----------
@@ -414,26 +425,53 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
       }
     }
 
-    // Respostas e atualizações no item depois do último comentário (só para reforços).
-    const checar = cands.filter((c) => c.etapa === 'reforco' && c.ultimo);
+    // Respostas e atualizações de outras pessoas no item. Lê os itens que já receberam aviso no ciclo atual (mesmo prazo).
+    const ids = [...new Set(cands.map((c) => c.m.id))];
+    const historicoEnv = ids.length ? await enviados.find({ itemId: { $in: ids } }, { projection: { itemId: 1, prazo: 1, em: 1, updateId: 1 } }).toArray() : [];
+    const nossos = new Set(historicoEnv.map((x) => String(x.updateId ?? '')).filter(Boolean));
+    const inicioCiclo = new Map<string, string>(); // itemId|prazo -> primeiro aviso enviado nesse prazo
+    for (const x of historicoEnv) {
+      const k = `${x.itemId}|${x.prazo ?? ''}`;
+      if (!inicioCiclo.has(k) || x.em < inicioCiclo.get(k)!) inicioCiclo.set(k, x.em);
+    }
+    const checar = cands.filter((c) => (c.etapa === 'reforco' && c.ultimo) || inicioCiclo.has(`${c.m.id}|${c.m.prazo ?? ''}`));
     const atividade = new Map<string, string>();
-    for (let i = 0; i < checar.length; i += 50) {
-      const lote = checar.slice(i, i + 50).map((c) => c.m.id);
-      const d = await gql<any>(`query ($ids: [ID!]) { items(ids: $ids, limit: 50) { id updates(limit: 15) { id created_at creator_id replies { created_at creator_id } } } }`, { ids: lote });
+    const falas = new Map<string, { em: string; autor: string; texto: string }[]>();
+    const lote0 = [...new Set(checar.map((c) => c.m.id))];
+    for (let i = 0; i < lote0.length; i += 50) {
+      const lote = lote0.slice(i, i + 50);
+      const d = await gql<any>(`query ($ids: [ID!]) { items(ids: $ids, limit: 50) { id updates(limit: 15) { id created_at creator_id creator { name } text_body replies { created_at creator_id creator { name } text_body } } } }`, { ids: lote });
       // Comentários postados pela própria cobrança (no nome do Admin ou do gestor) não contam como resposta.
-      const nossos = new Set((await enviados.find({ itemId: { $in: lote } }, { projection: { updateId: 1 } }).toArray()).map((x) => String(x.updateId ?? '')).filter(Boolean));
       for (const it of d?.items ?? []) {
         let max = '';
+        const lista: { em: string; autor: string; texto: string }[] = [];
         for (const u of it.updates ?? []) {
-          if (String(u.creator_id) !== eu && !nossos.has(String(u.id)) && u.created_at > max) max = u.created_at;
-          for (const r of u.replies ?? []) if (String(r.creator_id) !== eu && r.created_at > max) max = r.created_at;
+          if (String(u.creator_id) !== eu && !nossos.has(String(u.id))) {
+            if (u.created_at > max) max = u.created_at;
+            lista.push({ em: u.created_at, autor: u.creator?.name ?? '', texto: String(u.text_body ?? '') });
+          }
+          for (const r of u.replies ?? []) if (String(r.creator_id) !== eu) {
+            if (r.created_at > max) max = r.created_at;
+            lista.push({ em: r.created_at, autor: r.creator?.name ?? '', texto: String(r.text_body ?? '') });
+          }
         }
         if (max) atividade.set(String(it.id), max);
+        falas.set(String(it.id), lista);
       }
     }
 
     for (const c of cands) {
       const { m, e, gerentes, tipo } = c;
+      // Justificativa respondida depois de um aviso deste prazo: para de cobrar até o prazo mudar. "Ok" e confirmações não contam.
+      const ini = inicioCiclo.get(`${m.id}|${m.prazo ?? ''}`);
+      const just = ini ? (falas.get(m.id) ?? []).find((f) => f.em > ini && ehJustificativa(f.texto)) : undefined;
+      if (just) {
+        exec.resumo.pausados = (exec.resumo.pausados ?? 0) + 1;
+        exec.problemas.push({ projeto: c.p, motivo: `Cobrança pausada em "${m.name}": ${just.autor || 'alguém'} justificou em ${br(just.em.slice(0, 10))} ("${just.texto.trim().slice(0, 140)}"). Volta a cobrar se o prazo mudar.`, url: m.url });
+        continue;
+      }
+      // Respondeu (até um "ok") depois da véspera: não cobra de novo no dia do prazo. O 1º dia de atraso continua saindo.
+      if (tipo === 'dia' && ini && (falas.get(m.id) ?? []).some((f) => f.em > ini)) continue;
       if (c.etapa === 'reforco' && c.ultimo) {
         const u = c.ultimo;
         let base: string = u.data;

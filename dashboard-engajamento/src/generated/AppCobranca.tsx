@@ -564,7 +564,7 @@ export default function AppCobranca() {
                 </div>
               )}
             </div>
-            <p>O reforço só sai se ninguém respondeu nem mudou a medição desde o último comentário. Se houver resposta, a contagem recomeça a partir dela.</p>
+            <p>O reforço só sai se ninguém respondeu nem mudou a medição desde o último comentário. Se houver resposta, a contagem recomeça a partir dela. Se a resposta justificar o atraso (não só "ok" ou confirmação), a cobrança daquela medição para até o prazo mudar e aparece na lista de problemas. Se a pessoa responder depois do aviso de véspera, mesmo só confirmando, o aviso do dia não sai; o do dia seguinte ao prazo sai, a não ser que ela tenha justificado.</p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
               <button className="cm-btn2" onClick={() => setDlg(null)}>Cancelar</button>
               <button className="cm-btn" onClick={salvarConfig} disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
