@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Moon, Sun, RotateCw, Search, Check, ArrowUpRight, AlertTriangle, Info, ChevronDown, Plus, Database, Sparkles, FileUp, X, Link2 } from 'lucide-react';
 import { useMondayContext, mondayClient } from '@/context/MondayContextProvider';
 import { CatalogoIndicadores, ProjetosIndicadores, ProjetoIndicadores, SalvarFormularioIndicadores, RegistrarCriacaoIndicadores, EstadoCopiaIndicadores, AtualizarCopiaIndicadores, QuadroAvulsoIndicadores, CatalogoCompletoIndicadores } from './server/indicadores';
@@ -123,6 +124,9 @@ font-family:Switzer,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,san
 .ci-res{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;position:sticky;bottom:14px;margin-top:24px;padding:12px 12px 12px 20px;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:0 16px 40px rgba(10,20,15,.25)}
 .ci-res span{color:color-mix(in srgb,var(--bg) 70%,transparent);font-size:12.5px}
 .ci-res .ci-btn{background:var(--bg);color:var(--ink)!important}
+.ci-res.lado{position:static;margin-top:0;flex-direction:column;align-items:stretch;padding:16px;gap:12px;box-shadow:none}
+.ci-res.lado b{font-size:16px}
+.ci-res.lado .ci-btn{justify-content:center;width:100%}
 .ci-tb{width:100%;border-collapse:collapse;font-size:13px;background:var(--sf);border:1px solid var(--line2);border-radius:12px;overflow:hidden}
 .ci-tb th{text-align:left;color:var(--mut);font-weight:500;font-size:12px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--sf2)}
 .ci-tb td{padding:11px 12px;vertical-align:top;border-bottom:1px solid var(--line2)}
@@ -257,6 +261,7 @@ export default function AppIndicadores() {
                       </button>
                     ))}
                   </nav>
+                  <div id="ci-acao" />
                   <div className="ci-meta">
                     {salvoEm ? `Rascunho salvo ${quando(salvoEm)}` : 'Rascunho ainda não salvo'}<br />
                     <a href={dados.estrutura.url} target="_blank" rel="noreferrer">Abrir o quadro do projeto</a>
@@ -414,6 +419,14 @@ function FormularioProjeto({ cat, form, setForm, avancar }: { cat: Catalogo; for
 function Arvore({ cat, form, setForm, arvore, avisos, dados, projeto, recarregar }: { cat: Catalogo; form: Formulario; setForm: (f: Formulario) => void; arvore: ObjetivoArvore[]; avisos: ReturnType<typeof validarArvore>; dados: DadosProjeto; projeto: ProjetoLista; recarregar: () => void }) {
   const [criando, setCriando] = useState<{ feito: number; total: number } | null>(null);
   const [resultado, setResultado] = useState<{ ok: number; erros: string[] } | null>(null);
+  // Em tela larga o resumo e o botão de criar ficam na coluna da esquerda; em tela estreita, fixos no rodapé.
+  const [alvo, setAlvo] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1001px)');
+    const f = () => setAlvo(mq.matches ? document.getElementById('ci-acao') : null);
+    f(); mq.addEventListener('change', f);
+    return () => mq.removeEventListener('change', f);
+  }, []);
   const ajustar = (codigo: string, a: Ajuste) => setForm({ ...form, ajustes: { ...form.ajustes, [codigo]: { ...form.ajustes[codigo], ...a } } });
   const lista = paraCriar(arvore);
   const bloqueio = avisos.some((a) => a.nivel === 'erro') || !dados.estrutura.grupoId;
@@ -496,12 +509,17 @@ function Arvore({ cat, form, setForm, arvore, avisos, dados, projeto, recarregar
         </div>
       ))}
       {resultado && <div className={`ci-aviso ${resultado.erros.length ? 'erro' : ''}`}>{resultado.erros.length ? <AlertTriangle size={16} /> : <Check size={16} />} <div>{resultado.ok} indicador(es) criados no grupo {dados.estrutura.grupoNome}.{resultado.erros.map((e, i) => <div key={i}>{e}</div>)}</div></div>}
-      <div className="ci-res">
-        <div><b>{lista.length} indicador(es) para criar</b><br /><span>{lista.filter((x) => x.no.ind.bloco === 'KR').length} KRs e {lista.filter((x) => x.no.ind.bloco === 'KPI').length} KPIs no grupo {dados.estrutura.grupoNome || 'Indicador'}, com {lista.reduce((t, x) => t + x.no.prazos.filter(Boolean).length, 0)} medições em {dados.estrutura.medicao.grupoNome || 'grupo de medição não encontrado'} · os que o quadro já tem ficam de fora</span></div>
-        <button className="ci-btn" disabled={bloqueio || !lista.length || !!criando} onClick={() => void criar()}>
-          <Plus size={16} /> {criando ? `Criando ${criando.feito} de ${criando.total}…` : 'Criar no quadro do projeto'}
-        </button>
-      </div>
+      {(() => {
+        const res = (
+        <div className="ci-res">
+          <div><b>{lista.length} indicador(es) para criar</b><br /><span>{lista.filter((x) => x.no.ind.bloco === 'KR').length} KRs e {lista.filter((x) => x.no.ind.bloco === 'KPI').length} KPIs no grupo {dados.estrutura.grupoNome || 'Indicador'}, com {lista.reduce((t, x) => t + x.no.prazos.filter(Boolean).length, 0)} medições em {dados.estrutura.medicao.grupoNome || 'grupo de medição não encontrado'} · os que o quadro já tem ficam de fora</span></div>
+          <button className="ci-btn" disabled={bloqueio || !lista.length || !!criando} onClick={() => void criar()}>
+            <Plus size={16} /> {criando ? `Criando ${criando.feito} de ${criando.total}…` : 'Criar no quadro do projeto'}
+          </button>
+        </div>
+        );
+        return alvo ? createPortal(<div className="ci-res lado">{res.props.children}</div>, alvo) : res;
+      })()}
     </>
   );
 }
