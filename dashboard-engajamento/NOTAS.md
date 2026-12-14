@@ -93,3 +93,8 @@ Ajustes de 08/12/2026 (v5):
 - Atualizar o catálogo pela planilha: textos de objetivo em maiúsculas no cabeçalho ("GESTÃO DA POLÍTICA: ...") são lidos; objetivos que não estão mais na planilha aparecem como "Objetivos que saem" e ficam com Ativo = Não no quadro Regras.
 - Formulário: Gestão Estratégica e Gestão Pública aparecem separadas no eixo (campo subEixo), mas as duas usam o eixo GEGP e as mesmas regras.
 - Modalidade da formação: só Presencial e EaD, com seleção múltipla. As duas marcadas gravam "Híbrido" internamente (mesmo resultado de antes); a tela mostra "Presencial e EaD".
+
+## Motor de Indicadores: visual novo (14/12/2026)
+- Paleta verde-pinho (KR) e âmbar (KPI) sobre fundo cinza-esverdeado, com modo escuro equivalente. Fonte Switzer (Fontshare, via @import no CSS) e fonte de largura fixa do sistema nos códigos.
+- Layout em duas colunas: à esquerda o projeto, as etapas numeradas (Formulário, Árvore, Diagnóstico) com resumo e o link do quadro; à direita o conteúdo. Abaixo de 1000 px vira uma coluna só.
+- Árvore com KRs em blocos e KPIs ligados por linhas (.ci-krg e .ci-kpig). O CSS fica todo em AppIndicadores.tsx, com classes ci-.

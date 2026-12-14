@@ -30,81 +30,116 @@ const TEMPOS = ['', 'Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'];
 const COLETAS = ['Relatório', 'Formulário', 'Registro em ata', 'Análise documental', 'Grupo focal'];
 
 const CSS = `
-.ci{--bg:#eef0f3;--sf:#fff;--sf2:#f6f7f9;--ink:#16181c;--mut:#646b76;--line:#e1e4e9;--btn:#16181c;--btnt:#fff;--kr:#2a5fc4;--kpi:#a86400;--err:#c3362b;--ok:#1e7a46;--warn:#a86400;
-font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--bg);min-height:100vh;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
-.ci.escuro{--bg:#141619;--sf:#1d2024;--sf2:#24282d;--ink:#eef0f2;--mut:#9aa1ab;--line:#2e3238;--btn:#eef0f2;--btnt:#141619;--kr:#6d9cff;--kpi:#f0a43a;--err:#ff6b5e;--ok:#4cc47f;--warn:#f0a43a}
+@import url('https://api.fontshare.com/v2/css?f[]=switzer@400,500,600,700&display=swap');
+.ci{--bg:#eef1ed;--sf:#fff;--sf2:#f5f7f4;--ink:#17201c;--mut:#5b6761;--line:#d6dcd7;--line2:#e6ebe7;--btn:#1f5c4a;--btnt:#fff;--kr:#1f5c4a;--kpi:#8a5a0b;--err:#b4322a;--ok:#1f6e45;--warn:#8a5a0b;--sel:#e3eee8;
+--mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
+font-family:Switzer,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg);min-height:100vh;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
+.ci.escuro{--bg:#0f1412;--sf:#171f1b;--sf2:#1d2722;--ink:#e6ece8;--mut:#93a29a;--line:#2b3631;--line2:#222c27;--btn:#7fd0b0;--btnt:#0f1412;--kr:#7fd0b0;--kpi:#e7ad4f;--err:#ff7b6e;--ok:#6fd39b;--warn:#e7ad4f;--sel:#1f3129}
 .ci *{box-sizing:border-box}
 .ci :where(button){font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
 .ci :where(input,select,textarea){font:inherit;color:var(--ink)}
-.ci :focus-visible{outline:2px solid var(--kr);outline-offset:2px;border-radius:8px}
-.ci-wrap{max-width:1120px;margin:0 auto;padding:28px 24px 80px}
-.ci-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}
-.ci-h1{font-size:30px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:0}
-.ci-sub{margin:6px 0 0;color:var(--mut);font-size:14px;max-width:64ch;line-height:1.45}
-.ci-acoes{display:flex;gap:8px;align-items:center}
-.ci-ic{width:38px;height:38px;border-radius:12px;background:var(--sf);display:grid;place-items:center;color:var(--mut)}
-.ci-ic:hover{color:var(--ink)}
-.ci-btn{height:38px;padding:0 16px;border-radius:12px;background:var(--btn);color:var(--btnt)!important;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:8px}
-.ci-btn:disabled{opacity:.4;cursor:default}
-.ci-btn2{height:38px;padding:0 14px;border-radius:12px;background:var(--sf);font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:8px}
-.ci-card{margin-top:16px;padding:18px 20px;border-radius:18px;background:var(--sf)}
-.ci-aviso{margin-top:12px;padding:12px 16px;border-radius:14px;background:var(--sf);font-size:14px;display:flex;gap:10px;align-items:flex-start;line-height:1.45}
-.ci-aviso.erro{color:var(--err)}
-.ci-proj{position:relative;margin-top:22px}
-.ci-sel{width:100%;display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;background:var(--sf);text-align:left}
-.ci-sel b{font-size:16px;display:block}.ci-sel span{font-size:13px;color:var(--mut)}
-.ci-pop{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;max-height:420px;display:flex;flex-direction:column;border-radius:16px;background:var(--sf);box-shadow:0 18px 50px rgba(15,20,30,.18);border:1px solid var(--line)}
-.ci-busca{display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-bottom:1px solid var(--line);color:var(--mut)}
+.ci :focus-visible{outline:2px solid var(--kr);outline-offset:2px;border-radius:6px}
+.ci a{color:inherit;text-underline-offset:3px}
+.ci-wrap{max-width:1240px;margin:0 auto;padding:26px 28px 80px}
+.ci-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.ci-h1{font-size:26px;line-height:1.1;font-weight:600;letter-spacing:-.025em;margin:0;display:flex;align-items:center;gap:12px}
+.ci-mark{width:30px;height:30px;flex:none}
+.ci-sub{margin:6px 0 0 42px;color:var(--mut);font-size:13.5px;max-width:70ch;line-height:1.45}
+.ci-acoes{display:flex;gap:6px;align-items:center}
+.ci-ic{width:36px;height:36px;border-radius:9px;border:1px solid var(--line);background:var(--sf);display:grid;place-items:center;color:var(--mut);transition:color .15s,border-color .15s}
+.ci-ic:hover{color:var(--ink);border-color:var(--mut)}
+.ci-btn{height:40px;padding:0 18px;border-radius:10px;background:var(--btn);color:var(--btnt)!important;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:8px;transition:transform .12s,opacity .15s}
+.ci-btn:active:not(:disabled){transform:scale(.98)}
+.ci-btn:disabled{opacity:.35;cursor:default}
+.ci-btn2{height:36px;padding:0 13px;border-radius:9px;border:1px solid var(--line);background:var(--sf);font-size:13.5px;font-weight:500;display:inline-flex;align-items:center;gap:8px}
+.ci-btn2.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ci-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:28px;align-items:start;margin-top:22px}
+.ci-grid.solo{grid-template-columns:minmax(0,1fr)}
+.ci-rail{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px}
+.ci-main{min-width:0}
+.ci-card{margin-top:14px;padding:20px 22px;border-radius:14px;background:var(--sf);border:1px solid var(--line2)}
+.ci-main>.ci-card:first-child,.ci-main>.ci-aviso:first-child{margin-top:0}
+.ci-aviso{margin-top:10px;padding:11px 14px;border-radius:10px;background:var(--sf);border:1px solid var(--line2);border-left:3px solid var(--mut);font-size:13.5px;display:flex;gap:10px;align-items:flex-start;line-height:1.45}
+.ci-aviso.erro{color:var(--err);border-left-color:var(--err)}
+.ci-proj{position:relative}
+.ci-sel{width:100%;display:flex;align-items:center;gap:12px;padding:14px 14px 14px 16px;border-radius:12px;background:var(--sf);border:1px solid var(--line);text-align:left;transition:border-color .15s}
+.ci-sel:hover{border-color:var(--mut)}
+.ci-sel b{font-size:15px;font-weight:600;display:block;line-height:1.3}.ci-sel span{display:block;font-size:12.5px;color:var(--mut);margin-top:3px}
+.ci-pop{position:absolute;left:0;top:calc(100% + 6px);width:min(560px,92vw);z-index:30;max-height:440px;display:flex;flex-direction:column;border-radius:12px;background:var(--sf);box-shadow:0 24px 60px rgba(10,20,15,.22);border:1px solid var(--line);animation:ci-in .16s ease-out}
+@keyframes ci-in{from{opacity:0;transform:translateY(-4px)}}
+.ci-busca{display:flex;align-items:center;gap:8px;height:46px;padding:0 14px;border-bottom:1px solid var(--line);color:var(--mut)}
 .ci-busca input{flex:1;border:0;background:transparent;outline:none;font-size:14px}
 .ci-lista{overflow:auto;padding:6px}
-.ci-op{display:block;width:100%;text-align:left;padding:9px 10px;border-radius:10px;font-size:14px}
-.ci-op:hover,.ci-op.on{background:var(--sf2)}
+.ci-op{display:block;width:100%;text-align:left;padding:9px 10px;border-radius:8px;font-size:14px}
+.ci-op:hover,.ci-op.on{background:var(--sel)}
 .ci-op small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
-.ci-tabs{display:flex;gap:4px;margin-top:22px;background:var(--sf);padding:4px;border-radius:14px;width:fit-content}
-.ci-tab{height:34px;padding:0 14px;border-radius:10px;font-size:14px;font-weight:500;color:var(--mut)}
-.ci-tab.on{background:var(--btn);color:var(--btnt)}
-.ci-lbl{display:block;font-size:13px;font-weight:600;margin:18px 0 8px}
+.ci-steps{display:flex;flex-direction:column;position:relative;padding:6px 0}
+.ci-steps::before{content:'';position:absolute;left:15px;top:24px;bottom:24px;border-left:1px dashed var(--line)}
+.ci-step{position:relative;display:grid;grid-template-columns:32px 1fr;gap:12px;align-items:center;padding:9px 10px 9px 0;text-align:left;border-radius:10px}
+.ci-step i{font-style:normal;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:600 13px var(--mono);background:var(--bg);border:1px solid var(--line);color:var(--mut);position:relative;z-index:1;transition:background .2s,color .2s,border-color .2s}
+.ci-step b{display:block;font-size:14px;font-weight:600}
+.ci-step span{display:block;font-size:12.5px;color:var(--mut);margin-top:1px}
+.ci-step:hover i{border-color:var(--kr);color:var(--kr)}
+.ci-step.on i{background:var(--kr);border-color:var(--kr);color:var(--btnt)}
+.ci-step.feito i{color:var(--kr);border-color:var(--kr)}
+.ci-meta{font-size:12.5px;color:var(--mut);line-height:1.6;padding-top:12px;border-top:1px solid var(--line)}
+.ci-vazio{padding:56px 24px;text-align:center;color:var(--mut);font-size:14px;border:1px dashed var(--line);border-radius:14px}
+.ci-vazio b{display:block;color:var(--ink);font-size:17px;font-weight:600;margin-bottom:6px}
+.ci-tabs{display:none}
+.ci-lbl{display:block;font-size:13px;font-weight:600;margin:22px 0 10px;color:var(--ink)}
 .ci-lbl:first-child{margin-top:0}
-.ci-chips{display:flex;flex-wrap:wrap;gap:8px}
-.ci-chip{padding:8px 14px;border-radius:999px;background:var(--sf2);font-size:14px;border:2px solid transparent}
-.ci-chip.on{border-color:var(--ink);font-weight:600}
-.ci-obj{display:grid;grid-template-columns:22px 1fr;gap:12px;padding:14px;border-radius:14px;background:var(--sf2);margin-top:8px;border:2px solid transparent;text-align:left;width:100%}
-.ci-obj.on{border-color:var(--ink);background:var(--sf)}
-.ci-obj b{font-size:14px}.ci-obj p{margin:4px 0 0;color:var(--mut);font-size:13px;line-height:1.45}
-.ci-cx{width:20px;height:20px;border-radius:6px;border:2px solid var(--line);display:grid;place-items:center;background:var(--sf)}
-.ci-cx.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
-.ci-ta{width:100%;min-height:72px;border:1px solid var(--line);background:var(--sf);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;resize:vertical}
-.ci-tag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:7px;font-size:11px;font-weight:700;letter-spacing:.02em;background:var(--sf2);color:var(--mut);white-space:nowrap}
-.ci-tag.kr{color:var(--kr)}.ci-tag.kpi{color:var(--kpi)}
-.ci-ob{margin-top:18px}
-.ci-ob h3{margin:0;font-size:17px;letter-spacing:-.01em}
-.ci-ob>p{margin:4px 0 10px;color:var(--mut);font-size:13px;line-height:1.45;max-width:90ch}
-.ci-row{display:grid;grid-template-columns:22px 92px minmax(0,1fr) 120px 112px;gap:10px;align-items:center;padding:9px 12px;border-radius:12px}
-.ci-row.kr{background:var(--sf);margin-top:8px}
-.ci-row.kpi{padding-left:34px}
+.ci-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ci-chip{padding:8px 13px;border-radius:8px;background:var(--sf);border:1px solid var(--line);font-size:13.5px;transition:background .15s,border-color .15s}
+.ci-chip:hover{border-color:var(--mut)}
+.ci-chip.on{background:var(--sel);border-color:var(--kr);color:var(--kr);font-weight:600}
+.ci-obj{display:grid;grid-template-columns:22px 1fr;gap:12px;padding:14px 16px;border-radius:10px;background:var(--sf);margin-top:6px;border:1px solid var(--line);text-align:left;width:100%;transition:border-color .15s,background .15s}
+.ci-obj:hover{border-color:var(--mut)}
+.ci-obj.on{border-color:var(--kr);background:var(--sel)}
+.ci-obj b{font-size:14px;font-weight:600}.ci-obj p{margin:4px 0 0;color:var(--mut);font-size:13px;line-height:1.5;max-width:80ch}
+.ci-cx{width:18px;height:18px;border-radius:5px;border:1.5px solid var(--line);display:grid;place-items:center;background:var(--sf);transition:background .15s,border-color .15s}
+.ci-cx.on{background:var(--kr);border-color:var(--kr);color:var(--btnt)}
+.ci-ta{width:100%;min-height:72px;border:1px solid var(--line);background:var(--sf);border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.5;resize:vertical}
+.ci-tag{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:5px;font:500 11.5px var(--mono);background:var(--sf2);color:var(--mut);white-space:nowrap}
+.ci-tag.kr{color:var(--kr);background:color-mix(in srgb,var(--kr) 10%,transparent)}.ci-tag.kpi{color:var(--kpi);background:color-mix(in srgb,var(--kpi) 10%,transparent)}
+.ci-ob{margin-top:28px}
+.ci-ob:first-of-type{margin-top:8px}
+.ci-ob h3{margin:0;font-size:19px;font-weight:600;letter-spacing:-.015em;display:flex;align-items:baseline;gap:10px}
+.ci-ob>p{margin:6px 0 12px;color:var(--mut);font-size:13.5px;line-height:1.5;max-width:80ch}
+.ci-krg{margin-top:10px;background:var(--sf);border:1px solid var(--line2);border-radius:12px;padding:6px 0}
+.ci-kpig{position:relative;margin-left:31px}
+.ci-kpig::before{content:'';position:absolute;left:0;top:-6px;bottom:22px;border-left:1.5px solid var(--line)}
+.ci-row{display:grid;grid-template-columns:22px 86px minmax(0,1fr) 110px 120px;gap:10px;align-items:center;padding:8px 14px;position:relative}
+.ci-row.kr .ci-nm{font-weight:600}
+.ci-row.kpi{padding-left:24px}
+.ci-row.kpi::before{content:'';position:absolute;left:0;top:50%;width:16px;border-top:1.5px solid var(--line)}
 .ci-row.off .ci-nm{color:var(--mut)}
+.ci-row.off .ci-tag{opacity:.5}
 .ci-nm{font-size:14px;line-height:1.35;min-width:0}
-.ci-nm small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
-.ci-in{width:100%;height:32px;border:1px solid var(--line);background:var(--sf);border-radius:9px;padding:0 8px;font-size:13px}
-.ci-res{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;position:sticky;bottom:12px;margin-top:20px;padding:12px 12px 12px 18px;border-radius:16px;background:var(--sf);box-shadow:0 10px 30px rgba(15,20,30,.12)}
-.ci-res span{color:var(--mut);font-size:13px}
-.ci-tb{width:100%;border-collapse:separate;border-spacing:0 6px;font-size:13px}
-.ci-tb th{text-align:left;color:var(--mut);font-weight:600;font-size:12px;padding:0 10px}
-.ci-tb td{background:var(--sf);padding:10px;vertical-align:top}
-.ci-tb td:first-child{border-radius:12px 0 0 12px}.ci-tb td:last-child{border-radius:0 12px 12px 0}
-.ci-al{display:inline-block;margin:0 4px 4px 0;padding:2px 8px;border-radius:7px;font-size:12px;background:color-mix(in srgb,var(--err) 12%,transparent);color:var(--err)}
+.ci-nm small{display:block;color:var(--mut);font-size:12px;font-weight:400;margin-top:3px;line-height:1.4}
+.ci-in{width:100%;height:32px;border:1px solid var(--line);background:var(--sf);border-radius:7px;padding:0 9px;font-size:13px}
+.ci-in:focus{border-color:var(--kr);outline:none}
+.ci-res{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;position:sticky;bottom:14px;margin-top:24px;padding:12px 12px 12px 20px;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:0 16px 40px rgba(10,20,15,.25)}
+.ci-res span{color:color-mix(in srgb,var(--bg) 70%,transparent);font-size:12.5px}
+.ci-res .ci-btn{background:var(--bg);color:var(--ink)!important}
+.ci-tb{width:100%;border-collapse:collapse;font-size:13px;background:var(--sf);border:1px solid var(--line2);border-radius:12px;overflow:hidden}
+.ci-tb th{text-align:left;color:var(--mut);font-weight:500;font-size:12px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--sf2)}
+.ci-tb td{padding:11px 12px;vertical-align:top;border-bottom:1px solid var(--line2)}
+.ci-tb tr:last-child td{border-bottom:0}
+.ci-al{display:inline-block;margin:0 4px 4px 0;padding:2px 7px;border-radius:5px;font-size:12px;background:color-mix(in srgb,var(--err) 10%,transparent);color:var(--err)}
 .ci-al.leve{background:var(--sf2);color:var(--mut)}
 .ci-ok{color:var(--ok);font-size:12px}
 .ci-mut{color:var(--mut);font-size:13px}
 .ci-gira{animation:ci-g 1s linear infinite}@keyframes ci-g{to{transform:rotate(360deg)}}
-.ci-btn2.on{background:var(--btn);color:var(--btnt)}
-.ci-doc{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--sf2);margin-top:6px;font-size:13px}
-.ci-doc select{height:28px;border:0;border-radius:8px;background:var(--sf);padding:0 6px;font-size:12px}
-.ci-ev{display:block;color:var(--mut);font-size:12px;margin-top:2px;font-style:italic}
-.ci-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
-.ci-kpi{padding:16px;border-radius:16px;background:var(--sf)}
-.ci-kpi b{display:block;font-size:30px;letter-spacing:-.03em}.ci-kpi span{font-size:13px;color:var(--mut)}
-@media (max-width:760px){.ci-row{grid-template-columns:22px minmax(0,1fr) 90px}.ci-row>.ci-tag,.ci-row>.ci-tp{display:none}.ci-kpis{grid-template-columns:1fr 1fr}}
+.ci-doc{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:var(--sf2);margin-top:6px;font-size:13px}
+.ci-doc select{height:28px;border:1px solid var(--line);border-radius:6px;background:var(--sf);padding:0 6px;font-size:12px}
+.ci-ev{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.ci-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line2);border-radius:12px;background:var(--sf);overflow:hidden;margin-top:0}
+.ci-kpi{padding:16px 18px;border-left:1px solid var(--line2)}
+.ci-kpi:first-child{border-left:0}
+.ci-kpi b{display:block;font-size:32px;font-weight:600;letter-spacing:-.03em;line-height:1.1}.ci-kpi span{font-size:12.5px;color:var(--mut)}
+@media (max-width:1000px){.ci-grid{grid-template-columns:minmax(0,1fr)}.ci-rail{position:static}.ci-steps{flex-direction:row;overflow:auto}.ci-steps::before{display:none}.ci-step{grid-template-columns:32px auto;padding-right:16px}.ci-meta{display:none}.ci-sub{margin-left:0}}
+@media (max-width:760px){.ci-wrap{padding:18px 14px 60px}.ci-row{grid-template-columns:22px minmax(0,1fr) 84px}.ci-row>.ci-tag,.ci-row>.ci-tp{display:none}.ci-kpis{grid-template-columns:1fr 1fr}.ci-kpi:nth-child(3){border-left:0}.ci-step span{display:none}}
+@media (prefers-reduced-motion:reduce){.ci *{animation:none!important;transition:none!important}}
 `;
 
 function useTema() {
@@ -113,6 +148,11 @@ function useTema() {
   const escuro = escolha ? escolha === 'escuro' : ((context?.theme as string | undefined) ?? 'light') !== 'light';
   return { escuro, alternar: () => { const n = escuro ? 'claro' : 'escuro'; setEscolha(n); try { localStorage.setItem('ci-tema', n); } catch { /* */ } } };
 }
+const nomeEixo = (cat: Catalogo, f: Formulario) => (f.eixo === 'GEGP' ? f.subEixo || 'Gestão Estratégica' : (cat.eixos.find((e) => e.codigo === f.eixo)?.nome ?? f.eixo).replace(/^[A-Z]+\s*-\s*/, ''));
+// Marca: um nó com dois ramos, a árvore objetivo > KR > KPI.
+const Marca = () => (
+  <svg className="ci-mark" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="var(--kr)" /><path d="M10 8v14M10 13h6a2 2 0 0 1 2 2v0M10 20h6" stroke="var(--btnt)" strokeWidth="2" fill="none" strokeLinecap="round" /><circle cx="10" cy="8" r="2.2" fill="var(--btnt)" /><circle cx="19.5" cy="15.5" r="2.2" fill="var(--btnt)" /><circle cx="19.5" cy="20" r="2.2" fill="var(--btnt)" /></svg>
+);
 const Caixa = ({ on }: { on: boolean }) => <span className={`ci-cx ${on ? 'on' : ''}`}>{on && <Check size={12} strokeWidth={3} />}</span>;
 
 export default function AppIndicadores() {
@@ -176,6 +216,7 @@ export default function AppIndicadores() {
 
   const arvore = useMemo(() => (cat && dados ? montarArvore(cat, form, dados.atuais) : []), [cat, form, dados]);
   const avisos = useMemo(() => (cat ? validarArvore(cat, form, arvore) : []), [cat, form, arvore]);
+  const aCriar = useMemo(() => arvore.reduce((t, o) => t + o.krs.reduce((u, k) => u + [k, ...k.kpis].filter((x) => x.incluido && !x.existente).length, 0), 0), [arvore]);
 
   return (
     <div className={`ci ${escuro ? 'escuro' : ''}`}>
@@ -183,14 +224,14 @@ export default function AppIndicadores() {
       <div className="ci-wrap">
         <div className="ci-top">
           <div>
-            <h1 className="ci-h1">Motor de Indicadores</h1>
-            <p className="ci-sub">O gerente responde o formulário do projeto, o motor monta a árvore de objetivos, KRs e KPIs a partir dos mapas estratégicos dos eixos e cria os indicadores no quadro do projeto. Sem IA: as regras ficam nos quadros Base de Indicadores e Regras.</p>
+            <h1 className="ci-h1"><Marca />Motor de Indicadores</h1>
+            <p className="ci-sub">Do formulário do gerente à árvore de objetivos, KRs e KPIs no quadro do projeto, seguindo os mapas estratégicos dos eixos.</p>
           </div>
           <div className="ci-acoes">
-            {copia && <span className="ci-mut" title="Cópia do catálogo e da lista de projetos; atualiza sozinha a cada 24 h">{copia.atualizando ? 'Atualizando…' : copia.catalogoEm ? `Dados de ${quando(copia.catalogoEm)}` : ''}</span>}
-            <button className="ci-ic" title="Atualizar catálogo e projetos agora (a tela continua usável)" onClick={() => void recarregar()} disabled={copia?.atualizando}><RotateCw size={16} className={copia?.atualizando ? 'ci-gira' : ''} /></button>
+            {copia && <span className="ci-mut" style={{ marginRight: 6 }} title="Cópia do catálogo e da lista de projetos; atualiza sozinha a cada 24 h">{copia.atualizando ? 'Atualizando…' : copia.catalogoEm ? `Catálogo de ${quando(copia.catalogoEm)}` : ''}</span>}
+            <button className="ci-ic" title="Atualizar catálogo e projetos agora" aria-label="Atualizar catálogo e projetos" onClick={() => void recarregar()} disabled={copia?.atualizando}><RotateCw size={16} className={copia?.atualizando ? 'ci-gira' : ''} /></button>
             {cat && <button className={`ci-btn2 ${tela === 'catalogo' ? 'on' : ''}`} onClick={() => setTela(tela === 'catalogo' ? 'projeto' : 'catalogo')}><Database size={15} /> {tela === 'catalogo' ? 'Voltar ao projeto' : 'Catálogo'}</button>}
-            <button className="ci-ic" title="Tema" onClick={alternar}>{escuro ? <Sun size={16} /> : <Moon size={16} />}</button>
+            <button className="ci-ic" title="Alternar tema" aria-label="Alternar tema" onClick={alternar}>{escuro ? <Sun size={16} /> : <Moon size={16} />}</button>
           </div>
         </div>
         {erro && <div className="ci-aviso erro"><AlertTriangle size={16} /> {erro}</div>}
@@ -198,26 +239,42 @@ export default function AppIndicadores() {
         {cat?.vazio && <CargaInicial cat={cat} aoTerminar={() => void recarregar()} />}
         {cat && !cat.vazio && tela === 'catalogo' && <AtualizarCatalogo cat={cat} aoAplicar={() => void recarregar()} />}
         {cat && !cat.vazio && tela === 'projeto' && (
-          <>
-            <SeletorProjeto projetos={projetos} atual={proj} escolher={abrirProjeto} />
-            {carregando && <div className="ci-aviso">Lendo o quadro do projeto…</div>}
-            {proj && dados && (
-              <>
-                {!dados.estrutura.grupoId && <div className="ci-aviso erro"><AlertTriangle size={16} /> O quadro "{dados.estrutura.nome}" não tem grupo de indicadores. Crie um grupo chamado Indicador para o motor gravar.</div>}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                  <div className="ci-tabs">
-                    <button className={`ci-tab ${aba === 'formulario' ? 'on' : ''}`} onClick={() => setAba('formulario')}>1. Formulário</button>
-                    <button className={`ci-tab ${aba === 'arvore' ? 'on' : ''}`} onClick={() => setAba('arvore')}>2. Árvore sugerida</button>
-                    <button className={`ci-tab ${aba === 'diagnostico' ? 'on' : ''}`} onClick={() => setAba('diagnostico')}>3. Diagnóstico ({dados.atuais.length})</button>
+          <div className="ci-grid">
+            <aside className="ci-rail">
+              <SeletorProjeto projetos={projetos} atual={proj} escolher={abrirProjeto} />
+              {proj && dados && (
+                <>
+                  <nav className="ci-steps" aria-label="Etapas">
+                    {([
+                      ['formulario', 'Formulário', form.eixo ? `${nomeEixo(cat, form)} · ${form.objetivos.length} objetivo(s)` : 'Eixo e objetivos do projeto'],
+                      ['arvore', 'Árvore sugerida', form.objetivos.length ? `${aCriar} indicador(es) para criar` : 'Depois do formulário'],
+                      ['diagnostico', 'Diagnóstico', `${dados.atuais.length} indicador(es) no quadro`],
+                    ] as [Aba, string, string][]).map(([k, t, d], n) => (
+                      <button key={k} className={`ci-step ${aba === k ? 'on' : ''} ${k === 'formulario' && form.objetivos.length ? 'feito' : ''}`} aria-current={aba === k ? 'step' : undefined} onClick={() => setAba(k)}>
+                        <i>{n + 1}</i><div><b>{t}</b><span>{d}</span></div>
+                      </button>
+                    ))}
+                  </nav>
+                  <div className="ci-meta">
+                    {salvoEm ? `Rascunho salvo ${quando(salvoEm)}` : 'Rascunho ainda não salvo'}<br />
+                    <a href={dados.estrutura.url} target="_blank" rel="noreferrer">Abrir o quadro do projeto</a>
                   </div>
-                  <span className="ci-mut">{salvoEm ? `Rascunho salvo ${quando(salvoEm)}` : 'Rascunho ainda não salvo'} · <a href={dados.estrutura.url} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>abrir quadro</a></span>
-                </div>
-                {aba === 'formulario' && <><PainelIA cat={cat} chave={proj.itemId} form={form} setForm={setForm} /><FormularioProjeto cat={cat} form={form} setForm={setForm} avancar={() => setAba('arvore')} /></>}
-                {aba === 'arvore' && <Arvore cat={cat} form={form} setForm={setForm} arvore={arvore} avisos={avisos} dados={dados} projeto={proj} recarregar={() => abrirProjeto(proj)} />}
-                {aba === 'diagnostico' && <DiagnosticoProjeto cat={cat} dados={dados} form={form} />}
-              </>
-            )}
-          </>
+                </>
+              )}
+            </aside>
+            <main className="ci-main">
+              {!proj && <div className="ci-vazio"><b>Escolha um projeto</b>A lista mostra primeiro os seus projetos do Histórico. Para testar numa duplicata, cole o link do quadro no fim da lista.</div>}
+              {carregando && <div className="ci-aviso">Lendo o quadro do projeto…</div>}
+              {proj && dados && (
+                <>
+                  {!dados.estrutura.grupoId && <div className="ci-aviso erro"><AlertTriangle size={16} /> O quadro "{dados.estrutura.nome}" não tem grupo de indicadores. Crie um grupo chamado Indicador para o motor gravar.</div>}
+                  {aba === 'formulario' && <><PainelIA cat={cat} chave={proj.itemId} form={form} setForm={setForm} /><FormularioProjeto cat={cat} form={form} setForm={setForm} avancar={() => setAba('arvore')} /></>}
+                  {aba === 'arvore' && <Arvore cat={cat} form={form} setForm={setForm} arvore={arvore} avisos={avisos} dados={dados} projeto={proj} recarregar={() => abrirProjeto(proj)} />}
+                  {aba === 'diagnostico' && <DiagnosticoProjeto cat={cat} dados={dados} form={form} />}
+                </>
+              )}
+            </main>
+          </div>
         )}
       </div>
     </div>
@@ -421,9 +478,9 @@ function Arvore({ cat, form, setForm, arvore, avisos, dados, projeto, recarregar
           <h3>{nomeObjetivo(o.obj)}</h3>
           <p>{o.texto}</p>
           {o.krs.map((k) => (
-            <div key={k.ind.codigo}>
+            <div key={k.ind.codigo} className="ci-krg">
               <Linha no={k} kr ajustar={ajustar} />
-              {k.kpis.map((x) => <Linha key={x.ind.codigo} no={x} ajustar={ajustar} />)}
+              {k.kpis.length > 0 && <div className="ci-kpig">{k.kpis.map((x) => <Linha key={x.ind.codigo} no={x} ajustar={ajustar} />)}</div>}
             </div>
           ))}
         </div>
