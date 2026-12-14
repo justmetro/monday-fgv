@@ -55,7 +55,8 @@ Código: src/generated/server/cobranca.ts (rotina), cobrancaPainel.ts (funções
 - Valor Apurado preenchido com Status Medição aberto: aviso próprio (tipo valor), repetido a cada N dias úteis. Com valor preenchido não há cobrança de prazo.
 - Coleções: cob_config, cob_execucoes (últimas 30), cob_avisos_enviados, cob_envios.
 - Gestor (14/12/2026): o Gestor (Manual) do Quadro de Encaminhamentos aparece ao lado de cada projeto (aviso.gestor). Com postador = gestor, a autorização dele é conferida na hora do envio (não na prévia); tokenGestor não guarda ausência em cache. OAuth: redirect sempre pelo live1 (único cadastrado) e state por pessoa (state:<id>).
-- Quem pode enviar, editar e configurar: admins da conta e membros da equipe Monitoramento (team 1359403).
+- Quem pode enviar, editar e configurar: admins da conta, membros da equipe Monitoramento (team 1359403, lida com MONDAY_API_TOKEN porque o OAuth não tem teams:read) e, como reserva, proprietários e inscritos do quadro Portfólio de Projetos e Medições (18440224008).
+- Assinatura "Atenciosamente, Coordenação de Monitoramento" só sai quando o comentário é postado pelo Admin; no nome do gestor ela é removida (semAssinatura).
 
 ## Motor de Indicadores (terceira aba do mesmo app, desde 08/12/2026)
 

@@ -270,6 +270,8 @@ function corpo(tipo: Tipo, indicador: string, prazo: string | null, hoje: string
   }
   return `<p>${saud}</p><p>${frase}</p><p>Atenciosamente,<br>Coordenação de Monitoramento</p>`;
 }
+/** Assinatura só vale quando o comentário sai pelo Admin; no nome do gestor ela sai. */
+export const semAssinatura = (html: string) => html.replace(/<p>Atenciosamente,<br>Coordenação de Monitoramento<\/p>/g, '');
 const textoPlano = (html: string) => html.replace(/<br>/g, '\n').replace(/<\/p><p>/g, '\n\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 // ---------- configuração e histórico ----------
@@ -540,7 +542,7 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
       };
       if (gest) {
         const g = gest.porCodigo.get(codigoDe(c.p));
-        if (g) { aviso.gestor = { id: g.id, nome: g.nome }; if (cfg.postador === 'gestor') aviso.autor = { id: g.id, nome: g.nome, proprio: autorizados.has(g.id) }; }
+        if (g) { aviso.gestor = { id: g.id, nome: g.nome }; if (cfg.postador === 'gestor') { aviso.autor = { id: g.id, nome: g.nome, proprio: autorizados.has(g.id) }; if (aviso.autor.proprio) aviso.texto = textoPlano(semAssinatura(aviso.html)); } }
         else if (cfg.postador === 'gestor' && !semGestor.has(c.p) && semGestor.add(c.p)) exec.problemas.push({ projeto: c.p, motivo: 'Projeto sem Gestor (Manual) no Quadro de Encaminhamentos (comentário sai pelo Admin)', url: `${CONTA}/boards/${ENCAMINHAMENTOS}` });
       }
       exec.resumo.avisos[tipo]++;
@@ -599,7 +601,7 @@ async function postar(a: Aviso): Promise<string> {
   const r = await gqlBase<any>(
     // As menções ficam só no corpo (a saudação já notifica); mentions_list duplicaria a notificação.
     `mutation ($i: ID!, $b: String!) { create_update(item_id: $i, body: $b) { id } }`,
-    { i: a.itemId, b: a.html },
+    { i: a.itemId, b: tk ? semAssinatura(a.html) : a.html },
     tk ?? TK,
   );
   return String(r?.create_update?.id ?? '');

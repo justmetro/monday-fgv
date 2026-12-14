@@ -8,7 +8,7 @@ import { editarAviso, lerModo, lerConfig, gravarConfig, ultimaExecucao, historic
 import { mongo } from '../../../server/mongo';
 import { randomUUID } from 'node:crypto';
 
-async function exigirAdmin() {
+async function exigirAdmin(): Promise<NonNullable<ReturnType<typeof currentCtx>>> {
   const ctx = currentCtx();
   if (!ctx) throw new Error('Sessão inválida.');
   if (ctx.isAdmin) return ctx;
@@ -17,9 +17,13 @@ async function exigirAdmin() {
   const d = await gql<any>('query ($ids: [ID!]) { users(ids: $ids) { kind } }', { ids: [ctx.userId] }).catch(() => null);
   if (d?.users?.[0]?.kind === 'admin') return ctx;
   const tk = serviceToken();
-  const t = tk ? await gql<any>('query { teams(ids: [1359403]) { users { id } } }', {}, tk).catch(() => null) : null;
-  if (!(t?.teams?.[0]?.users ?? []).some((u: any) => String(u.id) === String(ctx.userId))) throw new Error('Só admins da conta e a equipe Monitoramento podem fazer isso.');
-  return ctx;
+  const t = tk ? await gql<any>('query { teams(ids: [1359403]) { users { id } } }', {}, tk).catch((e) => { console.error('[cobranca] equipe Monitoramento', e); return null; }) : null;
+  if ((t?.teams?.[0]?.users ?? []).some((u: any) => String(u.id) === String(ctx.userId))) return ctx;
+  // Reserva sem teams:read: quem está no quadro Portfólio de Projetos e Medições (Coordenação de Monitoramento).
+  const b = await gql<any>('query { boards(ids: [18440224008]) { owners { id } subscribers { id } } }').catch((e) => { console.error('[cobranca] quadro Portfólio', e); return null; });
+  const q = b?.boards?.[0];
+  if ([...(q?.owners ?? []), ...(q?.subscribers ?? [])].some((u: any) => String(u.id) === String(ctx.userId))) return ctx;
+  throw new Error('Só admins da conta e a equipe Monitoramento podem fazer isso.');
 }
 
 export const EstadoCobranca = createServerFn({ method: 'POST' }).handler(async () => {
@@ -27,7 +31,7 @@ export const EstadoCobranca = createServerFn({ method: 'POST' }).handler(async (
   const modo = cfg.modo;
   // "por" de cada aviso reflete quem já autorizou agora, não só no momento da prévia.
   const ok = new Set((await gestoresAutorizados()).map((g) => g.userId));
-  const ultima = exec ? { ...exec, avisos: exec.avisos.map(({ html, mencoes, ...a }) => (a.autor && a.situacao !== 'enviado' ? { ...a, autor: { ...a.autor, proprio: ok.has(a.autor.id) } } : a)) } : null;
+  const ultima = exec ? { ...exec, avisos: exec.avisos.map(({ html, mencoes, ...a }) => (a.autor && a.situacao !== 'enviado' ? { ...a, autor: { ...a.autor, proprio: ok.has(a.autor.id) }, texto: ok.has(a.autor.id) ? a.texto.replace(/\n\nAtenciosamente,\nCoordenação de Monitoramento\s*$/, '') : a.texto } : a)) } : null;
   return { modo, config: { hora: cfg.hora, reforcoDias: cfg.reforcoDias, brancoDias: cfg.brancoDias, quadros: cfg.quadros, postador: cfg.postador }, hoje: hojeBrasilia(), autorizado: !!auth.token, autorizadoPor: auth.nome, ultima, job: job?.kind?.startsWith('cobranca') ? job : null, historico: hist };
 });
 
