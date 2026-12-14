@@ -23,6 +23,7 @@ const C = {
   email: 'text_mm9dt26h',
   desaloca: 'color_mm9d3prr',
   saidas: 'long_text_mm9d3857',
+  rito: 'color_mma13sbf',
 };
 const PLAN = { vig: 'timerange_mm6vw3pb', ultimo: 'date_mm5g69fd' };
 
@@ -80,7 +81,7 @@ async function todos(): Promise<Item[]> {
         status: txt(cv, C.status) || 'Não iniciado',
         vigDe: v.de, vigAte: v.ate, ultimo: txt(cv, C.ultimo),
         vigOkDe: vo.de, vigOkAte: vo.ate, ultimoOk: txt(cv, C.ultimoOk),
-        obs: txt(cv, C.obs), id02: txt(cv, C.id02), prazo: txt(cv, C.prazo), linkQuadro: '', linkSGI: '', desaloca: txt(cv, C.desaloca), saidas: txt(cv, C.saidas),
+        obs: txt(cv, C.obs), id02: txt(cv, C.id02), prazo: txt(cv, C.prazo), linkQuadro: '', linkSGI: '', desaloca: txt(cv, C.desaloca), saidas: txt(cv, C.saidas), rito: txt(cv, C.rito),
       });
     }
     cursor = page.cursor;
@@ -308,6 +309,8 @@ const somaDias = (d: string, n: number) => new Date(Date.parse(d) + n * 86400_00
 const diasEntre = (de: string, ate: string) => Math.round((Date.parse(ate) - Date.parse(de)) / 86400_000);
 const fimDe = (i: Item) => i.ultimoOk || i.ultimo;
 
+const RITO = { mapear: 'Mapear equipe (90 dias)', mapeada: 'Equipe mapeada', acompanhar: 'Acompanhar (60 dias)' } as const;
+
 const SGI = { foco: 'person', status: 'color_mm7y8hwt', envio: 'date_mm97q7ts' };
 
 /** IO2.1.1: avisa o Ponto Focal do 02.01 a cada dia útil nos 7 dias após o envio da equipe ao SGI. */
@@ -364,13 +367,33 @@ export async function rotinaDiaria(arg?: string) {
     marcos[marco].push(i);
     if (!simular) await col.insertOne({ _id: chave, em: new Date().toISOString() });
   }
+  // Rito de realocação: aos 90 dias a CoPlan mapeia a equipe; aos 60 dias acompanha os perfis.
+  const rito: { mapear: string[]; acompanhar: string[] } = { mapear: [], acompanhar: [] };
+  for (const i of itens) {
+    const f = fimDe(i);
+    if (!f) continue;
+    const n = diasEntre(hoje, f);
+    if (n <= 0 || n > 90) continue;
+    const novo = !i.rito ? RITO.mapear : n <= 60 && i.rito === RITO.mapeada ? RITO.acompanhar : null;
+    if (!novo) continue;
+    (novo === RITO.mapear ? rito.mapear : rito.acompanhar).push(i.nome);
+    if (!simular) {
+      await gql('mutation ($b: ID!, $i: ID!, $v: JSON!) { change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id } }', { b: BOARD, i: i.id, v: JSON.stringify({ [C.rito]: { label: novo } }) }).catch((x) => console.error('[rito]', x));
+      i.rito = novo;
+    }
+  }
+
   const coplan = [...(await donos())];
   if (!simular) {
     for (const m of ['90', '60'] as const) {
       const l = marcos[m];
       if (!l.length) continue;
       const pend = l.filter((i) => i.status === 'Revisar datas' || i.status === 'Não iniciado').length;
-      const texto = `Conferência de datas: ${l.length === 1 ? 'um projeto chegou' : `${l.length} projetos chegaram`} a ${m} dias do último produto: ${resumo(l)}.${pend ? ` ${pend} ainda sem resposta do gerente.` : ''} Veja no Painel.`;
+      const semMapa = l.filter((i) => i.rito === RITO.mapear).length;
+      const passo = m === '90'
+        ? ' Rito de realocação: mapear a equipe com o gerente e registrar quem sai em Perfis para Realocação (Gatilho: Projeto em Finalização), depois marcar Equipe mapeada.'
+        : ` Rito de realocação: acompanhar os perfis no quadro de Realocação.${semMapa ? ` ${semMapa} ainda sem equipe mapeada.` : ''}`;
+      const texto = `Conferência de datas: ${l.length === 1 ? 'um projeto chegou' : `${l.length} projetos chegaram`} a ${m} dias do último produto: ${resumo(l)}.${pend ? ` ${pend} ainda sem resposta do gerente.` : ''}${passo} Veja no Painel.`;
       for (const u of coplan) await notificar(u, texto).catch((x) => console.error('[coplan]', x));
     }
   }
@@ -393,7 +416,7 @@ export async function rotinaDiaria(arg?: string) {
   return {
     hoje, simular, incluidos,
     pedidos120: a120.map((i) => i.nome), pedido,
-    alerta90: marcos['90'].map((i) => i.nome), alerta60: marcos['60'].map((i) => i.nome),
+    alerta90: marcos['90'].map((i) => i.nome), alerta60: marcos['60'].map((i) => i.nome), rito,
     lembretes: { gerentes: porGerente.size, projetos: pend.length },
     sgi,
   };

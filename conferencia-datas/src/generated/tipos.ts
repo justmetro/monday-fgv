@@ -11,6 +11,7 @@ export interface Item {
   obs: string; id02: string; prazo: string;
   linkQuadro: string; linkSGI: string;
   desaloca: string; saidas: string;
+  rito: string;
 }
 
 export const DESALOCA = { toda: 'Toda a equipe na data de fim', parte: 'Parte da equipe sai antes' } as const;

@@ -21,6 +21,7 @@ Painel para a CoPlan pedir aos gerentes a conferência das datas de fim dos proj
 - Leituras e gravações no quadro de dados usam o token OAuth do app (o gerente não acessa esse quadro). A gravação no 02.01 sai pelo navegador de quem aplica (relay).
 - CoPlan hoje: Mariana Barbosa Silva, Viviane Pimenta da Silva, Umberto Bezerra Cruz Neto, Arthur de Oliveira Maçaneiro, Mateus Goulart, Alex Shisller e Pedro (donos do quadro de dados).
 - Histórico: cada pedido de conferência, confirmação, correção e aplicação no 02.01 fica na coleção `log_conferencia` do banco do app e aparece na aba Histórico (só CoPlan).
+- Rito de realocação (dez/2026): colunas Rito de realocação (color_mma13sbf), Data do mapeamento (date_mma1veth) e Pessoas para realocação (numeric_mma12y94) no quadro de dados. A rotina diária marca "Mapear equipe (90 dias)" quando o projeto chega a 90 dias do último produto e o rito está vazio, e troca "Equipe mapeada" por "Acompanhar (60 dias)" aos 60 dias. A CoPlan mapeia a equipe com o gerente, registra quem sai em Perfis para Realocação (quadro 18427417720, Gatilho "Projeto em Finalização") e marca Equipe mapeada; fecha com Concluído ou Sem realocação. Os avisos de 90 e 60 dias à CoPlan trazem o passo do rito.
 - Job `lembrete` (server/jobs.ts) avisa os gerentes com projetos em Revisar datas. Agendamento desligado por enquanto (horário a confirmar com o Pedro).
 
 ## Variáveis
