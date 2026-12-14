@@ -7,6 +7,7 @@ export type Modalidade = 'Presencial' | 'EaD' | 'Híbrido';
 export interface Ajuste { incluir?: boolean; meta?: string; temporalidade?: string; formula?: string; nome?: string; descricao?: string; coleta?: string; prazos?: string[] }
 export interface Formulario {
   eixo: string;
+  subEixo?: string; // GEGP aparece como Gestão Estratégica ou Gestão Pública (mesmas regras)
   objetivos: { codigo: string; texto: string }[];
   modalidade: Modalidade | '';
   observacoes: string;
@@ -15,6 +16,14 @@ export interface Formulario {
   inicio: string; // início da execução AAAA-MM-DD (para os prazos das medições)
   ajustes: Record<string, Ajuste>; // por código do indicador
 }
+/** Modalidade guardada como Presencial, EaD ou Híbrido (as duas marcadas). */
+export const temModalidade = (m: Modalidade | '', x: 'Presencial' | 'EaD') => m === x || m === 'Híbrido';
+export function alternarModalidade(m: Modalidade | '', x: 'Presencial' | 'EaD'): Modalidade | '' {
+  const p = x === 'Presencial' ? !temModalidade(m, 'Presencial') : temModalidade(m, 'Presencial');
+  const e = x === 'EaD' ? !temModalidade(m, 'EaD') : temModalidade(m, 'EaD');
+  return p && e ? 'Híbrido' : p ? 'Presencial' : e ? 'EaD' : '';
+}
+export const rotuloModalidade = (m: Modalidade | '' | string) => (m === 'Híbrido' ? 'Presencial e EaD' : m);
 export const formularioVazio = (): Formulario => ({ eixo: '', objetivos: [], modalidade: '', observacoes: '', temporalidade: 'Semestral', meses: '', inicio: '', ajustes: {} });
 
 export interface NoArvore {
@@ -39,7 +48,7 @@ export interface Aviso { nivel: 'erro' | 'alerta' | 'info'; texto: string }
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const PARADAS = new Set('de da do das dos e o a os as em no na nos nas por para com que ate ou um uma ao aos à se sua seu'.split(' '));
 export function tokens(s: string): string[] {
-  return norm(s).replace(/%/g, ' percentual ').replace(/\bn[ºo°]\b|numero/g, ' numero ').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
+  return norm(s).replace(/%/g, ' ').replace(/\bpercentua(l|is)\b/g, ' ').replace(/\bn[ºo°]\b|numero/g, ' numero ').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
     .filter((t) => t && !PARADAS.has(t)).map((t) => (t.length > 4 ? t.replace(/(oes|aes|s)$/, '') : t));
 }
 export function semelhanca(a: string, b: string): number {
@@ -121,13 +130,13 @@ export function validarArvore(cat: Catalogo, f: Formulario, arv: ObjetivoArvore[
   if (!f.objetivos.length) av.push({ nivel: 'erro', texto: 'Escolha pelo menos um objetivo.' });
   if (f.objetivos.length > maxObjetivos) av.push({ nivel: 'alerta', texto: `O Manual recomenda até ${maxObjetivos} objetivos por projeto; há ${f.objetivos.length}.` });
   if (f.objetivos.length && (!f.inicio || !Number(f.meses))) av.push({ nivel: 'alerta', texto: 'Informe o início e os meses de execução no Formulário para o app criar as medições com prazo.' });
-  if (precisaModalidade(cat, f.objetivos.map((o) => o.codigo)) && !f.modalidade) av.push({ nivel: 'erro', texto: 'Informe a modalidade da formação (presencial, EaD ou híbrida).' });
+  if (precisaModalidade(cat, f.objetivos.map((o) => o.codigo)) && !f.modalidade) av.push({ nivel: 'erro', texto: 'Informe a modalidade da formação (presencial, EaD ou as duas).' });
   for (const o of arv) {
     const n = nomeObjetivo(o.obj);
     if (!o.texto.trim()) av.push({ nivel: 'alerta', texto: `${n}: objetivo sem texto.` });
     if (/\[[^\]]+\]/.test(o.texto)) av.push({ nivel: 'alerta', texto: `${n}: complete os campos entre colchetes no texto do objetivo.` });
     const krs = o.krs.filter((k) => k.incluido);
-    if (!krs.length) av.push({ nivel: 'alerta', texto: o.krs.length && o.krs.every((k) => !valeNaModalidade(k.ind, f.modalidade)) ? `${n}: nenhum indicador vale para a modalidade ${f.modalidade}; nada será criado para este objetivo.` : `${n}: nenhum KR marcado; nada será criado para este objetivo.` });
+    if (!krs.length) av.push({ nivel: 'alerta', texto: o.krs.length && o.krs.every((k) => !valeNaModalidade(k.ind, f.modalidade)) ? `${n}: nenhum indicador vale para a modalidade ${rotuloModalidade(f.modalidade)}; nada será criado para este objetivo.` : `${n}: nenhum KR marcado; nada será criado para este objetivo.` });
     for (const k of krs) {
       const q = k.kpis.filter((x) => x.incluido).length;
       if (q < minKpis) av.push({ nivel: 'alerta', texto: `${k.ind.codigo} ${k.nome}: KR sem KPI marcado (mínimo ${minKpis}).` });

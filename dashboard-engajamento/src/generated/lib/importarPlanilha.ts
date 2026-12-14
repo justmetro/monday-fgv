@@ -45,6 +45,12 @@ function metaDe(m: string, nome: string): { meta: string; texto: string } {
   return { meta: String(perc && n <= 1 ? Math.round(n * 10000) / 100 : n), texto: '' };
 }
 const unidadeDe = (n: string) => (/^(nps|nota|m[eé]dia|varia[cç][aã]o|profici[eê]ncia)/i.test(n) ? 'Média' : /^(quantidade|n[ºo°] )/i.test(n) ? 'Unidade' : 'Porcentagem');
+/** Nome sem "%" no início (a unidade continua Porcentagem) e com os ajustes de nomenclatura pedidos (dez/2026). */
+export function nomeSemPercentual(n: string): string {
+  let t = n.trim();
+  if (/^%/.test(t)) t = t.replace(/^%\s*(d[aeo]s?\s+)?/i, '').replace(/^com\s/i, 'cursistas com ').replace(/^./, (c) => c.toUpperCase());
+  return t.replace(/turmas previstas formadas/i, (m) => (m[0] === 'T' ? 'Turmas previstas populadas' : 'turmas previstas populadas'));
+}
 const menos = (n: string, m: string) => /menor (é )?melhor|risco de abandono|inferior a|tempo m[eé]dio/i.test(`${n} ${m}`);
 
 export function lerMapa(linhas: string[][], eixo: string): Plano {
@@ -61,6 +67,7 @@ export function lerMapa(linhas: string[][], eixo: string): Plano {
       if (/^modelo edit/i.test(b)) modelo = b.split(':').slice(1).join(':').trim();
       else if (num) textos.set(num[1], num[3].trim());
       else if (obj) { const k = norm(obj[1]); if (k.includes('geral')) geral = obj[2].trim(); else textos.set(k, obj[2].trim()); }
+      else { const up = b.match(/^([A-ZÀ-Ý][A-ZÀ-Ý ]{3,}):\s*([\s\S]*)$/); if (up) textos.set(norm(up[1]), up[2].trim()); }
     }
   }
   const objetivos: ObjPlan[] = []; const indicadores: IndPlan[] = [];
@@ -76,7 +83,8 @@ export function lerMapa(linhas: string[][], eixo: string): Plano {
     if (!objetivos.some((o) => o.nome === on)) {
       const n = on.match(/^(\d+)\./);
       let texto = '';
-      if (n) texto = textos.get(n[1]) ?? '';
+      if (textos.has(semNumero(on))) texto = textos.get(semNumero(on))!;
+      else if (n) texto = textos.get(n[1]) ?? '';
       else { const w = semNumero(on).split(' ')[0]?.slice(0, 6); for (const [k, t] of textos) if (w && k.replace('objetivo', '').includes(w)) { texto = t; break; } }
       objetivos.push({ nome: on, texto, modelo: /forma/i.test(on) && (eixo === 'FC' || eixo === 'ALFA') ? modelo : '', tipologia: col(r, 'tipologia'), ordem: objetivos.length + 1 });
     }
@@ -88,13 +96,15 @@ export function lerMapa(linhas: string[][], eixo: string): Plano {
     const mbruta = col(r, 'meta');
     let { meta, texto } = metaDe(mbruta, nome);
     if (!meta && tr && /meta\s*([\d,]+)/.test(tr[1])) { meta = String(Number(tr[1].match(/meta\s*([\d,]+)/)![1].replace(',', '.'))); texto = ''; }
+    const unidade = /^%/.test(nome) ? 'Porcentagem' : unidadeDe(nome);
+    nome = nomeSemPercentual(nome);
     let modal = col(r, 'modalidade');
     const orig = col(r, 'origem', 'informacoes');
     if (!modal) modal = /modalidade ead/i.test(orig) ? 'EaD' : /modalidade presencial/i.test(orig) ? 'Presencial' : 'Ambos';
     if (!['Ambos', 'Presencial', 'EaD', 'Não se aplica'].includes(modal)) { notas.push(`Modalidade na base: ${modal}`); modal = 'Ambos'; }
     if (ehKR) { krAtual = indicadores.length; objKR = on; }
     indicadores.push({
-      nome, objetivo: on, bloco: ehKR ? 'KR' : 'KPI', paiIdx: ehKR ? -1 : krAtual, meta, metaTexto: texto, unidade: unidadeDe(nome),
+      nome, objetivo: on, bloco: ehKR ? 'KR' : 'KPI', paiIdx: ehKR ? -1 : krAtual, meta, metaTexto: texto, unidade,
       polaridade: menos(nome, mbruta) ? 'Quanto menos, melhor' : 'Quanto mais, melhor', modalidade: modal, situacao: col(r, 'situacao').slice(0, 200),
       orientacoes: [orig, ...notas].filter(Boolean).join(' / '), ordem: indicadores.length + 1,
     });
@@ -121,7 +131,8 @@ export type Mudanca =
   | { tipo: 'alt-obj'; codigo: string; id: string; o: ObjPlan; campos: string[] }
   | { tipo: 'novo'; codigo: string; i: IndPlan; objetivo: string; pai: string }
   | { tipo: 'alterado'; codigo: string; id: string; i: IndPlan; objetivo: string; pai: string; campos: { campo: string; de: string; para: string }[]; reativar: boolean }
-  | { tipo: 'sai'; codigo: string; id: string; nome: string };
+  | { tipo: 'sai'; codigo: string; id: string; nome: string }
+  | { tipo: 'sai-obj'; codigo: string; id: string; nome: string };
 
 const ROTULO: Record<string, string> = { nome: 'nome', objetivo: 'objetivo', bloco: 'bloco', kr_vinculado: 'KR vinculado', meta: 'meta', meta_texto: 'meta (texto)', modalidade: 'modalidade', situacao: 'situação', orientacoes: 'orientações', ativo: 'ativo' };
 const numIgual = (a: string, b: string) => (a === '' && b === '') || (a !== '' && b !== '' && Number(a) === Number(b));
@@ -152,6 +163,7 @@ export function comparar(eixo: string, plano: Plano, base: ItemQuadro[], regras:
       mud.push({ tipo: 'novo-obj', codigo, o });
     }
   }
+  for (const x of objsQ) if (!usadosO.has(x.id) && x.v.ativo !== 'Não') mud.push({ tipo: 'sai-obj', codigo: x.v.codigo, id: x.id, nome: x.nome });
   // indicadores
   const doEixo = base.filter((b) => b.v.eixo === eixo);
   const usados = new Set<string>();
@@ -163,10 +175,11 @@ export function comparar(eixo: string, plano: Plano, base: ItemQuadro[], regras:
     const objetivo = codObj.get(i.objetivo) ?? '';
     const pai = i.bloco === 'KPI' && i.paiIdx >= 0 ? codigos[i.paiIdx] ?? '' : '';
     const cands = doEixo.filter((b) => !usados.has(b.id) && (b.v.bloco || 'KPI') === i.bloco);
-    let q = cands.find((b) => norm(b.nome) === norm(i.nome) && b.v.objetivo === objetivo) ?? cands.find((b) => norm(b.nome) === norm(i.nome));
+    const nb = (b: ItemQuadro) => norm(nomeSemPercentual(b.nome));
+    let q = cands.find((b) => nb(b) === norm(i.nome) && b.v.objetivo === objetivo) ?? cands.find((b) => nb(b) === norm(i.nome));
     if (!q) {
       let best = 0;
-      for (const b of cands) { const s = semelhanca(b.nome, i.nome) + (b.v.objetivo === objetivo ? 0.05 : 0); if (s > best && s >= 0.8) { best = s; q = b; } }
+      for (const b of cands) { const s = semelhanca(nomeSemPercentual(b.nome), i.nome) + (b.v.objetivo === objetivo ? 0.05 : 0); if (s > best && s >= 0.8) { best = s; q = b; } }
     }
     if (q) {
       usados.add(q.id); codigos[k] = q.v.codigo;

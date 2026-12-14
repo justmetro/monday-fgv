@@ -86,7 +86,7 @@ Regras:
 - Escolha UM eixo (o que melhor descreve o objeto do projeto).
 - Escolha de 1 a ${cat.parametros.maxObjetivos} objetivos desse eixo que o projeto de fato entrega segundo os documentos. Não escolha objetivo sem base nos documentos.
 - Para cada objetivo, escreva o texto do objetivo do projeto. Se houver modelo editável, preencha os campos entre colchetes com o que está nos documentos (competências, público, quantidade, rede, UF). Se não houver modelo, adapte o texto do catálogo ao projeto em uma frase. Sem colchetes no resultado; se faltar informação, use termos gerais.
-- Modalidade da formação: "Presencial", "EaD" ou "Híbrido" quando o projeto tem formação; deixe "" se não houver formação.
+- Modalidade da formação: "Presencial", "EaD" ou "Híbrido" (presencial e EaD juntos) quando o projeto tem formação; deixe "" se não houver formação.
 - Metas: só informe meta de um indicador do catálogo (código) quando os documentos trazem um número para ele (percentual, quantidade, nota). Percentuais em número de 0 a 100. Não invente metas.
 - Indicadores a excluir: códigos de indicadores dos objetivos escolhidos que claramente não se aplicam ao projeto (ex.: hospedagem quando não há hospedagem; atividades no AVA, fórum ou farol de abandono quando não há curso EaD ou plataforma). Seja conservador.
 - Lacunas: entregas ou obrigações relevantes do contrato que nenhum indicador do catálogo mede (ex.: produção e entrega de materiais impressos, provimento de logística, carga horária). Uma frase por lacuna, com a quantidade quando houver. Servem para a Coordenação de Monitoramento revisar o mapa do eixo.

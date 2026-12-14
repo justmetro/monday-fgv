@@ -7,7 +7,7 @@ import type { ResultadoIA } from './server/iaIndicadores';
 import { lerArquivo, ACEITOS, adivinharTipo, TIPOS_DOC } from './lib/documentos';
 import { abasDaPlanilha, ehMapa, lerMapa, adivinharEixo, comparar, valoresIndicador, type Mudanca, type ItemQuadro } from './lib/importarPlanilha';
 import type { Catalogo, Estrutura, IndicadorAtual, ProjetoLista } from './server/indicadores';
-import { montarArvore, validarArvore, paraCriar, diagnosticar, formularioVazio, precisaModalidade, nomeObjetivo, type Formulario, type NoArvore, type ObjetivoArvore, type Modalidade, type Ajuste } from './lib/motorIndicadores';
+import { montarArvore, validarArvore, paraCriar, diagnosticar, formularioVazio, precisaModalidade, nomeObjetivo, temModalidade, alternarModalidade, rotuloModalidade, type Formulario, type NoArvore, type ObjetivoArvore, type Modalidade, type Ajuste } from './lib/motorIndicadores';
 
 type Aba = 'formulario' | 'arvore' | 'diagnostico';
 type DadosProjeto = { estrutura: Estrutura; atuais: IndicadorAtual[]; medicoes: Record<string, number> | null; rascunho: { dados: unknown; por: string; em: string } | null };
@@ -288,9 +288,10 @@ function FormularioProjeto({ cat, form, setForm, avancar }: { cat: Catalogo; for
     <div className="ci-card">
       <span className="ci-lbl">Eixo do projeto</span>
       <div className="ci-chips">
-        {cat.eixos.map((e) => (
-          <button key={e.codigo} className={`ci-chip ${form.eixo === e.codigo ? 'on' : ''}`} onClick={() => setForm({ ...form, eixo: e.codigo, objetivos: form.eixo === e.codigo ? form.objetivos : [] })}>{e.nome}</button>
-        ))}
+        {cat.eixos.flatMap((e) => (e.codigo === 'GEGP' ? [{ e, sub: 'Gestão Estratégica' }, { e, sub: 'Gestão Pública' }] : [{ e, sub: '' }])).map(({ e, sub }) => {
+          const on = form.eixo === e.codigo && (!sub || (form.subEixo || 'Gestão Estratégica') === sub);
+          return <button key={e.codigo + sub} className={`ci-chip ${on ? 'on' : ''}`} onClick={() => setForm({ ...form, eixo: e.codigo, subEixo: sub || undefined, objetivos: form.eixo === e.codigo ? form.objetivos : [] })}>{sub || e.nome}</button>;
+        })}
       </div>
       {eixo?.texto && <p className="ci-mut" style={{ marginTop: 10, lineHeight: 1.45 }}>Objetivo geral do eixo: {eixo.texto}</p>}
       {form.eixo && (
@@ -320,8 +321,9 @@ function FormularioProjeto({ cat, form, setForm, avancar }: { cat: Catalogo; for
         <>
           <span className="ci-lbl">Modalidade da formação</span>
           <div className="ci-chips">
-            {(['Presencial', 'EaD', 'Híbrido'] as Modalidade[]).map((m) => <button key={m} className={`ci-chip ${form.modalidade === m ? 'on' : ''}`} onClick={() => setForm({ ...form, modalidade: m })}>{m}</button>)}
+            {(['Presencial', 'EaD'] as const).map((m) => <button key={m} className={`ci-chip ${temModalidade(form.modalidade, m) ? 'on' : ''}`} onClick={() => setForm({ ...form, modalidade: alternarModalidade(form.modalidade, m) })}>{m}</button>)}
           </div>
+          <p className="ci-mut" style={{ marginTop: 8 }}>Pode marcar as duas.</p>
           <p className="ci-mut" style={{ marginTop: 8 }}>Define os indicadores de AVA e fórum (EaD) e de visitas e logística (presencial).</p>
         </>
       )}
@@ -663,7 +665,7 @@ function PainelIA({ cat, chave, form, setForm }: { cat: Catalogo; chave: string;
             <div style={{ marginTop: 12, padding: 14, borderRadius: 14, background: 'var(--sf2)', fontSize: 14, lineHeight: 1.45 }}>
               <div><b>Eixo:</b> {cat.eixos.find((e) => e.codigo === r.eixo)?.nome ?? 'não identificado'}{r.evidenciaEixo && <span className="ci-ev">{r.evidenciaEixo}</span>}</div>
               {r.objetivos.map((o) => <div key={o.codigo} style={{ marginTop: 8 }}><b>{nomeObj(o.codigo)}:</b> {o.texto}{o.evidencia && <span className="ci-ev">{o.evidencia}</span>}</div>)}
-              {r.modalidade && <div style={{ marginTop: 8 }}><b>Modalidade:</b> {r.modalidade}{r.evidenciaModalidade && <span className="ci-ev">{r.evidenciaModalidade}</span>}</div>}
+              {r.modalidade && <div style={{ marginTop: 8 }}><b>Modalidade:</b> {rotuloModalidade(r.modalidade)}{r.evidenciaModalidade && <span className="ci-ev">{r.evidenciaModalidade}</span>}</div>}
               {r.metas.length > 0 && <div style={{ marginTop: 8 }}><b>Metas dos documentos:</b>{r.metas.map((m) => <div key={m.codigo}>{m.codigo} {nomeInd(m.codigo)}: {m.meta}{m.evidencia && <span className="ci-ev">{m.evidencia}</span>}</div>)}</div>}
               {r.excluir.length > 0 && <div style={{ marginTop: 8 }}><b>Sugere desmarcar:</b>{r.excluir.map((m) => <div key={m.codigo}>{m.codigo} {nomeInd(m.codigo)}{m.motivo && <span className="ci-ev">{m.motivo}</span>}</div>)}</div>}
               {r.meses ? <div style={{ marginTop: 8 }}><b>Meses de execução:</b> {r.meses}{r.inicio ? `, a partir de ${r.inicio.split('-').reverse().join('/')}` : ''}</div> : null}
@@ -725,7 +727,7 @@ function AtualizarCatalogo({ cat, aoAplicar }: { cat: Catalogo; aoAplicar: () =>
       else if (m.tipo === 'alt-obj') ops.push({ q: 'change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id }', v: { b: quadro.quadros.regras, i: m.id, v: JSON.stringify({ name: m.o.nome, ...(m.o.texto ? { texto: { text: m.o.texto } } : {}), ...(m.o.modelo ? { modelo: { text: m.o.modelo } } : {}), ...(m.o.tipologia ? { tipologia: m.o.tipologia } : {}), ativo: { label: 'Sim' }, ordem: String(m.o.ordem) }) } });
       else if (m.tipo === 'novo') ops.push({ q: 'create_item(board_id: $b, group_id: $g, item_name: $n, column_values: $v) { id }', v: { b: quadro.quadros.base, g: grupoBase, n: m.i.nome.slice(0, 255), v: JSON.stringify(valoresIndicador(eixo, m.codigo, m, true)) } });
       else if (m.tipo === 'alterado') ops.push({ q: 'change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id }', v: { b: quadro.quadros.base, i: m.id, v: JSON.stringify({ name: m.i.nome.slice(0, 255), ...valoresIndicador(eixo, m.codigo, m, false) }) } });
-      else ops.push({ q: 'change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id }', v: { b: quadro.quadros.base, i: m.id, v: JSON.stringify({ ativo: { label: 'Não' } }) } });
+      else ops.push({ q: 'change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id }', v: { b: m.tipo === 'sai-obj' ? quadro.quadros.regras : quadro.quadros.base, i: m.id, v: JSON.stringify({ ativo: { label: 'Não' } }) } });
     }
     setProg({ feito: 0, total: ops.length });
     try {
@@ -750,7 +752,7 @@ function AtualizarCatalogo({ cat, aoAplicar }: { cat: Catalogo; aoAplicar: () =>
   }
   const grupos: { t: Mudanca['tipo']; nome: string }[] = [
     { t: 'novo-obj', nome: 'Objetivos novos' }, { t: 'alt-obj', nome: 'Objetivos alterados' }, { t: 'novo', nome: 'Indicadores novos' },
-    { t: 'alterado', nome: 'Indicadores alterados' }, { t: 'sai', nome: 'Saem da planilha (ficam com Ativo = Não)' },
+    { t: 'alterado', nome: 'Indicadores alterados' }, { t: 'sai', nome: 'Saem da planilha (ficam com Ativo = Não)' }, { t: 'sai-obj', nome: 'Objetivos que saem (ficam com Ativo = Não)' },
   ];
   const alternar = (c: string) => setFora((s) => { const n = new Set(s); if (n.has(c)) n.delete(c); else n.add(c); return n; });
   return (
@@ -777,7 +779,7 @@ function AtualizarCatalogo({ cat, aoAplicar }: { cat: Catalogo; aoAplicar: () =>
                 <button onClick={() => alternar(m.codigo)}><Caixa on={!fora.has(m.codigo)} /></button>
                 <span className="ci-tag">{m.codigo}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  {m.tipo === 'novo-obj' || m.tipo === 'alt-obj' ? m.o.nome : m.tipo === 'sai' ? m.nome : m.i.nome}
+                  {m.tipo === 'novo-obj' || m.tipo === 'alt-obj' ? m.o.nome : m.tipo === 'sai' || m.tipo === 'sai-obj' ? m.nome : m.i.nome}
                   {m.tipo === 'alt-obj' && <span className="ci-ev">muda: {m.campos.join(', ')}</span>}
                   {m.tipo === 'novo' && <span className="ci-ev">{m.i.bloco}{m.pai ? ` de ${m.pai}` : ''} · meta {m.i.meta || m.i.metaTexto || 'a definir'} · {m.i.modalidade}</span>}
                   {m.tipo === 'alterado' && <span className="ci-ev">{m.reativar ? 'volta a ficar ativo. ' : ''}{m.campos.map((c) => `${c.campo}: "${c.de.slice(0, 60) || 'vazio'}" para "${c.para.slice(0, 60) || 'vazio'}"`).join('; ') || 'só a ordem'}</span>}
