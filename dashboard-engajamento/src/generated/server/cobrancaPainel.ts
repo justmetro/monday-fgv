@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { currentCtx } from '../../../server/context';
-import { gql } from '../../../server/monday';
+import { gql, serviceToken } from '../../../server/monday';
 import { tokenCobranca, gestoresAutorizados } from '../../../server/oauth';
 import { startJob, jobState } from '../../../server/jobs';
 import { editarAviso, lerModo, lerConfig, gravarConfig, ultimaExecucao, historico, hojeBrasilia, lerGestores } from './cobranca';
@@ -13,9 +13,12 @@ async function exigirAdmin() {
   if (!ctx) throw new Error('Sessão inválida.');
   if (ctx.isAdmin) return ctx;
   // Admins da conta e a equipe Monitoramento (team 1359403) podem enviar e configurar.
-  const d = await gql<any>('query ($ids: [ID!]) { users(ids: $ids) { kind teams { id } } }', { ids: [ctx.userId] }).catch(() => null);
-  const u = d?.users?.[0];
-  if (u?.kind !== 'admin' && !(u?.teams ?? []).some((t: any) => String(t.id) === '1359403')) throw new Error('Só admins da conta e a equipe Monitoramento podem fazer isso.');
+  // O OAuth do app não tem teams:read, então a equipe é lida com o token de serviço (MONDAY_API_TOKEN).
+  const d = await gql<any>('query ($ids: [ID!]) { users(ids: $ids) { kind } }', { ids: [ctx.userId] }).catch(() => null);
+  if (d?.users?.[0]?.kind === 'admin') return ctx;
+  const tk = serviceToken();
+  const t = tk ? await gql<any>('query { teams(ids: [1359403]) { users { id } } }', {}, tk).catch(() => null) : null;
+  if (!(t?.teams?.[0]?.users ?? []).some((u: any) => String(u.id) === String(ctx.userId))) throw new Error('Só admins da conta e a equipe Monitoramento podem fazer isso.');
   return ctx;
 }
 
