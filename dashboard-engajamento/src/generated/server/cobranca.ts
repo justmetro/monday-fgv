@@ -341,7 +341,26 @@ export async function listarEnviados(dias: number) {
   const chaves = [...porChave.keys()];
   const env = chaves.length ? await (await enviadosCol()).find({ _id: { $in: chaves } }, { projection: { em: 1 } }).toArray() : [];
   const em = new Map(env.map((x) => [x._id, x.em]));
-  return [...porChave.values()].map((a) => ({ ...a, enviadoEm: em.get(a.chave) ?? null }))
+  // Situação atual de cada item (status e prazo), para saber o que continua pendente depois do comentário.
+  const hoje = hojeBrasilia();
+  const atual = new Map<string, { status: string; prazo: string | null }>();
+  const ids = [...new Set([...porChave.values()].map((a) => String(a.itemId)))];
+  for (let i = 0; i < ids.length; i += 100) {
+    const d = await gql<any>(`query ($i: [ID!]) { items(ids: $i, limit: 100) { id state column_values(types: [status, date]) { id text value column { title } } } }`, { i: ids.slice(i, i + 100) }).catch(() => null);
+    for (const it of d?.items ?? []) {
+      const cv = it.column_values ?? [];
+      const st = cv.find((c: any) => norm(c.column?.title ?? '') === 'status medicao');
+      const pz = cv.find((c: any) => norm(c.column?.title ?? '') === 'prazo de medicao');
+      const pv = json(pz?.value);
+      atual.set(String(it.id), { status: it.state && it.state !== 'active' ? 'Item arquivado' : String(st?.text ?? ''), prazo: typeof pv?.date === 'string' && pv.date ? pv.date : null });
+    }
+  }
+  const fechado = (x: string) => /^(conclu|cancel|parad|desprioriz|item arquivado)/.test(norm(x));
+  return [...porChave.values()].map((a) => {
+    const at = atual.get(String(a.itemId));
+    const pendente = at ? !fechado(at.status) : null;
+    return { ...a, enviadoEm: em.get(a.chave) ?? null, atual: at ? { ...at, pendente, emAtraso: !!(pendente && at.prazo && at.prazo < hoje), diasAtraso: pendente && at.prazo && at.prazo < hoje ? diff(hoje, at.prazo) : 0 } : null };
+  })
     .sort((a, b) => String(b.enviadoEm ?? '').localeCompare(String(a.enviadoEm ?? ''))).slice(0, 3000);
 }
 

@@ -155,19 +155,28 @@ function useTema() {
   return { escuro, alternar };
 }
 
-type Enviado = Aviso & { enviadoEm: string | null; origem: string; hoje?: string };
+type Enviado = Aviso & { enviadoEm: string | null; origem: string; hoje?: string; atual: { status: string; prazo: string | null; pendente: boolean | null; emAtraso: boolean; diasAtraso: number } | null };
 function Enviados() {
   const [dias, setDias] = useState(30);
   const [lista, setLista] = useState<Enviado[] | null>(null);
   const [erro, setErro] = useState('');
   const [busca, setBusca] = useState('');
   const [tipo, setTipo] = useState<Tipo | ''>('');
+  const [pend, setPend] = useState<'todos' | 'pendentes' | 'resolvidos'>('todos');
   useEffect(() => {
     setLista(null); setErro('');
     EnviadosCobranca({ data: { dias } }).then((l) => setLista(l as Enviado[])).catch((e) => setErro((e as Error).message));
   }, [dias]);
   const q = norm(busca);
-  const fil = (lista ?? []).filter((a) => (!tipo || a.tipo === tipo) && (!q || norm(`${a.projeto} ${a.item} ${a.indicador} ${a.pessoas.join(' ')} ${a.autor?.nome ?? ''}`).includes(q)));
+  const base = (lista ?? []).filter((a) => !q || norm(`${a.projeto} ${a.item} ${a.indicador} ${a.pessoas.join(' ')} ${a.autor?.nome ?? ''}`).includes(q));
+  // Painel: itens distintos que continuam pendentes, pela categoria do último comentário enviado.
+  const ultimoPorItem = new Map<string, Enviado>();
+  for (const a of base) { const u = ultimoPorItem.get(a.itemId); if (!u || String(a.enviadoEm ?? '') > String(u.enviadoEm ?? '')) ultimoPorItem.set(a.itemId, a); }
+  const painel: Record<Tipo, number> = { branco: 0, valor: 0, atraso: 0, dia: 0, vespera: 0 };
+  let emAtrasoAgora = 0;
+  for (const a of ultimoPorItem.values()) if (a.atual?.pendente) { painel[a.tipo]++; if (a.atual.emAtraso) emAtrasoAgora++; }
+  const okPend = (a: Enviado) => pend === 'todos' || (pend === 'pendentes' ? a.atual?.pendente === true : a.atual?.pendente === false);
+  const fil = (lista ?? []).filter((a) => okPend(a) && (!tipo || a.tipo === tipo) && (!q || norm(`${a.projeto} ${a.item} ${a.indicador} ${a.pessoas.join(' ')} ${a.autor?.nome ?? ''}`).includes(q)));
   const [agrupar, setAgrupar] = useState<'projeto' | 'tipo' | 'dia'>('projeto');
   const [fechados, setFechados] = useState<Set<string>>(new Set());
   const chaveDe = (a: Enviado) => agrupar === 'projeto' ? a.projeto : agrupar === 'tipo' ? a.tipo : (a.enviadoEm ?? a.hoje ?? '').slice(0, 10);
@@ -180,7 +189,32 @@ function Enviados() {
   const alternarG = (k: string) => setFechados((f) => { const n = new Set(f); n.has(k) ? n.delete(k) : n.add(k); return n; });
   return (
     <div>
+      <div className="cm-regua" role="group" aria-label="Itens com comentário enviado que continuam pendentes">
+        {[TIPOS.slice(0, 2), TIPOS.slice(2)].map((bloco, bi) => (
+          <div key={bi} style={{ display: 'contents' }}>
+            {bi === 1 && <div className="cm-sep" />}
+            <div className={bi === 1 ? 'cm-linha' : 'cm-par'}>
+              {bloco.map(({ t, nome }) => {
+                const on = tipo === t && pend === 'pendentes';
+                return (
+                  <button key={t} className={`cm-pare ${on ? 'on' : tipo ? 'off' : ''}`} style={{ ['--c' as string]: `var(--${t})` } as React.CSSProperties}
+                    onClick={() => { if (on) { setTipo(''); setPend('todos'); } else { setTipo(t); setPend('pendentes'); } }} aria-pressed={on}>
+                    <span className="cm-ponto" />
+                    <span className="cm-num">{lista ? painel[t] : '–'}</span>
+                    <span className="cm-nome">{nome}</span>
+                    <span className="cm-dica">já cobrados e ainda pendentes</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+      {lista && <p className="cm-meta">{emAtrasoAgora} item(ns) já cobrado(s) continuam com o prazo vencido e a medição aberta. Os números contam cada item uma vez, pela categoria do último comentário.</p>}
       <div className="cm-ferr">
+        <div className="cm-seg" role="group" aria-label="Situação atual">
+          {([['todos', 'Todos'], ['pendentes', 'Ainda pendentes'], ['resolvidos', 'Resolvidos']] as const).map(([k, n]) => <button key={k} className={pend === k ? 'on' : ''} onClick={() => setPend(k)}>{n}</button>)}
+        </div>
         <label className="cm-busca"><Search size={16} />
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar projeto, item, indicador, pessoa ou quem postou" />
           {busca && <button onClick={() => setBusca('')} aria-label="Limpar busca"><X size={14} /></button>}
@@ -219,7 +253,8 @@ function Enviados() {
             </div>
             {!fechado && l.map((a) => (
               <div key={a.chave}>
-                <p className="cm-mini" style={{ margin: '8px 18px 0', color: 'var(--mut)' }}>{agrupar !== 'projeto' ? `${a.projeto} · ` : ''}{a.enviadoEm ? new Date(a.enviadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}{a.origem === 'agendamento' ? ' · automático' : ' · manual'}</p>
+                <p className="cm-mini" style={{ margin: '8px 18px 0', color: 'var(--mut)' }}>{agrupar !== 'projeto' ? `${a.projeto} · ` : ''}{a.enviadoEm ? new Date(a.enviadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}{a.origem === 'agendamento' ? ' · automático' : ' · manual'}
+                  {a.atual && <span style={{ color: a.atual.pendente ? (a.atual.emAtraso ? 'var(--atraso)' : 'var(--dia)') : 'var(--ok)' }}> · agora: {a.atual.status || 'sem status'}{a.atual.pendente ? (a.atual.prazo ? `, prazo ${a.atual.prazo.split('-').reverse().join('/')}${a.atual.emAtraso ? `, ${a.atual.diasAtraso} dia(s) de atraso` : ''}` : ', sem prazo') : ''}</span>}</p>
                 <Linha a={a} marcado={false} podeMarcar={false} alternar={() => {}} execId="" onEditado={() => {}} />
               </div>
             ))}
