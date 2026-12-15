@@ -1,5 +1,6 @@
 // Comunicação dos projetos: updates e respostas por workspace de projeto, na mesma semana do engajamento
 // (domingo a sábado) e com o mesmo número ("Semana N") usado no quadro Análise de Engajamento.
+import { seqFromName, weekGroupName } from '../src/generated/lib/weekSeq';
 import { gql } from './monday';
 import { mongo } from './mongo';
 
@@ -38,7 +39,8 @@ export const lastCompleteWeek = () => addDays(sundayOf(todayBR()), -7);
 
 // ---------- número da semana ----------
 interface WeekStatus { group?: string; weekStart?: string; weekEnd?: string }
-const numOf = (g?: string) => Number((g ?? '').match(/(\d+)/)?.[1] ?? NaN);
+// Seq da semana (lib/weekSeq): nome do grupo + datas; não reinicia em 2027
+const numOf = (g?: string, endIso?: string | null) => seqFromName(g ?? '', endIso ?? null);
 
 /**
  * Número da semana igual ao do engajamento: usa o grupo "Semana N" da Base cujo período cobre a semana.
@@ -46,16 +48,16 @@ const numOf = (g?: string) => Number((g ?? '').match(/(\d+)/)?.[1] ?? NaN);
  */
 export async function weekNumberFor(weekStart: string): Promise<{ n: number; source: 'engajamento' | 'calculado' }> {
   const docs = (await (await mongo()).collection<WeekStatus>('base_week_status').find({}, { projection: { group: 1, weekStart: 1, weekEnd: 1 } }).toArray())
-    .filter((d) => d.weekStart && d.weekEnd && Number.isFinite(numOf(d.group)));
+    .filter((d) => d.weekStart && d.weekEnd && Number.isFinite(numOf(d.group, d.weekEnd)));
   const mid = addDays(weekStart, 3);
   const hits = docs.filter((d) => d.weekStart! <= mid && mid <= d.weekEnd!);
-  if (hits.length) return { n: Math.max(...hits.map((d) => numOf(d.group))), source: 'engajamento' };
+  if (hits.length) return { n: Math.max(...hits.map((d) => numOf(d.group, d.weekEnd))), source: 'engajamento' };
   if (!docs.length) throw new Error('A Base do engajamento não tem semanas com período definido para numerar a semana.');
   // Âncora: semana registrada mais próxima (em caso de empate, o maior número)
   const dist = (d: WeekStatus) => Math.abs(at(sundayOf(d.weekStart!)).getTime() - at(weekStart).getTime());
-  const anchor = docs.sort((a, b) => dist(a) - dist(b) || numOf(b.group) - numOf(a.group))[0];
+  const anchor = docs.sort((a, b) => dist(a) - dist(b) || numOf(b.group, b.weekEnd) - numOf(a.group, a.weekEnd))[0];
   const diff = Math.round((at(weekStart).getTime() - at(sundayOf(anchor.weekStart!)).getTime()) / (7 * 86400000));
-  return { n: numOf(anchor.group) + diff, source: 'calculado' };
+  return { n: numOf(anchor.group, anchor.weekEnd) + diff, source: 'calculado' };
 }
 
 // ---------- leitura no monday ----------
@@ -141,7 +143,7 @@ export async function consolidateWeek(weekStartArg?: string): Promise<{ week: st
   const weekStart = sundayOf(weekStartArg || lastCompleteWeek());
   const weekEnd = addDays(weekStart, 6);
   const { n, source } = await weekNumberFor(weekStart);
-  const week = `Semana ${n}`;
+  const week = weekGroupName(n); // "Semana 45" em 2026; "Semana 1 - 2027" depois
   // Limites em Brasília (UTC-3)
   const from = `${weekStart}T03:00:00Z`;
   const to = `${addDays(weekEnd, 1)}T02:59:59Z`;

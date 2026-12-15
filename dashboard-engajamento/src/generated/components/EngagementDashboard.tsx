@@ -19,11 +19,14 @@ import { StatusBarChart } from './charts/StatusCharts';
 import { ManagerEngagementChart } from './charts/ManagerEngagementChart';
 import { SharedViewBar } from './dashboard/SharedViewBar';
 import { StatusPicker } from './StatusPicker';
-import { ACTIVE_STATUS_LIST } from '@generated/lib/projectWeekStatus';
+import { DEFAULT_STATUS_FILTER } from '@generated/lib/projectWeekStatus';
+import { WeekDetailsTable, StatusPeopleTable } from './dashboard/WeekDetails';
+import type { StatusKey } from './charts/StatusCharts';
 import type { SharedViewInput, SharedViewState } from '@generated/hooks/useSharedView';
 import type { ApusData } from '../../../server/apus';
 import { projectCode } from '@generated/lib/weeklySeries';
-import { engagementSeries, rangeOf, weekNumbersOf } from '@generated/lib/weeklySeries';
+import { engagementSeries, rangeOf, weekNumbersOf, weekSeqOf } from '@generated/lib/weeklySeries';
+import { weekTitle } from '@generated/lib/weekSeq';
 
 interface Props {
   weeks: WeekSummary[];
@@ -55,6 +58,8 @@ function periodWords(week: WeekSummary): string {
 /** Período do título do card: "na Semana 2" ou a frase do período escolhido. */
 function headlinePeriod(week: WeekSummary, groupName: string | undefined): string {
   if (week.granularity !== 'weekly') return periodWords(week);
+  const seq = weekSeqOf({ ...week, groupName: groupName || week.groupName });
+  if (Number.isFinite(seq)) return `na ${weekTitle(seq)}`;
   return groupName ? `na ${groupName}` : `na semana de ${formatBR(week.refDate)}`;
 }
 
@@ -103,20 +108,33 @@ export function EngagementDashboard({
   }, [shared?.loaded, shared?.view]);
 
   const weekly = granularity === 'weekly';
-  // Status do projeto (na semana): vale para a aba inteira
-  const [statuses, setStatuses] = useState<string[]>(ACTIVE_STATUS_LIST);
-  const allStatuses = statuses.length === ACTIVE_STATUS_LIST.length;
-  const weeksByStatus = useMemo(() => (allStatuses ? weeks : weeks.map((w) => filterWeekByStatus(w, statuses))), [weeks, statuses, allStatuses]);
+  // Status do projeto (na semana): vale para a aba inteira (padrão: Execução ativa)
+  const [statuses, setStatuses] = useState<string[]>(DEFAULT_STATUS_FILTER);
+  const weeksByStatus = useMemo(() => weeks.map((w) => filterWeekByStatus(w, statuses)), [weeks, statuses]);
+  // Filtro próprio de cada gráfico: começa igual ao da aba e acompanha quando o da aba muda
+  const [trendStatuses, setTrendStatuses] = useState<string[]>(DEFAULT_STATUS_FILTER);
+  const [usersStatuses, setUsersStatuses] = useState<string[]>(DEFAULT_STATUS_FILTER);
+  const statusKey = statuses.join('|');
+  useEffect(() => { setTrendStatuses(statuses); setUsersStatuses(statuses); }, [statusKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const trendWeeks = useMemo(() => weeks.map((w) => filterWeekByStatus(w, trendStatuses)), [weeks, trendStatuses]);
+  const [trendKey, setTrendKey] = useState<string | null>(null);
+  const [userStatus, setUserStatus] = useState<StatusKey | null>(null);
 
   // As faixas mudam entre Semanal e os demais períodos
   const selectedPeriodKey = period.selected?.key ?? '';
   useEffect(() => setBand(null), [granularity, selectedPeriodKey]);
 
   // Semanal: a semana escolhida (padrão: a mais recente). Demais: o período escolhido.
-  const currentWeek = useMemo(() => {
-    const base = !weekly ? period.summary : weeks.length === 0 ? null : weeks.find((w) => w.weekKey === weekKey) ?? weeks[weeks.length - 1] ?? null;
-    return base && !allStatuses ? filterWeekByStatus(base, statuses) : base;
-  }, [weekly, period.summary, weeks, weekKey, statuses, allStatuses]);
+  const baseWeek = useMemo(
+    () => (!weekly ? period.summary : weeks.length === 0 ? null : weeks.find((w) => w.weekKey === weekKey) ?? weeks[weeks.length - 1] ?? null),
+    [weekly, period.summary, weeks, weekKey]
+  );
+  const currentWeek = useMemo(() => (baseWeek ? filterWeekByStatus(baseWeek, statuses) : baseWeek), [baseWeek, statuses]);
+  // Pessoas do gráfico Status dos usuários, com o filtro de status do próprio gráfico
+  const usersPeople = useMemo(() => {
+    if (!baseWeek) return [];
+    return applyFilter(filterWeekByStatus(baseWeek, usersStatuses), dept, project, manager, true, activeProjects).people;
+  }, [baseWeek, usersStatuses, dept, project, manager, activeProjects]);
   const weeksCount = currentWeek?.evaluatedPeriodInfo?.weeksCount ?? 0;
   const emptyPeriod = !weekly && weeksCount === 0;
 
@@ -171,6 +189,19 @@ export function EngagementDashboard({
   );
 
   const counts = useMemo(() => countBands(filteredPeople, weekly), [filteredPeople, weekly]);
+
+  // Evolução semanal: mesmo recorte de projeto, departamento e gerente; clique abre os detalhes da semana
+  const trendFilter = useCallback(
+    (p: PersonWeek) => (project === 'all' ? p.activeProjects.length > 0 : p.activeProjects.includes(project)) && (dept === 'all' || p.departments.includes(dept)) && (manager === 'all' || p.managers.includes(manager)),
+    [project, dept, manager]
+  );
+  const trendSeries = useMemo(() => engagementSeries(trendWeeks, trendFilter), [trendWeeks, trendFilter]);
+  const trendDetail = useMemo(() => {
+    if (!trendKey) return null;
+    const point = trendSeries.find((t) => t.key === trendKey);
+    const week = trendWeeks.find((w) => w.weekKey === trendKey);
+    return point && week ? { point, week } : null;
+  }, [trendKey, trendSeries, trendWeeks]);
 
   // Faixa clicada afeta só a tabela / Score do usuário
   const tablePeople = useMemo(
@@ -231,7 +262,7 @@ export function EngagementDashboard({
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span>Status do projeto na semana:</span>
         <StatusPicker selected={statuses} onChange={setStatuses} />
-        {!allStatuses && <span>a aba inteira considera só projetos {statuses.join(' ou ')} em cada semana</span>}
+        <span>a aba inteira considera só projetos com {statuses.join(' ou ')} em cada semana; cada gráfico também tem o próprio filtro</span>
       </div>
 
       {shared && onApplyShared && (
@@ -242,23 +273,32 @@ export function EngagementDashboard({
 
       {!weekly && <PeriodInfoLine period={period.selected} weeksCount={weeksCount} />}
 
-      <CollapsibleCard title="Evolução semanal do engajamento" subtitle="% da equipe engajada em cada semana e média acumulada">
+      <CollapsibleCard title="Evolução semanal do engajamento" subtitle={`% da equipe engajada em cada semana e média acumulada · projetos com ${trendStatuses.join(' ou ')} na semana · clique numa barra para ver os detalhes`}
+        actions={<StatusPicker selected={trendStatuses} onChange={setTrendStatuses} />}>
         <WeeklyTrendChart
-          data={engagementSeries(
-            weeksByStatus,
-            (p) => (project === 'all' ? p.activeProjects.length > 0 : p.activeProjects.includes(project)) && (dept === 'all' || p.departments.includes(dept)) && (manager === 'all' || p.managers.includes(manager))
-          )}
+          data={trendSeries}
           barName="% engajada na semana"
           lineName="Média acumulada"
           percent
+          selectedKey={trendKey}
+          onBarClick={(p) => setTrendKey((k) => (k === p.key ? null : p.key ?? null))}
         />
+        {trendDetail && (
+          <WeekDetailsTable title={trendDetail.point.label} range={trendDetail.point.range} week={trendDetail.week} filter={trendFilter}
+            onClose={() => setTrendKey(null)} onSelectPerson={(p) => { setFocusAbsence(false); setSelectedPerson(p); }} />
+        )}
       </CollapsibleCard>
 
       <CollapsibleCard
         title={project === 'all' ? 'Status dos usuários · Projetos' : `Status dos usuários · ${readableProjectName(project)}`}
-        subtitle={weekly ? 'Pessoas em equipe de projeto · use o filtro de projeto acima para segmentar' : 'Situação na última semana do período'}
+        subtitle={`${weekly ? 'Pessoas em equipe de projeto' : 'Situação na última semana do período'} · projetos com ${usersStatuses.join(' ou ')} · clique numa barra para ver as pessoas`}
+        actions={<StatusPicker selected={usersStatuses} onChange={setUsersStatuses} />}
       >
-        <StatusBarChart people={filteredPeople} />
+        <StatusBarChart people={usersPeople} selected={userStatus} onSelect={(k) => setUserStatus((c) => (c === k ? null : k))} />
+        {userStatus && (
+          <StatusPeopleTable status={userStatus} people={usersPeople} onClose={() => setUserStatus(null)}
+            onSelectPerson={(p) => { setFocusAbsence(false); setSelectedPerson(p); }} />
+        )}
       </CollapsibleCard>
 
 

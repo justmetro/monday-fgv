@@ -9,7 +9,7 @@ export const STATUSES = [
   { key: 'engaged', label: 'Engajado', color: '#00c875' },
   { key: 'away', label: 'Afastado', color: '#a0a6b5' },
 ] as const;
-type StatusKey = (typeof STATUSES)[number]['key'];
+export type StatusKey = (typeof STATUSES)[number]['key'];
 
 export function statusOf(p: PersonWeek): StatusKey {
   if (p.activeAbsence) return 'away';
@@ -27,7 +27,7 @@ function count(people: PersonWeek[]): Record<StatusKey, number> {
 const axisTick = { fontSize: 11, fill: 'hsl(var(--muted-foreground))' };
 
 /** Barras com a quantidade de pessoas em cada situação. */
-export function StatusBarChart({ people, height = 260 }: { people: PersonWeek[]; height?: number }) {
+export function StatusBarChart({ people, height = 260, onSelect, selected = null }: { people: PersonWeek[]; height?: number; onSelect?: (key: StatusKey) => void; selected?: StatusKey | null }) {
   const c = count(people);
   // "Nunca logou" e "Afastado" só aparecem quando há alguém neles
   const data = STATUSES.filter((s) => c[s.key] > 0 || (s.key !== 'never' && s.key !== 'away')).map((s) => ({ ...s, value: c[s.key] }));
@@ -35,13 +35,14 @@ export function StatusBarChart({ people, height = 260 }: { people: PersonWeek[];
   return (
     <div style={{ height }} className="w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 20, right: 8, bottom: 0, left: -12 }}>
+        <BarChart data={data} margin={{ top: 20, right: 8, bottom: 0, left: -12 }}
+          onClick={(e) => { const lbl = e?.activeLabel; const st = STATUSES.find((x) => x.label === lbl); if (onSelect && st) onSelect(st.key); }}>
           <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
           <XAxis dataKey="label" tickLine={false} axisLine={false} tick={axisTick} interval={0} />
           <YAxis tickLine={false} axisLine={false} tick={axisTick} allowDecimals={false} />
-          <Tooltip cursor={{ fill: 'hsl(var(--muted) / 0.5)' }} formatter={(v) => [`${v} pessoas`, 'Pessoas']} />
-          <Bar dataKey="value" radius={[3, 3, 0, 0]} maxBarSize={120}>
-            {data.map((d) => <Cell key={d.key} fill={d.color} />)}
+          <Tooltip cursor={{ fill: 'hsl(var(--muted) / 0.5)' }} formatter={(v) => [`${v} pessoas${onSelect ? ' · clique para ver quem' : ''}`, 'Pessoas']} />
+          <Bar dataKey="value" radius={[3, 3, 0, 0]} maxBarSize={120} cursor={onSelect ? 'pointer' : undefined}>
+            {data.map((d) => <Cell key={d.key} fill={d.color} fillOpacity={!selected || selected === d.key ? 1 : 0.35} />)}
             <LabelList dataKey="value" position="top" fontSize={11} fill="hsl(var(--foreground))" />
           </Bar>
         </BarChart>

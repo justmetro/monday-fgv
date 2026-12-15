@@ -1,3 +1,4 @@
+import { seqFromIso, weekTitle } from '@generated/lib/weekSeq';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getCommunication, type CommunicationView } from '@generated/server/communication';
 import type { UserSessionInfo } from '@generated/server/storage';
@@ -26,13 +27,13 @@ export function useCommunication(session: UserSessionInfo | null, weeks = 12) {
 }
 
 /** Mensagens (updates + respostas) por semana, com média acumulada; codes filtra os projetos. */
-export function communicationSeries(view: CommunicationView | null, codes?: Set<string>): TrendPoint[] {
+export function communicationSeries(view: CommunicationView | null, codes?: Set<string>, keep?: (code: string, weekStart: string) => boolean): TrendPoint[] {
   if (!view) return [];
   let sum = 0, n = 0;
   return [...view.weeks].reverse().map((w) => {
-    const rows = view.rows.filter((r) => r.weekStart === w.weekStart && (!codes || codes.has(r.code)));
+    const rows = view.rows.filter((r) => r.weekStart === w.weekStart && (!codes || codes.has(r.code)) && (!keep || keep(r.code, w.weekStart)));
     const total = rows.reduce((s, r) => s + r.total, 0);
     sum += total; n++;
-    return { label: w.week, range: `${brFromIso(w.weekStart)} a ${brFromIso(w.weekEnd)}`, bar: total, line: Math.round(sum / n) };
+    return { key: w.weekStart, label: weekTitle(seqFromIso(w.weekStart)), range: `${brFromIso(w.weekStart)} a ${brFromIso(w.weekEnd)}`, bar: total, line: Math.round(sum / n) };
   });
 }

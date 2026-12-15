@@ -7,7 +7,8 @@ import { WeeklyTrendChart, type TrendPoint } from './charts/WeeklyTrendChart';
 import { MultiCheckSelect } from './MultiCheckSelect';
 import { useUserSession } from '@generated/hooks/useUserSession';
 import { useProjectStatus } from '@generated/hooks/useProjectStatus';
-import { ACTIVE_STATUS_LIST, apusRowStatus, projectWeekResolver } from '@generated/lib/projectWeekStatus';
+import { DEFAULT_STATUS_FILTER, apusRowPasses, projectWeekResolver } from '@generated/lib/projectWeekStatus';
+import { weekTitle } from '@generated/lib/weekSeq';
 
 export const APUS_MIN = 1;
 export const APUS_MAX = 2;
@@ -45,7 +46,7 @@ function weekBars(rows: ApusRow[], weeks: number[], value: (r: ApusRow) => numbe
   });
   const data = [...map.values()].sort((a, b) => Number(a[`w${latest}`] ?? -1) - Number(b[`w${latest}`] ?? -1));
   if (sorted.length === 1) data.forEach((d) => { d.value = Number(d[`w${latest}`] ?? 0); });
-  return { data, series: sorted.length > 1 ? sorted.map((n) => ({ key: `w${n}`, name: `Semana ${n}` })) : undefined };
+  return { data, series: sorted.length > 1 ? sorted.map((n) => ({ key: `w${n}`, name: weekTitle(n) })) : undefined };
 }
 
 function useWeekPick(data: ApusData | null, syncWeeks?: number[]) {
@@ -62,7 +63,7 @@ function useWeekPick(data: ApusData | null, syncWeeks?: number[]) {
   const nums = (weeks ?? []).map(Number);
   const picker = (
     <MultiCheckSelect
-      options={(data?.weeks ?? []).map((w) => ({ value: String(w.weekNumber), label: `Semana ${w.weekNumber}`, subtitle: w.weekLabel }))}
+      options={(data?.weeks ?? []).map((w) => ({ value: String(w.weekNumber), label: weekTitle(w.weekNumber), subtitle: w.weekLabel }))}
       selected={weeks ?? []}
       onChange={setWeeks}
       noun={['semana', 'semanas']}
@@ -74,7 +75,7 @@ function useWeekPick(data: ApusData | null, syncWeeks?: number[]) {
 }
 
 /** Gráficos de atualizações dos projetos, com os mesmos cálculos do quadro Relatórios dos projetos. */
-export function ApusSection({ data, loading, error, onReload, filter, messagesByCode, showTable = true, scopeText = 'dos projetos', projectPicker = false, showGeneral = true, syncWeeks, statuses = ACTIVE_STATUS_LIST }: Props) {
+export function ApusSection({ data, loading, error, onReload, filter, messagesByCode, showTable = true, scopeText = 'dos projetos', projectPicker = false, showGeneral = true, syncWeeks, statuses = DEFAULT_STATUS_FILTER }: Props) {
   const apusPick = useWeekPick(data, syncWeeks);
   const { session } = useUserSession();
   const statusData = useProjectStatus(session ?? null);
@@ -84,8 +85,8 @@ export function ApusSection({ data, loading, error, onReload, filter, messagesBy
   const baseRows = useMemo(() => {
     // Status de cada linha na semana dela: o histórico fica estático mesmo depois de o projeto ser finalizado ou pausado
     const resolve = projectWeekResolver(statusData, data?.rows ?? []);
-    const set = new Set(statusKey.split('|'));
-    return (data?.rows ?? []).filter((r) => (!filter || filter(r)) && set.has(apusRowStatus(resolve, r)));
+    const sel = statusKey.split('|');
+    return (data?.rows ?? []).filter((r) => (!filter || filter(r)) && apusRowPasses(resolve, r, sel));
   }, [data, filter, statusData, statusKey]);
   const projectOptions = useMemo(() => {
     const m = new Map<string, string>();
@@ -111,7 +112,7 @@ export function ApusSection({ data, loading, error, onReload, filter, messagesBy
     const labels = new Map((data?.weeks ?? []).map((w) => [w.weekNumber, w.weekLabel]));
     const list = [...byWeek.entries()].sort((a, b) => a[0] - b[0]).slice(-12);
     return list.map(([n, total], i) => ({
-      label: `Semana ${n}`, range: (labels.get(n) ?? '').replace(/^\d+\s*Sem\s*-?\s*/, ''),
+      label: weekTitle(n), range: (labels.get(n) ?? '').replace(/^\d+\s*Sem\s*-?\s*/, ''),
       bar: total, line: i ? total - list[i - 1][1] : null,
     }));
   }, [scoped, data]);
@@ -123,7 +124,7 @@ export function ApusSection({ data, loading, error, onReload, filter, messagesBy
     scoped.forEach((r) => { if (r.apus !== null) by.set(r.weekNumber, [...(by.get(r.weekNumber) ?? []), r.apus]); });
     const labels = new Map((data?.weeks ?? []).map((w) => [w.weekNumber, w.weekLabel]));
     return [...by.entries()].sort((a, b) => a[0] - b[0]).slice(-16).map(([n, v]) => ({
-      label: `Semana ${n}`, full: labels.get(n) ?? `Semana ${n}`,
+      label: weekTitle(n), full: labels.get(n) ?? weekTitle(n),
       value: Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100,
       detail: `Média de ${v.length} ${v.length === 1 ? 'projeto' : 'projetos'}`,
     }));
@@ -131,7 +132,7 @@ export function ApusSection({ data, loading, error, onReload, filter, messagesBy
   const belowMin = weekRows.filter((r) => r.apus !== null && r.apus < APUS_MIN).length;
   const withGap = weekRows.filter((r) => (r.gap ?? 0) > 0);
   const gapTotal = withGap.reduce((a, r) => a + (r.gap ?? 0), 0);
-  const gapChart = useMemo(() => weekBars(scoped, apusPick.nums, (r) => (r.gap ? r.gap : null), (r) => `mínimo ${r.minUpdates === null ? '—' : num(r.minUpdates)} · feitas ${num(r.updates)}`), [scoped, apusPick.nums]);
+  const gapChart = useMemo(() => weekBars(scoped, apusPick.nums, (r) => (r.gap ? r.gap : null), (r) => `mínimo ${r.minUpdates === null ? '—' : num(r.minUpdates)} (${r.users} usuários × ${r.weeksAtWeek ?? '—'} semanas) · feitas ${num(r.updates)}`), [scoped, apusPick.nums]);
 
   if (loading && !data) return <div className="h-48 rounded-xl bg-muted animate-pulse" />;
   if (error && !data) return <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">Não foi possível ler as atualizações dos projetos: {error}</p>;
@@ -178,7 +179,7 @@ export function ApusSection({ data, loading, error, onReload, filter, messagesBy
         <ProjectBarChart data={apusChart.data} series={apusChart.series} decimals={2} refLines={refLines} />
       </CollapsibleCard>
 
-      <CollapsibleCard title="GAP de atualizações" subtitle={`${apusPick.text} · quanto falta para o mínimo esperado de atualizações (quadro Relatórios dos projetos) · ${withGap.length} de ${weekRows.length} projetos com GAP em ${tableLabel}`}>
+      <CollapsibleCard title="GAP de atualizações" subtitle={`${apusPick.text} · GAP = mínimo esperado − atualizações acumuladas, com mínimo = usuários × semanas na plataforma até o sábado da semana (fica fixo por semana) · ${withGap.length} de ${weekRows.length} projetos com GAP em ${tableLabel}`}>
         <ProjectBarChart data={gapChart.data} series={gapChart.series} emptyText="Nenhum projeto com GAP." />
       </CollapsibleCard>
 
@@ -187,7 +188,7 @@ export function ApusSection({ data, loading, error, onReload, filter, messagesBy
       </CollapsibleCard>
 
       {showTable && (
-        <CollapsibleCard title="Comunicação por projeto" subtitle={`${tableLabel} (semana mais recente marcada no APUS) · APUS entre ${APUS_MIN} e ${APUS_MAX} é o esperado · mínimo esperado = usuários × (semanas na plataforma + 1); GAP = quanto falta para o mínimo · ${withGap.length} projetos com GAP, ${num(gapTotal)} atualizações faltando`}>
+        <CollapsibleCard title="Comunicação por projeto" subtitle={`${tableLabel} (semana mais recente marcada no APUS) · APUS entre ${APUS_MIN} e ${APUS_MAX} é o esperado · mínimo esperado = usuários × semanas na plataforma até o sábado da semana; GAP = mínimo − atualizações acumuladas · ${withGap.length} projetos com GAP, ${num(gapTotal)} atualizações faltando`}>
           {weekRows.length === 0 ? (
             <p className="py-6 text-center text-xs text-muted-foreground">Nenhum projeto nesta semana.</p>
           ) : (
@@ -219,7 +220,7 @@ export function ApusSection({ data, loading, error, onReload, filter, messagesBy
                         <td className={`px-3 py-2 text-right tabular-nums ${r.gap ? 'text-destructive font-medium' : ''}`}>{r.gap === null ? '—' : num(r.gap)}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{r.users}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{brDate(r.startDate)}</td>
-                        <td className="py-2 pl-3 text-right tabular-nums">{r.weeksOnPlatform ?? '—'}</td>
+                        <td className="py-2 pl-3 text-right tabular-nums">{r.weeksAtWeek ?? r.weeksOnPlatform ?? '—'}</td>
                       </tr>
                     );
                   })}

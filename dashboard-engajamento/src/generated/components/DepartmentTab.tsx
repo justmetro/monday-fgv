@@ -1,3 +1,4 @@
+import { weekTitle } from '@generated/lib/weekSeq';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SharedViewBar } from './dashboard/SharedViewBar';
 import type { SharedViewInput, SharedViewState } from '@generated/hooks/useSharedView';
@@ -7,7 +8,7 @@ import { applyFilter } from '@generated/lib/engagementMetrics';
 import { formatBR, type TimeGranularity } from '@generated/lib/dates';
 import { BAND_LABELS, countBands, personBand, type ScoreBand } from '@generated/lib/dashboardTheme';
 import type { PeriodView } from '@generated/hooks/useStoredEngagement';
-import { engagementSeries, rangeOf } from '@generated/lib/weeklySeries';
+import { engagementSeries, rangeOf, weekSeqOf } from '@generated/lib/weeklySeries';
 import { SegmentBar } from './dashboard/SegmentBar';
 import { HeroScoreCard } from './dashboard/HeroScoreCard';
 import { ClassificationCard } from './dashboard/ClassificationCard';
@@ -19,7 +20,8 @@ import { PeriodInfoLine } from './dashboard/PeriodInfoLine';
 import { PersonProfileDrawer } from './PersonProfileDrawer';
 import { WeeklyTrendChart } from './charts/WeeklyTrendChart';
 import { CollapsibleCard } from './charts/CollapsibleCard';
-import { StatusBarChart, StatusByGroupChart } from './charts/StatusCharts';
+import { StatusBarChart, StatusByGroupChart, type StatusKey } from './charts/StatusCharts';
+import { StatusPeopleTable } from './dashboard/WeekDetails';
 
 interface Props {
   weeks: WeekSummary[];
@@ -42,6 +44,7 @@ const deptsOf = (p: PersonWeek) => (p.departments.length ? p.departments : ['Sem
 export function DepartmentTab({ weeks, activeProjects, loading, granularity, onGranularityChange, period, onPeriodChange, absences, onAbsenceChanged, canManage, shared, onApplyShared }: Props) {
   const [weekKey, setWeekKey] = useState('latest');
   const [dept, setDept] = useState('all');
+  const [userStatus, setUserStatus] = useState<StatusKey | null>(null);
   const sharedDone = useRef(false);
   useEffect(() => {
     if (sharedDone.current || !shared?.loaded) return;
@@ -101,7 +104,7 @@ export function DepartmentTab({ weeks, activeProjects, loading, granularity, onG
   if (loading) return <div className="h-64 rounded-3xl bg-muted animate-pulse" />;
   if (!currentWeek || !segmented) return null;
 
-  const headline = weekly ? (segmented.groupName ? `na ${segmented.groupName}` : `na semana de ${formatBR(segmented.refDate)}`) : `${segmented.granularity === 'monthly' ? 'em' : 'no'} ${segmented.periodName}`;
+  const headline = weekly ? (Number.isFinite(weekSeqOf(segmented)) ? `na ${weekTitle(weekSeqOf(segmented))}` : segmented.groupName ? `na ${segmented.groupName}` : `na semana de ${formatBR(segmented.refDate)}`) : `${segmented.granularity === 'monthly' ? 'em' : 'no'} ${segmented.periodName}`;
 
   return (
     <div className="space-y-5">
@@ -140,7 +143,8 @@ export function DepartmentTab({ weeks, activeProjects, loading, granularity, onG
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <CollapsibleCard title={dept === 'all' ? 'Status dos usuários · DGPE geral' : `Status dos usuários · ${dept}`} subtitle={statusSubtitle}>
-          <StatusBarChart people={people} />
+          <StatusBarChart people={people} selected={userStatus} onSelect={(k) => setUserStatus((c) => (c === k ? null : k))} />
+          {userStatus && <StatusPeopleTable status={userStatus} people={people} onClose={() => setUserStatus(null)} />}
         </CollapsibleCard>
         <CollapsibleCard title="Status por departamento" subtitle="Clique num departamento para segmentar">
           <StatusByGroupChart groups={deptGroups} onSelect={(d) => setDept(dept === d ? 'all' : d)} />

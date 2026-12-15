@@ -296,7 +296,7 @@ export const applyWeekToBase = createServerFn({ method: 'POST' })
     await saveBaseRows(dated, session);
     if (checksOf(dated) !== before || targets.size > 0) await markWeekPending(g, session);
     // Status e gerente de cada projeto no momento desta atualização (Histórico de Projetos); falha não impede a gravação
-    try { await captureProjectWeek(g); } catch (e) { console.error('Registro de status dos projetos na semana', e); }
+    try { await captureProjectWeek(g, range.weekEnd ?? null); } catch (e) { console.error('Registro de status dos projetos na semana', e); }
     // Convites pendentes (nunca logaram) desta semana, à parte da Base
     if (data.pending) {
       try { await db.collection(weekPendingCollection).doc(normText(g).replace(/[^a-z0-9]+/g, '-')).set({ group: g, people: data.pending, updatedAt: new Date().toISOString() }); }

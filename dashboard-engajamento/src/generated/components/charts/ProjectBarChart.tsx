@@ -1,3 +1,4 @@
+import { shortenWeekText } from '@generated/lib/weekSeq';
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 export interface ProjectBar { label: string; full: string; value: number; detail?: string; [series: string]: unknown }
@@ -85,7 +86,7 @@ export function ProjectBarChart({ data: rawData, series: rawSeries, decimals = 0
                   <div className={multi ? 'mt-1 grid grid-cols-3 gap-x-3 gap-y-0.5 text-[11px]' : 'mt-0.5'}>
                     {ser.map((s) => p[s.key] === undefined ? null : (
                       <p key={s.key} className="whitespace-nowrap text-foreground">
-                        {multi && <span className="text-muted-foreground">{s.name.replace('Semana ', 'S')}: </span>}{fmt(Number(p[s.key]), decimals)}
+                        {multi && <span className="text-muted-foreground">{shortenWeekText(s.name)}: </span>}{fmt(Number(p[s.key]), decimals)}
                       </p>
                     ))}
                   </div>
@@ -142,14 +143,14 @@ function HeatTable({ data, series, decimals, refLines }: { data: ProjectBar[]; s
             <tr>
               <th className="sticky left-0 z-20 bg-card px-2 py-1.5 text-left font-medium text-muted-foreground">Projeto</th>
               {series.map((s) => (
-                <th key={s.key} className="px-1 py-1.5 text-center font-medium text-muted-foreground whitespace-nowrap">{s.name.replace('Semana ', 'S')}</th>
+                <th key={s.key} className="px-1 py-1.5 text-center font-medium text-muted-foreground whitespace-nowrap">{shortenWeekText(s.name)}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.label} className="border-t border-border/60">
-                <td className="sticky left-0 z-10 max-w-[200px] truncate bg-card px-2 py-1 text-foreground" title={r.full}>{r.label}</td>
+                <td className="sticky left-0 z-10 w-[200px] max-w-[200px] bg-card px-2 py-1 text-foreground" title={r.full}><span className="block truncate">{r.label}</span></td>
                 {series.map((s) => {
                   const v = r[s.key];
                   return (

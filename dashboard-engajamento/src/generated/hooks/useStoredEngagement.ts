@@ -7,6 +7,7 @@ import { filterActiveProjects } from '@generated/lib/activeProjects';
 import { useProjectStatus } from './useProjectStatus';
 import { projectWeekResolver } from '@generated/lib/projectWeekStatus';
 import { projectCode } from '@generated/lib/weeklySeries';
+import { seqFromName } from '@generated/lib/weekSeq';
 import { buildPeriodOptions, groupsInPeriod, type PeriodOption } from '@generated/lib/periods';
 import type { StoredProjectItem } from "@generated/models";
 import { parseDateFlexible, type TimeGranularity } from '@generated/lib/dates';
@@ -43,9 +44,9 @@ export function useStoredEngagement(
     if (!projectStatus) return undefined;
     const resolve = projectWeekResolver(projectStatus);
     return (p: StoredProjectItem, group: string, endIso: string) => {
-      const code = projectCode(p.name);
-      if (!code) return null;
-      return resolve(code, Number(group.match(/\d+/)?.[0] ?? NaN), endIso).status;
+      const code = projectCode(p.name) || (/^\d{4}\/\d{3}$/.test((p.sgi ?? '').trim()) ? p.sgi.trim() : '');
+      const info = resolve(code, seqFromName(group, endIso), endIso, p.name);
+      return info.status ? { status: info.status, exec: info.exec } : null;
     };
   }, [projectStatus]);
   const [snapshot, setSnapshot] = useState<EngagementSnapshotView | null>(null);

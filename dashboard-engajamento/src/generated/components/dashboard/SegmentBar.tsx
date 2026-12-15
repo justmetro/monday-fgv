@@ -1,3 +1,5 @@
+import { weekSeqOf } from '@generated/lib/weeklySeries';
+import { weekTitle } from '@generated/lib/weekSeq';
 import { Layers } from 'lucide-react';
 import type { StoredProjectItem } from '@generated/models';
 import type { WeekSummary } from '@generated/lib/engagementMetrics';
@@ -88,7 +90,7 @@ export function SegmentBar({
             options={weeks
               .slice()
               .reverse()
-              .map((w) => ({ value: w.weekKey, label: `Análise: ${formatBR(w.refDate)}`, subtitle: w.periodName }))}
+              .map((w) => ({ value: w.weekKey, label: `Análise: ${formatBR(w.refDate)}`, subtitle: Number.isFinite(weekSeqOf(w)) ? `${weekTitle(weekSeqOf(w))} (${w.periodName})` : w.periodName }))}
             placeholder="Data de análise"
             searchPlaceholder="Buscar data..."
             buttonClassName="h-10 min-w-[190px] rounded-full"

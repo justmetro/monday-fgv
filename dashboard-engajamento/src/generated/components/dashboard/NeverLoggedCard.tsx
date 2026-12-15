@@ -1,3 +1,4 @@
+import { seqFromName } from '@generated/lib/weekSeq';
 import { useEffect, useMemo, useState } from 'react';
 import { getPendingUsers, type WeekPendingDoc } from '@generated/server/pendingUsers';
 import { useUserSession } from '@generated/hooks/useUserSession';
@@ -22,7 +23,7 @@ export function NeverLoggedCard({ groups, dept }: Props) {
   const { group, people, byDept } = useMemo(() => {
     const keys = groups.map((g) => normText(g));
     const doc = [...(docs ?? [])].filter((d) => keys.includes(normText(d.group)))
-      .sort((a, b) => Number(b.group.match(/\d+/)?.[0] ?? 0) - Number(a.group.match(/\d+/)?.[0] ?? 0))[0];
+      .sort((a, b) => (seqFromName(b.group) || 0) - (seqFromName(a.group) || 0))[0];
     const list = (doc?.people ?? []).filter((p) => dept === 'all' || p.department === dept);
     const m = new Map<string, number>();
     list.forEach((p) => m.set(p.department || 'Sem departamento', (m.get(p.department || 'Sem departamento') ?? 0) + 1));

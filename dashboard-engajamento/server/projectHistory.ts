@@ -6,6 +6,8 @@
 //   e gerente pela coluna Gerente Real do quadro Relatórios dos projetos naquela semana (feito no navegador).
 import { gql } from './monday';
 import { mongo } from './mongo';
+import { apusData } from './apus';
+import { seqFromName } from '../src/generated/lib/weekSeq';
 
 export const HISTORY_BOARD_ID = (process.env.HISTORY_BOARD_ID || '18399249920').trim();
 const CACHE_MIN = 30;
@@ -36,9 +38,19 @@ export interface ProjectWeekSnapshot {
   capturedAt: string;
   projects: Record<string, { status: string; managers: string[] }>; // por código
 }
+/** Linha da semana no quadro Relatórios dos projetos (grupo Equipes - Por Semana): fixa por semana. */
+export interface BoardWeekStatus {
+  seq: number;
+  code: string;
+  project: string; // projeto conectado
+  team: string; // nome do item (equipe)
+  status: string; // Status Real da linha
+  exec: boolean | null; // Status da Execução da linha (Execução ativa)
+}
 export interface ProjectStatusData {
   projects: ProjectHistoryItem[];
   snapshots: ProjectWeekSnapshot[];
+  boardWeeks?: BoardWeekStatus[];
   readAt: string;
 }
 
@@ -86,8 +98,8 @@ async function projects(force = false): Promise<{ list: ProjectHistoryItem[]; re
 }
 
 /** Grava (ou regrava) o status e o gerente de todos os projetos para a semana do grupo "Semana N". */
-export async function captureProjectWeek(group: string): Promise<void> {
-  const weekNumber = Number(group.match(/\d+/)?.[0] ?? NaN);
+export async function captureProjectWeek(group: string, weekEndIso?: string | null): Promise<void> {
+  const weekNumber = seqFromName(group, weekEndIso ?? null);
   if (!Number.isFinite(weekNumber)) return;
   const { list } = await projects(true);
   const snap: ProjectWeekSnapshot = {
@@ -102,5 +114,9 @@ export async function projectStatusData(): Promise<ProjectStatusData> {
   const { list, readAt } = await projects();
   const col = (await mongo()).collection<ProjectWeekSnapshot & { _id: string }>('project_week_snapshots');
   const snapshots = (await col.find({}).toArray()).map(({ _id, ...s }) => s);
-  return { projects: list, snapshots, readAt };
+  let boardWeeks: BoardWeekStatus[] = [];
+  try {
+    boardWeeks = (await apusData()).rows.map((r) => ({ seq: r.weekNumber, code: r.code, project: r.project, team: r.team, status: r.weekStatus, exec: r.weekExec }));
+  } catch (e) { console.error('Status das semanas no quadro Relatórios dos projetos', e); }
+  return { projects: list, snapshots, boardWeeks, readAt };
 }

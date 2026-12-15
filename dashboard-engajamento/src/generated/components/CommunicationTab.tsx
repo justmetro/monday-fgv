@@ -14,7 +14,10 @@ import { SearchableSelect } from './SearchableSelect';
 import { ApusSection } from './ApusSection';
 import { StatusPicker } from './StatusPicker';
 import { MultiCheckSelect } from './MultiCheckSelect';
-import { ACTIVE_STATUS_LIST } from '@generated/lib/projectWeekStatus';
+import { DEFAULT_STATUS_FILTER, apusRowPasses, projectWeekResolver } from '@generated/lib/projectWeekStatus';
+import { seqFromIso, seqFromName, weekTitle } from '@generated/lib/weekSeq';
+import { weekSeqOf } from '@generated/lib/weeklySeries';
+import { useProjectStatus } from '@generated/hooks/useProjectStatus';
 import { useApus } from '@generated/hooks/useApus';
 
 const brDateTime = (iso: string) => {
@@ -35,7 +38,8 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
   const apus = useApus(session);
   const [weekStart, setWeekStart] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [statuses, setStatuses] = useState<string[]>(ACTIVE_STATUS_LIST); // status do projeto na semana (APUS)
+  const [statuses, setStatuses] = useState<string[]>(DEFAULT_STATUS_FILTER); // status do projeto na semana (aba inteira)
+  const projectStatus = useProjectStatus(session);
   const [trendProjects, setTrendProjects] = useState<string[]>([]); // filtro do gráfico de evolução (vazio = todos)
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -50,9 +54,29 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
     return i >= 0 ? view?.weeks[i + 1] ?? null : null;
   }, [view, weekStart]);
 
-  // Engajamento da mesma semana (mesmo "Semana N"), por código do projeto
+  const selSeq = selWeek ? seqFromIso(selWeek.weekStart) : NaN;
+  // Status de cada projeto (código) em cada semana pelo quadro Relatórios dos projetos: filtro de status da aba inteira
+  const passByWeek = useMemo(() => {
+    const resolve = projectWeekResolver(projectStatus, apus.data?.rows ?? []);
+    const m = new Map<number, Set<string>>();
+    (apus.data?.rows ?? []).forEach((r) => {
+      if (!r.code || !apusRowPasses(resolve, r, statuses)) return;
+      const set = m.get(r.weekNumber) ?? new Set<string>();
+      set.add(r.code);
+      m.set(r.weekNumber, set);
+    });
+    return m;
+  }, [apus.data, projectStatus, statuses]);
+  // Sem linha do quadro naquela semana (ex.: semana ainda não lançada), vale a lista de projetos ativos
+  const keepCode = (code: string, weekStart: string) => {
+    if (!apus.data) return true;
+    const set = passByWeek.get(seqFromIso(weekStart));
+    return set ? set.has(code) : !activeCodes.size || activeCodes.has(code);
+  };
+
+  // Engajamento da mesma semana, por código do projeto
   const engByCode = useMemo(() => {
-    const w = weeks.find((x) => x.groupName === selWeek?.week);
+    const w = weeks.find((x) => weekSeqOf(x) === selSeq || seqFromName(x.groupName) === seqFromName(selWeek?.week ?? ''));
     const m = new Map<string, { people: number; rate: number | null }>();
     w?.projects.forEach((p) => { const c = projectCode(p.name); if (c) m.set(c, { people: p.totalPeople, rate: p.averageScore }); });
     return { found: Boolean(w), map: m };
@@ -61,21 +85,21 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
   // Projetos ativos (pelo código SGI) e dados do quadro Relatórios dos projetos da mesma semana
   const activeCodes = useMemo(() => new Set(activeProjects.map((p) => projectCode(p.name)).filter(Boolean)), [activeProjects]);
   const boardByCode = useMemo(() => {
-    const n = Number(selWeek?.week.match(/\d+/)?.[0] ?? -1);
+    const n = selSeq;
     const m = new Map<string, { updates: number; startDate: string | null; weeks: number | null }>();
     (apus.data?.rows ?? []).filter((r) => r.weekNumber === n && r.code)
       .forEach((r) => m.set(r.code, { updates: (m.get(r.code)?.updates ?? 0) + r.updates, startDate: r.startDate, weeks: r.weeksOnPlatform }));
     return m;
-  }, [apus.data, selWeek]);
+  }, [apus.data, selSeq]);
 
   const rows = useMemo(() => {
     const prev = new Map((view?.rows ?? []).filter((r) => r.weekStart === prevWeek?.weekStart).map((r) => [r.workspaceId, r.total]));
     const q = query.trim().toLowerCase();
     return (view?.rows ?? [])
-      .filter((r) => r.weekStart === weekStart && (!activeCodes.size || activeCodes.has(r.code)) && (!q || r.project.toLowerCase().includes(q)))
+      .filter((r) => r.weekStart === weekStart && keepCode(r.code, r.weekStart) && (!q || r.project.toLowerCase().includes(q)))
       .map((r) => ({ ...r, prev: prev.get(r.workspaceId) ?? null, eng: engByCode.map.get(r.code) ?? null, board: boardByCode.get(r.code) ?? null }))
       .sort((a, b) => b.total - a.total || a.project.localeCompare(b.project));
-  }, [view, weekStart, prevWeek, query, engByCode, activeCodes, boardByCode]);
+  }, [view, weekStart, prevWeek, query, engByCode, activeCodes, boardByCode, passByWeek]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Projetos para o filtro da evolução semanal (código SGI -> nome), só os ativos considerados na aba
   const trendOptions = useMemo(() => {
@@ -89,14 +113,14 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
   }, [trendProjects, activeCodes]);
 
   const totals = useMemo(() => {
-    const all = (view?.rows ?? []).filter((r) => r.weekStart === weekStart && (!activeCodes.size || activeCodes.has(r.code)));
+    const all = (view?.rows ?? []).filter((r) => r.weekStart === weekStart && keepCode(r.code, r.weekStart));
     return {
       updates: all.reduce((s, r) => s + r.updates, 0),
       replies: all.reduce((s, r) => s + r.replies, 0),
       silent: all.filter((r) => r.total === 0).length,
       projects: all.length,
     };
-  }, [view, weekStart, activeCodes]);
+  }, [view, weekStart, activeCodes, passByWeek]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async () => {
     setBusy(true); setMsg(null);
@@ -135,7 +159,7 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
             value={weekStart ?? ''}
             onChange={setWeekStart}
             showAllOption={false}
-            options={(view?.weeks ?? []).map((w) => ({ value: w.weekStart, label: w.week, subtitle: `${brFromIso(w.weekStart)} a ${brFromIso(w.weekEnd)}` }))}
+            options={(view?.weeks ?? []).map((w) => ({ value: w.weekStart, label: weekTitle(seqFromIso(w.weekStart)), subtitle: `${brFromIso(w.weekStart)} a ${brFromIso(w.weekEnd)}` }))}
             placeholder="Escolha a semana"
             buttonClassName="h-9 min-w-[220px]"
           />
@@ -158,8 +182,9 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span>Status do projeto na semana:</span>
         <StatusPicker selected={statuses} onChange={setStatuses} />
+        <span>vale para a aba inteira (quadro Relatórios dos projetos, linha de cada semana)</span>
       </div>
-      <ApusSection projectPicker statuses={statuses} syncWeeks={selWeek ? [Number(selWeek.week.match(/\d+/)?.[0] ?? NaN)].filter(Number.isFinite) : undefined} data={apus.data} loading={apus.loading} error={apus.error} onReload={session.canManage ? () => void apus.reload(true) : undefined} />
+      <ApusSection projectPicker statuses={statuses} syncWeeks={Number.isFinite(selSeq) ? [selSeq] : undefined} data={apus.data} loading={apus.loading} error={apus.error} onReload={session.canManage ? () => void apus.reload(true) : undefined} />
 
       {!view?.weeks.length ? (
         <p className="rounded-xl border border-border bg-card p-8 text-center text-xs text-muted-foreground">
@@ -186,11 +211,11 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
             subtitle={`Updates e respostas somados por semana, com média acumulada · ${trendProjects.length ? `${trendProjects.length} projeto(s) selecionado(s)` : 'todos os projetos'}`}
             actions={<MultiCheckSelect options={trendOptions} selected={trendProjects.length ? trendProjects : trendOptions.map((o) => o.value)} onChange={(v) => setTrendProjects(v.length === 0 || v.length === trendOptions.length ? [] : v)} noun={['projeto', 'projetos']} buttonClassName="h-8 min-w-[200px]" searchable />}
           >
-            <WeeklyTrendChart data={communicationSeries(view, trendCodes)} barName="Mensagens na semana" lineName="Média acumulada" />
+            <WeeklyTrendChart data={communicationSeries(view, trendProjects.length ? trendCodes : undefined, keepCode)} barName="Mensagens na semana" lineName="Média acumulada" />
           </CollapsibleCard>
 
           <CollapsibleCard
-            title={`Projetos · ${selWeek?.week ?? ''}`}
+            title={`Projetos · ${Number.isFinite(selSeq) ? weekTitle(selSeq) : ''}`}
             subtitle={selWeek ? `${brFromIso(selWeek.weekStart)} a ${brFromIso(selWeek.weekEnd)}${engByCode.found ? '' : ' · sem engajamento cadastrado para esta semana'}` : undefined}
             actions={
               <div className="relative">
@@ -201,7 +226,8 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
             }
           >
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[1100px] table-fixed text-left text-xs">
+                <colgroup><col className="w-[340px]" /></colgroup>
                 <thead className="text-[11px] text-muted-foreground">
                   <tr className="border-b border-border">
                     <th className="py-2 pr-3 font-medium">Projeto</th>
@@ -222,10 +248,11 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
                     const diff = r.prev === null ? null : r.total - r.prev;
                     return (
                       <tr key={r.workspaceId} className="border-b border-border/60 last:border-0">
-                        <td className="max-w-[360px] py-2 pr-3">
+                        <td className="w-[340px] max-w-[340px] py-2 pr-3">
+                          {/* Nome longo: corta com reticências dentro da coluna, sem cobrir os números (nome inteiro no title) */}
                           <a href={`https://fgvdgpe-projetos.monday.com/workspaces/${r.workspaceId}`} target="_blank" rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-foreground hover:underline" title={r.project}>
-                            <span className="truncate">{r.project}</span><ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
+                            className="flex min-w-0 max-w-[340px] items-center gap-1 text-foreground hover:underline" title={r.project}>
+                            <span className="min-w-0 truncate">{r.project}</span><ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
                           </a>
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">{num(r.updates)}</td>

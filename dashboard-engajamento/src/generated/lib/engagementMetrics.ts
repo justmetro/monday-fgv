@@ -618,7 +618,7 @@ export function buildWeeks(
   allAbsences: AbsenceInfo[] = [],
   weekGroups: WeekGroupInput[] = [],
   period: PeriodOption | null = null,
-  statusAt?: (project: StoredProjectItem, group: string, weekEndIso: string) => string | null
+  statusAt?: (project: StoredProjectItem, group: string, weekEndIso: string) => { status: string; exec: boolean | null } | null
 ): WeekSummary[] {
   // Sem período escolhido, o resultado é sempre semanal (uma visão por semana da Base).
   // Com período escolhido, o resultado é UMA visão com as semanas cujo sábado cai no período.
@@ -635,7 +635,7 @@ export function buildWeeks(
   const personRecordsByWeek = new Map<string, Map<string, EngagementRecord>>();
   const personBaseMeta = new Map<string, { name: string; email: string }>();
   // Equipe, departamento, projetos e gerentes de cada pessoa EM CADA SEMANA (o que o CSV daquela semana indicou)
-  interface WeekAttrs { teams: Set<string>; depts: Set<string>; projs: Set<string>; mgrs: Set<string>; status: Map<string, string> }
+  interface WeekAttrs { teams: Set<string>; depts: Set<string>; projs: Set<string>; mgrs: Set<string>; status: Map<string, string>; exec?: Set<string> }
   const weekAttrs = new Map<string, Map<string, WeekAttrs>>();
   const refByKey = new Map<string, WeekRef>();
   allWeekRefs.forEach((w) => refByKey.set(w.key, w));
@@ -662,17 +662,22 @@ export function buildWeeks(
 
   // Projetos ativos EM CADA SEMANA: status daquela semana (registro da atualização ou datas de status do
   // Histórico de Projetos); assim um projeto hoje finalizado ou pausado continua nas semanas em que estava ativo
-  const activeByWeek = new Map<string, { list: StoredProjectItem[]; status: Map<string, string> }>();
+  // Execução ativa (coluna Status da Execução do quadro Relatórios dos projetos) também conta como ativo na semana
+  const activeByWeek = new Map<string, { list: StoredProjectItem[]; status: Map<string, string>; exec: Set<string> }>();
   const weekActive = (w: WeekRef) => {
     let cur = activeByWeek.get(w.key);
     if (!cur) {
       const status = new Map<string, string>();
+      const exec = new Set<string>();
       const list = activeProjectsList.filter((p) => {
-        const st = (statusAt ? statusAt(p, w.group, toISODate(w.end)) : null) ?? p.status;
+        const info = statusAt ? statusAt(p, w.group, toISODate(w.end)) : null;
+        const st = info?.status ?? p.status;
+        const ex = info ? info.exec === true : st === 'Em execução';
         status.set(p.name, st);
-        return isActiveProjectStatus(st);
+        if (ex) exec.add(p.name);
+        return isActiveProjectStatus(st) || ex;
       });
-      cur = { list, status };
+      cur = { list, status, exec };
       activeByWeek.set(w.key, cur);
     }
     return cur;
@@ -718,6 +723,7 @@ export function buildWeeks(
       if (match.project) {
         attrs.projs.add(match.project.name);
         attrs.status.set(match.project.name, wa.status.get(match.project.name) ?? match.project.status);
+        if (wa.exec.has(match.project.name)) (attrs.exec ??= new Set()).add(match.project.name);
         (match.project.managers || []).forEach((m) => {
           if (m.trim()) attrs.mgrs.add(m.trim());
         });
@@ -833,7 +839,10 @@ export function buildWeeks(
         overallScorePercent: overallScore.scorePercent,
         projectStatus: (() => {
           const out: Record<string, string[]> = {};
-          attrsList.forEach((a) => a.status.forEach((st, name) => { out[name] = Array.from(new Set([...(out[name] ?? []), st])); }));
+          attrsList.forEach((a) => a.status.forEach((st, name) => {
+            // "Execução ativa" entra junto com o status para o filtro de status (lib/projectWeekStatus EXEC_ACTIVE)
+            out[name] = Array.from(new Set([...(out[name] ?? []), st, ...(a.exec?.has(name) ? ['Execução ativa'] : [])]));
+          }));
           return out;
         })(),
         projectWeeks: computePersonProjectWeeks(

@@ -31,9 +31,10 @@ import { CollapsibleCard } from './charts/CollapsibleCard';
 import { ApusSection } from './ApusSection';
 import { useApus } from '@generated/hooks/useApus';
 import type { ApusRow } from '../../../server/apus';
-import { chronological, projectCode, rangeOf, weekNumbersOf, weeksText, withRunningAverage } from '@generated/lib/weeklySeries';
+import { chronological, projectCode, rangeOf, weekNumbersOf, weeksText, withRunningAverage, weekSeqOf } from '@generated/lib/weeklySeries';
 import { useProjectStatus } from '@generated/hooks/useProjectStatus';
-import { EXEC_STATUS, projectWeekResolver, sameName } from '@generated/lib/projectWeekStatus';
+import { DEFAULT_STATUS_FILTER, passesStatus, projectWeekResolver, sameName } from '@generated/lib/projectWeekStatus';
+import { weekTitle } from '@generated/lib/weekSeq';
 import { toISODate } from '@generated/lib/dates';
 import { AbsenceListCard } from './dashboard/AbsenceListCard';
 import { SharedViewBar } from './dashboard/SharedViewBar';
@@ -74,8 +75,8 @@ export function ManagerDashboard({
   managerOptions,
 }: Props) {
   const [selectedWeekKey, setSelectedWeekKey] = useState<string>('latest');
-  // Status do projeto na semana: vale para a aba inteira (padrão: só Em execução)
-  const [statuses, setStatuses] = useState<string[]>([EXEC_STATUS]);
+  // Status do projeto na semana: vale para a aba inteira (padrão: Execução ativa)
+  const [statuses, setStatuses] = useState<string[]>(DEFAULT_STATUS_FILTER);
   const sharedDone = useRef(false);
   useEffect(() => {
     if (sharedDone.current || !shared?.loaded) return;
@@ -194,12 +195,12 @@ export function ManagerDashboard({
     const resolve = projectWeekResolver(projectStatus, apus.data?.rows ?? []);
     const statusNow = new Map(activeProjects.map((p) => [p.name, p.status]));
     return chronological(weeks).map((w) => {
-      const wn = Number(w.groupName.match(/\d+/)?.[0] ?? NaN);
+      const wn = weekSeqOf(w);
       const endIso = toISODate(w.windowEnd);
       const eligible = new Set([...scopeProjects].filter((name) => {
-        const info = Number.isFinite(wn) ? resolve(projectCode(name), wn, endIso) : null;
+        const info = Number.isFinite(wn) ? resolve(projectCode(name), wn, endIso, name) : null;
         const status = info?.status ?? statusNow.get(name) ?? null;
-        if (!status || !statuses.includes(status)) return false;
+        if (!passesStatus(statuses, status, info?.exec ?? (status === 'Em execução'))) return false;
         return !info?.managers.length || info.managers.some((m) => sameName(m, effectiveManagerName));
       }));
       const ppl = w.people.filter((p) => !p.activeAbsence && p.activeProjects.some((pr) => eligible.has(pr)));
@@ -209,7 +210,8 @@ export function ManagerDashboard({
   }, [weeks, scopeProjects, activeProjects, projectStatus, apus.data, effectiveManagerName, statuses]);
   const engagementTrend = useMemo(
     () => withRunningAverage(managerWeekly.map((m) => ({
-      label: m.week.groupName || m.week.label,
+      key: m.week.weekKey,
+      label: Number.isFinite(m.weekNumber) ? weekTitle(m.weekNumber) : m.week.groupName || m.week.label,
       range: `${formatBR(m.week.windowStart)} a ${formatBR(m.week.windowEnd)}`,
       bar: m.total ? Math.round((m.engaged / m.total) * 100) : null,
     }))),
@@ -441,7 +443,7 @@ export function ManagerDashboard({
         statuses={statuses}
       />
 
-      <CollapsibleCard title="Engajamento semana a semana" subtitle={`% das pessoas engajadas nos seus projetos em cada semana, contando só as semanas em que o projeto estava ${statuses.join(' ou ')} com você como gerente · média acumulada na linha`}>
+      <CollapsibleCard title="Engajamento semana a semana" subtitle={`% das pessoas engajadas nos seus projetos em cada semana, contando só as semanas em que o projeto tinha ${statuses.join(' ou ')} com você como gerente · média acumulada na linha`}>
         <WeeklyTrendChart data={engagementTrend} barName="% engajada na semana" lineName="Média acumulada" percent />
       </CollapsibleCard>
 

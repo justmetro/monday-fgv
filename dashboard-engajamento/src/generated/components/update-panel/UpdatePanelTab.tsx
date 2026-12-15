@@ -345,7 +345,7 @@ export function UpdatePanelTab({ snapshot, onSnapshotUpdated }: Props) {
                   disabled={locked}
                   maxLength={255}
                   className={inputCls}
-                  placeholder="Ex.: Semana 2"
+                  placeholder="Ex.: Semana 45 (2026) ou Semana 1 - 2027"
                 />
               </div>
               <div className="space-y-1.5">
