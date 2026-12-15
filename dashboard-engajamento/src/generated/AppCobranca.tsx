@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Moon, Sun, RotateCw, Search, ChevronDown, ChevronRight, Check, X, ArrowUpRight, Send, AlertTriangle, Settings2, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { useMondayContext } from '@/context/MondayContextProvider';
-import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca, EditarComentario, GestoresCobranca, DefinirDesativados, EnviadosCobranca } from './server/cobrancaPainel';
+import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca, EditarComentario, GestoresCobranca, DefinirDesativados, EnviadosCobranca, DefinirPalavrasFora } from './server/cobrancaPainel';
 
 type Tipo = 'branco' | 'valor' | 'atraso' | 'dia' | 'vespera';
 type Situacao = 'previa' | 'enviado' | 'erro' | 'ja_enviado' | 'resolvido';
@@ -9,7 +9,7 @@ type Aviso = { autor?: { id: string; nome: string; proprio: boolean }; gestor?: 
 type Problema = { projeto: string; motivo: string; url?: string };
 type Exec = { _id: string; em: string; hoje: string; origem: string; modo: 'teste' | 'ativo'; pulado?: string; resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number }; avisos?: Aviso[]; problemas?: Problema[]; quadrosLista?: { id: string; nome: string; situacao: 'analisado' | 'desativado' | 'fora' }[]; suspensas?: { projeto: string; quadroId: string; item: string; url: string; indicador: string; status: string; prazo: string | null }[] };
 type Job = { kind: string; status: 'rodando' | 'concluido' | 'erro'; startedAt: string; error?: string; result?: any } | null;
-type Config = { hora: number; reforcoDias: number; brancoDias: number; quadros: string[]; postador?: 'admin' | 'gestor'; desativados?: string[] };
+type Config = { hora: number; reforcoDias: number; brancoDias: number; quadros: string[]; postador?: 'admin' | 'gestor'; desativados?: string[]; palavrasFora?: string[] };
 type GestorR = { id: string; nome: string; autorizadoEm: string | null };
 type EstadoR = { modo: 'teste' | 'ativo'; config: Config; hoje: string; autorizado: boolean; autorizadoPor: string | null; ultima: Exec | null; job: Job; historico: Exec[] };
 
@@ -73,6 +73,8 @@ color:var(--ink);background:var(--bg);min-height:100vh;font-feature-settings:"tn
 .cm-seg{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:var(--sf)}
 .cm-seg button{border:0;background:none;color:var(--mut);font:inherit;font-size:13px;padding:6px 10px;border-radius:9px;cursor:pointer}
 .cm-seg button.on{background:var(--sf2);color:var(--tx, inherit);font-weight:600}
+.cm-sepv{width:1px;height:18px;background:var(--line);margin:0 4px}
+.cm-inp-mini{width:96px;height:26px;border:1px dashed var(--line);border-radius:999px;background:none;color:inherit;font:inherit;font-size:12.5px;padding:0 10px}
 .cm-meta{margin-top:14px;font-size:13px;color:var(--mut)}
 /* barra de envio */
 .cm-envio{position:sticky;top:0;z-index:20;margin:20px -8px 0;padding:10px 8px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px)}
@@ -166,8 +168,16 @@ function Enviados() {
   }, [dias]);
   const q = norm(busca);
   const fil = (lista ?? []).filter((a) => (!tipo || a.tipo === tipo) && (!q || norm(`${a.projeto} ${a.item} ${a.indicador} ${a.pessoas.join(' ')} ${a.autor?.nome ?? ''}`).includes(q)));
-  const porDia = new Map<string, Enviado[]>();
-  for (const a of fil) { const d = (a.enviadoEm ?? a.hoje ?? '').slice(0, 10); porDia.set(d, [...(porDia.get(d) ?? []), a]); }
+  const [agrupar, setAgrupar] = useState<'projeto' | 'tipo' | 'dia'>('projeto');
+  const [fechados, setFechados] = useState<Set<string>>(new Set());
+  const chaveDe = (a: Enviado) => agrupar === 'projeto' ? a.projeto : agrupar === 'tipo' ? a.tipo : (a.enviadoEm ?? a.hoje ?? '').slice(0, 10);
+  const titulo = (k: string) => agrupar === 'tipo' ? (TIPOS.find((t) => t.t === k)?.nome ?? k)
+    : agrupar === 'dia' ? (k ? new Date(`${k}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }) : 'Sem data') : k;
+  const mapa = new Map<string, Enviado[]>();
+  for (const a of fil) { const k = chaveDe(a); mapa.set(k, [...(mapa.get(k) ?? []), a]); }
+  const ordemTipo: Record<string, number> = { atraso: 0, dia: 1, vespera: 2, valor: 3, branco: 4 };
+  const grupos = [...mapa.entries()].sort((x, y) => agrupar === 'dia' ? y[0].localeCompare(x[0]) : agrupar === 'tipo' ? ordemTipo[x[0]] - ordemTipo[y[0]] : x[0].localeCompare(y[0]));
+  const alternarG = (k: string) => setFechados((f) => { const n = new Set(f); n.has(k) ? n.delete(k) : n.add(k); return n; });
   return (
     <div>
       <div className="cm-ferr">
@@ -178,6 +188,12 @@ function Enviados() {
         <div className="cm-seg" role="group" aria-label="Período">
           {[7, 30, 90].map((d) => <button key={d} className={dias === d ? 'on' : ''} onClick={() => setDias(d)}>{d} dias</button>)}
         </div>
+        <div className="cm-seg" role="group" aria-label="Agrupar por">
+          {([['projeto', 'Por projeto'], ['tipo', 'Por categoria'], ['dia', 'Por dia']] as const).map(([k, n]) => <button key={k} className={agrupar === k ? 'on' : ''} onClick={() => { setAgrupar(k); setFechados(new Set()); }}>{n}</button>)}
+        </div>
+        {grupos.length > 0 && (fechados.size < grupos.length
+          ? <button className="cm-btn2" onClick={() => setFechados(new Set(grupos.map(([k]) => k)))}><ChevronsDownUp size={15} />Recolher tudo</button>
+          : <button className="cm-btn2" onClick={() => setFechados(new Set())}><ChevronsUpDown size={15} />Abrir tudo</button>)}
         <div className="cm-seg" role="group" aria-label="Tipo">
           <button className={!tipo ? 'on' : ''} onClick={() => setTipo('')}>Todos</button>
           {TIPOS.map((t) => <button key={t.t} className={tipo === t.t ? 'on' : ''} onClick={() => setTipo(t.t)}>{t.nome}</button>)}
@@ -187,20 +203,29 @@ function Enviados() {
       {!lista && !erro && <div className="cm-vazio">Carregando os comentários enviados…</div>}
       {lista && <p className="cm-meta">{fil.length} comentário(s) enviado(s) nos últimos {dias} dias{fil.length !== lista.length ? ` (de ${lista.length})` : ''}.</p>}
       {lista && !fil.length && <div className="cm-vazio">Nenhum comentário enviado com esses filtros.</div>}
-      {[...porDia.entries()].map(([d, l]) => (
-        <section key={d} className="cm-proj">
-          <div className="cm-proj-h">
-            <h3 style={{ textTransform: 'capitalize' }}>{d ? new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }) : 'Sem data'}</h3>
-            <span className="cm-mini" style={{ color: 'var(--mut)', marginLeft: 'auto' }}>{l.length}</span>
-          </div>
-          {l.map((a) => (
-            <div key={a.chave}>
-              <p className="cm-mini" style={{ margin: '8px 18px 0', color: 'var(--mut)' }}>{a.projeto}{a.enviadoEm ? ` · ${new Date(a.enviadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}{a.origem === 'agendamento' ? ' · automático' : ' · manual'}</p>
-              <Linha a={a} marcado={false} podeMarcar={false} alternar={() => {}} execId="" onEditado={() => {}} />
+      {grupos.map(([k, l]) => {
+        const fechado = fechados.has(k);
+        const cont: Record<string, number> = {};
+        for (const a of l) cont[a.tipo] = (cont[a.tipo] ?? 0) + 1;
+        return (
+          <section key={k} className={`cm-proj ${fechado ? 'fechado' : ''}`}>
+            <div className="cm-proj-h">
+              <button className="cm-tog" onClick={() => alternarG(k)} aria-expanded={!fechado}>
+                <ChevronRight size={16} style={{ transform: fechado ? undefined : 'rotate(90deg)', transition: 'transform .15s', flexShrink: 0 }} />
+                <h3 style={agrupar === 'dia' ? { textTransform: 'capitalize' } : undefined}>{titulo(k)}</h3>
+              </button>
+              {agrupar !== 'tipo' && <div className="cm-cont">{TIPOS.filter((t) => cont[t.t]).map((t) => <span key={t.t} className="cm-chip" style={{ ['--c' as string]: `var(--${t.t})` } as React.CSSProperties}>{cont[t.t]} {t.nome.toLowerCase()}</span>)}</div>}
+              {agrupar === 'tipo' && <span className="cm-mini" style={{ color: 'var(--mut)' }}>{l.length}</span>}
             </div>
-          ))}
-        </section>
-      ))}
+            {!fechado && l.map((a) => (
+              <div key={a.chave}>
+                <p className="cm-mini" style={{ margin: '8px 18px 0', color: 'var(--mut)' }}>{agrupar !== 'projeto' ? `${a.projeto} · ` : ''}{a.enviadoEm ? new Date(a.enviadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}{a.origem === 'agendamento' ? ' · automático' : ' · manual'}</p>
+                <Linha a={a} marcado={false} podeMarcar={false} alternar={() => {}} execId="" onEditado={() => {}} />
+              </div>
+            ))}
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -285,6 +310,9 @@ export default function AppCobranca() {
   const [busca, setBusca] = useState('');
   const [sitF, setSitF] = useState<'todos' | 'enviados' | 'nao'>('todos');
   const [aba, setAba] = useState<'previa' | 'enviados'>('previa');
+  const [novaPalavra, setNovaPalavra] = useState('');
+  const palavras = estado?.config.palavrasFora ?? ['desativado', 'teste', 'old'];
+  const temPalavra = (n: string) => palavras.some((w) => { const k = norm(w).trim(); return !!k && (` ${norm(n).replace(/[^a-z0-9]+/g, ' ')}`).includes(` ${k.replace(/[^a-z0-9]+/g, ' ')}`); });
   const [desatAberto, setDesatAberto] = useState(false);
   const [buscaDesat, setBuscaDesat] = useState('');
   const [verSusp, setVerSusp] = useState(false);
@@ -336,7 +364,7 @@ export default function AppCobranca() {
 
   const ult = estado?.ultima ?? null;
   const desativados = useMemo(() => new Set(estado?.config.desativados ?? []), [estado]);
-  const todos = useMemo(() => (ult?.avisos ?? []).filter((a) => !desativados.has(a.quadroId)), [ult, desativados]);
+  const todos = useMemo(() => (ult?.avisos ?? []).filter((a) => !desativados.has(a.quadroId) && !temPalavra(a.projeto)), [ult, desativados, palavras]);
   const ehEnviado = (a: Aviso) => a.situacao === 'enviado' || a.situacao === 'ja_enviado';
   const deHoje = !!ult && ult.hoje === estado?.hoje;
   const ehEnviavel = (a: Aviso) => deHoje && (a.situacao === 'previa' || a.situacao === 'erro');
@@ -393,6 +421,10 @@ export default function AppCobranca() {
     if (!estado) return;
     setDlg({ modo: estado.modo, ...estado.config, quadros: estado.config.quadros ?? [], postador: estado.config.postador ?? 'admin' }); setGestores(null);
     setQuadrosTxt((estado.config.quadros ?? []).join('\n'));
+  }
+  async function mudarPalavras(l: string[]) {
+    setErro('');
+    try { await DefinirPalavrasFora({ data: { palavras: l } }); await carregar(); } catch (e) { setErro((e as Error).message); }
   }
   async function mudarDesativados(ids: string[]) {
     setErro('');
@@ -454,7 +486,7 @@ export default function AppCobranca() {
         {estado && (() => {
           const nomes = new Map((ult?.quadrosLista ?? []).map((q) => [q.id, q.nome] as const));
           for (const a of ult?.avisos ?? []) if (!nomes.has(a.quadroId)) nomes.set(a.quadroId, a.projeto);
-          const ativos = [...nomes.entries()].filter(([id, n]) => !desativados.has(id) && !/desativad|\bteste\b|\bold\b/i.test(n) && (ult?.quadrosLista ?? []).find((q) => q.id === id)?.situacao !== 'fora').sort((a, b) => a[1].localeCompare(b[1]));
+          const ativos = [...nomes.entries()].filter(([id, n]) => !desativados.has(id) && !temPalavra(n) && (ult?.quadrosLista ?? []).find((q) => q.id === id)?.situacao !== 'fora').sort((a, b) => a[1].localeCompare(b[1]));
           const qd = norm(buscaDesat);
           return (
             <div className="cm-desat">
@@ -483,7 +515,16 @@ export default function AppCobranca() {
                   </div>
                 )}
               </div>
-              <span className="cm-mini" style={{ color: 'var(--mut)' }}>Quadros com Desativado, Teste ou Old no nome já ficam fora.</span>
+              <span className="cm-sepv" />
+              <span className="cm-mini" style={{ color: 'var(--mut)' }}>Palavras-chave que tiram o quadro:</span>
+              {palavras.map((w) => (
+                <span key={w} className="cm-tag">{w}
+                  <button onClick={() => mudarPalavras(palavras.filter((x) => x !== w))} title="Remover palavra" aria-label={`Remover ${w}`}><X size={12} /></button>
+                </span>
+              ))}
+              <form onSubmit={(e) => { e.preventDefault(); const w = novaPalavra.trim(); if (w && !palavras.some((x) => norm(x) === norm(w))) mudarPalavras([...palavras, w]); setNovaPalavra(''); }} style={{ display: 'inline-flex' }}>
+                <input className="cm-inp-mini" value={novaPalavra} onChange={(e) => setNovaPalavra(e.target.value)} placeholder="+ palavra" aria-label="Adicionar palavra-chave" />
+              </form>
             </div>
           );
         })()}

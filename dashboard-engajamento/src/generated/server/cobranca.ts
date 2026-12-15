@@ -42,7 +42,13 @@ export interface Execucao {
 const SUSPENSA = /^(parad|desprioriz)/;
 /** Pessoas que não são mais gestoras de projeto (projetos delas saem pelo Admin). 80322999 = Tullio Monteiro Prota (15/12/2026). */
 const GESTORES_FORA = ['80322999'];
-const FORA = /desativad|\bteste\b|\bold\b/i;
+/** Quadro fica fora se o nome tiver uma das palavras-chave (sem acento, sem diferenciar maiúsculas; vale o começo da palavra: "desativ" pega desativado/desativada). */
+export const PALAVRAS_PADRAO = ['desativado', 'teste', 'old'];
+const semAcento = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function temPalavraFora(nome: string, palavras: string[]): boolean {
+  const n = semAcento(nome);
+  return palavras.some((p) => { const k = semAcento(p).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return !!k && new RegExp(`(^|[^a-z0-9])${k}`).test(n); });
+}
 
 // ---------- justificativa ----------
 const ACK = /^(ok(ay|ey)?|okk+|blz|beleza|certo|ciente|entendido|combinado|perfeito|obrigad[oa]s?|obg|valeu|vlw|sim|claro|de acordo|pode deixar|tudo bem|tranquilo|show|feito|anotado|recebido|ja vou|vou (ver|verificar|preencher|atualizar|providenciar|olhar)|vamos (ver|verificar|preencher|atualizar|providenciar)|estou vendo|to vendo|ja (preenchi|atualizei|vi)|bom dia|boa tarde|boa noite|oi|ola|\s)+$/;
@@ -283,8 +289,8 @@ const textoPlano = (html: string) => html.replace(/<br>/g, '\n').replace(/<\/p><
 
 // ---------- configuração e histórico ----------
 export type Postador = 'admin' | 'gestor';
-export interface Config { modo: Modo; hora: number; reforcoDias: number; brancoDias: number; quadros: string[]; postador: Postador; desativados: string[]; por?: string; em?: string }
-const PADRAO: Config = { modo: 'teste', hora: 17, reforcoDias: 5, brancoDias: 14, quadros: [], postador: 'admin', desativados: [] };
+export interface Config { modo: Modo; hora: number; reforcoDias: number; brancoDias: number; quadros: string[]; postador: Postador; desativados: string[]; palavrasFora: string[]; por?: string; em?: string }
+const PADRAO: Config = { modo: 'teste', hora: 17, reforcoDias: 5, brancoDias: 14, quadros: [], postador: 'admin', desativados: [], palavrasFora: PALAVRAS_PADRAO };
 const cfgCol = async () => (await mongo()).collection<{ _id: string } & Partial<Config>>('cob_config');
 export async function lerConfig(): Promise<Config> {
   const c = await (await cfgCol()).findOne({ _id: 'geral' });
@@ -296,6 +302,7 @@ export async function lerConfig(): Promise<Config> {
     quadros: Array.isArray(c?.quadros) ? c!.quadros!.map(String) : [],
     postador: c?.postador === 'gestor' ? 'gestor' : 'admin',
     desativados: Array.isArray(c?.desativados) ? c!.desativados!.map(String) : [],
+    palavrasFora: Array.isArray(c?.palavrasFora) ? c!.palavrasFora!.map(String) : PALAVRAS_PADRAO,
     por: c?.por, em: c?.em,
   };
 }
@@ -311,7 +318,11 @@ export async function lerModo(): Promise<Modo> { return (await lerConfig()).modo
 export async function gravarDesativados(ids: string[], por: string) {
   await (await cfgCol()).updateOne({ _id: 'geral' }, { $set: { desativados: [...new Set(ids)], por, em: new Date().toISOString() } }, { upsert: true });
 }
-export async function gravarConfig(cfg: Omit<Config, 'por' | 'em' | 'desativados'>, por: string) {
+export async function gravarPalavrasFora(palavras: string[], por: string) {
+  const l = [...new Set(palavras.map((x) => x.trim()).filter(Boolean))];
+  await (await cfgCol()).updateOne({ _id: 'geral' }, { $set: { palavrasFora: l, por, em: new Date().toISOString() } }, { upsert: true });
+}
+export async function gravarConfig(cfg: Omit<Config, 'por' | 'em' | 'desativados' | 'palavrasFora'>, por: string) {
   await (await cfgCol()).updateOne({ _id: 'geral' }, { $set: { ...cfg, por, em: new Date().toISOString() } }, { upsert: true });
 }
 const enviadosCol = async () => (await mongo()).collection<{ _id: string; itemId: string; tipo: Tipo; data: string; em: string; updateId?: string; prazo?: string | null; status?: string; mudouEm?: string }>('cob_avisos_enviados');
@@ -458,7 +469,7 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
       const urlQ = `${CONTA}/boards/${p.quadroId}`;
       if (!e) { exec.problemas.push({ projeto: p.nome, motivo: 'Quadro do link não encontrado, arquivado ou sem acesso para quem autorizou o app', url: urlQ }); continue; }
       // Quadros com Desativado, Teste ou Old no nome ficam fora; os desativados pela tela também (aparecem na lista para reativar).
-      if (FORA.test(e.nome) || FORA.test(p.nome)) { exec.quadrosLista!.push({ id: e.id, nome: e.nome, situacao: 'fora' }); continue; }
+      if (temPalavraFora(e.nome, cfg.palavrasFora) || temPalavraFora(p.nome, cfg.palavrasFora)) { exec.quadrosLista!.push({ id: e.id, nome: e.nome, situacao: 'fora' }); continue; }
       if (desat.has(e.id)) { exec.quadrosLista!.push({ id: e.id, nome: e.nome, situacao: 'desativado' }); continue; }
       exec.quadrosLista!.push({ id: e.id, nome: e.nome, situacao: 'analisado' });
       if (!e.grupos.length) { exec.problemas.push({ projeto: p.nome, motivo: 'Quadro sem grupo de medição', url: urlQ }); continue; }
