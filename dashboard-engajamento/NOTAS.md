@@ -113,4 +113,5 @@ Ajustes de 08/12/2026 (v5):
 - Status dos usuários (Engajamento e DGPE): clicar numa barra lista as pessoas daquela situação, com projetos e status na semana.
 - Engajamento geral por gerente: linhas com Usuários totais 0 (equipe vazia) ficam fora da média; tabela ganhou a coluna Status da Execução.
 - GAP (server/apus.ts): calculado no app, fixo por semana: mínimo = usuários × semanas na plataforma até o sábado da semana (weeksAtWeek); GAP = máx(mínimo − atualizações acumuladas, 0). Antes vinha da fórmula do quadro, que conta semanas até hoje. Cache do APUS passou para o documento v7.
+- Publicado em 15/12/2026 na versão live v5 (21327813) com mapps code:push.
 - Comunicação, tabela Projetos: nome longo corta com reticências dentro da coluna (table-fixed, coluna de 340 px) e não cobre mais os números.
