@@ -156,17 +156,41 @@ function useTema() {
 }
 
 type Enviado = Aviso & { enviadoEm: string | null; origem: string; hoje?: string; atual: { status: string; prazo: string | null; pendente: boolean | null; emAtraso: boolean; diasAtraso: number } | null };
+// Cache dos enviados: fica na memória entre trocas de aba e no navegador entre visitas.
+const CACHE_KEY = 'cob_enviados_v1';
+const cacheEnv: Record<number, { em: number; l: Enviado[] }> = (() => { try { return JSON.parse(localStorage.getItem(CACHE_KEY) ?? '{}'); } catch { return {}; } })();
+const salvarCache = () => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(cacheEnv)); } catch { /* sem espaço ou bloqueado */ } };
+const lerAuto = () => { try { return localStorage.getItem('cob_enviados_auto') !== '0'; } catch { return true; } };
+
 function Enviados() {
   const [dias, setDias] = useState(30);
-  const [lista, setLista] = useState<Enviado[] | null>(null);
+  const [lista, setLista] = useState<Enviado[] | null>(cacheEnv[30]?.l ?? null);
+  const [em, setEm] = useState<number | null>(cacheEnv[30]?.em ?? null);
+  const [carregandoE, setCarregandoE] = useState(false);
+  const [auto, setAuto] = useState(lerAuto);
   const [erro, setErro] = useState('');
   const [busca, setBusca] = useState('');
   const [tipo, setTipo] = useState<Tipo | ''>('');
   const [pend, setPend] = useState<'todos' | 'pendentes' | 'resolvidos'>('todos');
+  const atualizar = (d = dias) => {
+    setCarregandoE(true); setErro('');
+    EnviadosCobranca({ data: { dias: d } })
+      .then((l) => { cacheEnv[d] = { em: Date.now(), l: l as Enviado[] }; salvarCache(); if (d === dias) { setLista(l as Enviado[]); setEm(Date.now()); } })
+      .catch((e) => setErro((e as Error).message))
+      .finally(() => setCarregandoE(false));
+  };
   useEffect(() => {
-    setLista(null); setErro('');
-    EnviadosCobranca({ data: { dias } }).then((l) => setLista(l as Enviado[])).catch((e) => setErro((e as Error).message));
+    const c = cacheEnv[dias];
+    setLista(c?.l ?? null); setEm(c?.em ?? null);
+    // Sem cache busca sempre; com cache, só atualiza sozinho se a opção estiver ligada e o cache tiver mais de 2 minutos.
+    if (!c || (auto && Date.now() - c.em > 120_000)) atualizar(dias);
   }, [dias]);
+  useEffect(() => {
+    try { localStorage.setItem('cob_enviados_auto', auto ? '1' : '0'); } catch { /* ignora */ }
+    if (!auto) return;
+    const t = setInterval(() => atualizar(), 5 * 60_000);
+    return () => clearInterval(t);
+  }, [auto, dias]);
   const q = norm(busca);
   const base = (lista ?? []).filter((a) => !q || norm(`${a.projeto} ${a.item} ${a.indicador} ${a.pessoas.join(' ')} ${a.autor?.nome ?? ''}`).includes(q));
   // Painel: itens distintos que continuam pendentes, pela categoria do último comentário enviado.
@@ -209,6 +233,13 @@ function Enviados() {
             </div>
           </div>
         ))}
+      </div>
+      <div className="cm-meta" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+        <span>{carregandoE ? 'Atualizando…' : em ? `Atualizado em ${new Date(em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}</span>
+        <button className="cm-mini" style={{ textDecoration: 'underline' }} onClick={() => atualizar()} disabled={carregandoE}>Atualizar agora</button>
+        <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
+          <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />Atualizar automaticamente (ao abrir e a cada 5 min)
+        </label>
       </div>
       {lista && <p className="cm-meta">{emAtrasoAgora} item(ns) já cobrado(s) continuam com o prazo vencido e a medição aberta. Os números contam cada item uma vez, pela categoria do último comentário.</p>}
       <div className="cm-ferr">

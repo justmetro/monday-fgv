@@ -310,8 +310,15 @@ export async function lerConfig(): Promise<Config> {
 export async function deveRodarAgora(): Promise<boolean> {
   const hoje = hojeBrasilia();
   const hora = new Date(Date.now() - 3 * 3600000).getUTCHours();
-  if (!ehDiaUtil(hoje) || hora !== (await lerConfig()).hora) return false;
-  return !(await (await execCol()).findOne({ hoje, origem: 'agendamento' }));
+  const cfg = await lerConfig();
+  if (!ehDiaUtil(hoje) || hora !== cfg.hora) return false;
+  if (await (await execCol()).findOne({ hoje, origem: 'agendamento' })) return false;
+  // Envio manual: o agendador só gera a prévia (sem postar) se ninguém gerou uma nos últimos 7 dias.
+  return cfg.modo === 'ativo' || !(await previaRecente());
+}
+async function previaRecente(): Promise<boolean> {
+  const corte = new Date(Date.now() - 7 * 86400000 + 3600000).toISOString();
+  return !!(await (await execCol()).findOne({ em: { $gte: corte }, pulado: { $exists: false } }));
 }
 export async function lerModo(): Promise<Modo> { return (await lerConfig()).modo; }
 /** Quadros tirados da análise pela tela (voltam quando reativados). */
@@ -415,6 +422,7 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
     const hora = new Date(Date.now() - 3 * 3600000).getUTCHours();
     if (!ehDiaUtil(hoje) || hora !== cfg.hora) return { pulado: true, hoje, hora } as any;
     if (await (await execCol()).findOne({ hoje, origem: 'agendamento' })) return { pulado: true, jaRodou: true } as any;
+    if (modo !== 'ativo' && (await previaRecente())) return { pulado: true, previaRecente: true } as any;
   }
   const vazio = { projetos: 0, quadros: 0, medicoes: 0, avisos: { vespera: 0, dia: 0, atraso: 0, branco: 0, valor: 0 }, enviados: 0, erros: 0 };
   const exec: Execucao = { _id: `${new Date().toISOString()}`, em: new Date().toISOString(), hoje, origem, modo, resumo: vazio, avisos: [], problemas: [] };
