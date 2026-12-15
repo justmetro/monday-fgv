@@ -42,7 +42,7 @@ export function NomeGerente({ ctx, id, nome, className }: { ctx: AlocCtx; id: st
   );
 }
 
-const TEMP_NOTA = 'Calculado: Prospecção “Assinada” → Assinado; Prospecção “Pausado” → Negociação pausada; Status Planejamento “Novo Cadastro - 30 a 45 dias” / “- 45 a 60 dias” → essa faixa; senão Assinado se a assinatura é até hoje, ou pelos dias até a Data de Assinatura (≤ 30 → 15 a 30; 31–45 → 30 a 45; > 45 → 45 a 60). “Reforço imediato” e “Mudança de gestão” são só manuais. O valor revisado no app sempre prevalece.';
+const TEMP_NOTA = 'Calculado: Prospecção “Assinada” → Assinado; Prospecção “Pausado” → Negociação pausada; Status Planejamento “Temp. 30 a 45 dias” / “- 45 a 60 dias” → essa faixa; senão Assinado se a assinatura é até hoje, ou pelos dias até a Data de Assinatura (≤ 30 → 15 a 30; 31–45 → 30 a 45; > 45 → 45 a 60). “Reforço imediato” e “Mudança de gestão” são só manuais. O valor revisado no app sempre prevalece.';
 
 export function TempSel({ d, api }: { d: Destino; api: AlocacaoApi }) {
   return (

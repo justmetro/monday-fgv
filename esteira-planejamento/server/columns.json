@@ -153,14 +153,16 @@
    "type": "status",
    "labels": {
     "Em andamento": 0,
-    "Instrumento Concluído": 1,
+    "Instrumento concluído": 1,
     "Sem planejamento [ANTIGOS]": 2,
     "Em revisão": 3,
     "Finalizado (Plan + SGI)": 4,
-    "Novo Cadastro - 30 a 45 dias": 5,
-    "Planejado aguardando assinatura": 6,
-    "Novo Cadastro - 45 a 60 dias": 7,
-    "Em replanejamento": 8,
+    "Temp. 30 a 45 dias": 5,
+    "Aguardando dependências": 6,
+    "Temp. 45 a 60 dias": 7,
+    "Replanejamento": 8,
+    "Reaberto p/ ajustes": 9,
+    "Pré-planejamento": 10,
     "Pausado": 11,
     "Despriorizado": 17
    }

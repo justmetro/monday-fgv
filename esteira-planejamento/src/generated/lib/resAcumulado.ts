@@ -13,7 +13,7 @@ import { normNome } from '@generated/lib/nomes';
  * The caller passes the items already cut by the top filters (FilterBar), with Finalizados always included.
  */
 const TIPOS_FORA = ['antigo sem planejamento', 'planejamento antigo'];
-const STATUS_FORA = ['Novo Cadastro - 30 a 45 dias', 'Novo Cadastro - 45 a 60 dias', 'Pausado', 'Despriorizado', 'Sem planejamento', 'Sem planejamento [ANTIGOS]'];
+const STATUS_FORA = ['Temp. 30 a 45 dias', 'Temp. 45 a 60 dias', 'Pausado', 'Despriorizado', 'Sem planejamento', 'Sem planejamento [ANTIGOS]'];
 
 export interface ResAcumulado {
   ano: number;

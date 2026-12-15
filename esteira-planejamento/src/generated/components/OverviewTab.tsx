@@ -71,7 +71,7 @@ interface OverviewProps {
 }
 
 /** Visão geral base: the funnel's list — no Novo Cadastro / Pausado (cancelled ones are already excluded globally). */
-export const OPCIONAIS = ['Novo Cadastro - 30 a 45 dias', 'Novo Cadastro - 45 a 60 dias', 'Pausado'] as const;
+export const OPCIONAIS = ['Temp. 30 a 45 dias', 'Temp. 45 a 60 dias', 'Pausado'] as const;
 export type Opcional = (typeof OPCIONAIS)[number];
 const ehOpcional = (st: string | null | undefined): st is Opcional => !!st && (OPCIONAIS as readonly string[]).includes(st);
 
@@ -92,7 +92,7 @@ export function OverviewTab({ items: todos, concluidos, mostrar, opcoesStatus, s
   const metas = useMemo(() => {
     const dentro = (d: Date | null) => !!d && noPeriodo(d, periodo);
     const planejados = concluidos.filter((p) =>
-      (p.statusPlanejamento === 'Instrumento Concluído' || p.statusPlanejamento === 'Finalizado (Plan + SGI)') &&
+      (p.statusPlanejamento === 'Instrumento concluído' || p.statusPlanejamento === 'Finalizado (Plan + SGI)') &&
       dentro(toDate(p.conclusoDoPlanejamento)));
     return { planejados };
   }, [concluidos, periodo]);

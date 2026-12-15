@@ -40,8 +40,8 @@ export function FilterBar({ filtros, setFiltros, opcoes, opcoesLoading, meusCoun
   const toggles: { k: ToggleKey; rotulo: string; titulo: string; dot: string }[] = [
     { k: 'includeFinalizados', rotulo: 'Finalizados', titulo: 'Finalizado (Plan + SGI)', dot: dotDe('Finalizado (Plan + SGI)') },
     ...(visaoGeral || novoCadastro ? [
-      { k: 'includeNovo30' as const, rotulo: 'Novo 30-45', titulo: 'Novo Cadastro - 30 a 45 dias', dot: dotDe('Novo Cadastro - 30 a 45 dias') },
-      { k: 'includeNovo45' as const, rotulo: 'Novo 45-60', titulo: 'Novo Cadastro - 45 a 60 dias', dot: dotDe('Novo Cadastro - 45 a 60 dias') },
+      { k: 'includeNovo30' as const, rotulo: 'Novo 30-45', titulo: 'Temp. 30 a 45 dias', dot: dotDe('Temp. 30 a 45 dias') },
+      { k: 'includeNovo45' as const, rotulo: 'Novo 45-60', titulo: 'Temp. 45 a 60 dias', dot: dotDe('Temp. 45 a 60 dias') },
     ] : []),
     ...(visaoGeral ? [{ k: 'includePausado' as const, rotulo: 'Pausados', titulo: 'Pausado (Visão geral)', dot: dotDe('Pausado') }] : []),
   ];

@@ -25,13 +25,14 @@ const Amostra = ({ cor }: { cor: string }) => (
   </svg>
 );
 
-const NOVO: Partial<Record<Temp, string>> = { '30 a 45 dias': 'Novo Cadastro - 30 a 45 dias', '45 a 60 dias': 'Novo Cadastro - 45 a 60 dias' };
+const NOVO: Partial<Record<Temp, string>> = { '30 a 45 dias': 'Temp. 30 a 45 dias', '45 a 60 dias': 'Temp. 45 a 60 dias' };
 const sem = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
 /**
  * What the import writes on the 02.01 (only columns that drive the calculated temperature):
- * "Contrato assinado" → Status Prospecção Assinada; 30 a 45 / 45 a 60 on a project still in "Novo Cadastro" or "Pausado"
- * → matching Novo Cadastro label (and Prospecção Pausado → Em negociação). 15 a 30 has no label: stays as app revision.
+ * "Contrato assinado" → Status Prospecção Assinada; 30 a 45 / 45 a 60 on a project still in a "Temp." band or "Pausado"
+ * → matching "Temp." label (and Prospecção Pausado → Em negociação); 15 a 30 on a "Temp." project → Em andamento.
+ * Any other Status Planejamento (Em andamento etc.) is kept.
  */
 function mudancas0201(p: Projeto, temp: Temp): Changes {
   const prosp = (p.statusProspeco ?? []).map(sem);
@@ -40,9 +41,14 @@ function mudancas0201(p: Projeto, temp: Temp): Changes {
     if (!prosp.some((x) => x.startsWith('assinad'))) c.statusProspeco = ['Assinada'];
     return c;
   }
+  const sp = p.statusPlanejamento ?? '';
+  // 15 a 30 enters planning: a project still in a "Temp." band goes to Em andamento (other statuses are kept).
+  if (temp === '15 a 30 dias') {
+    if (Object.values(NOVO).includes(sp)) c.statusPlanejamento = 'Em andamento';
+    return c;
+  }
   const rotulo = NOVO[temp];
   if (!rotulo) return c;
-  const sp = p.statusPlanejamento ?? '';
   if ([...Object.values(NOVO), 'Pausado'].includes(sp) && sp !== rotulo) c.statusPlanejamento = rotulo;
   if (prosp.includes('pausado')) c.statusProspeco = ['Em negociação'];
   return c;
@@ -251,7 +257,7 @@ export function ImportarDialog({ ctx, open, onOpenChange }: { ctx: AlocCtx; open
             <div className="flex flex-wrap items-center justify-end gap-2">
               <label className="mr-auto flex min-h-11 items-center gap-2 text-xs text-muted-foreground md:min-h-0">
                 <Checkbox checked={no0201} onCheckedChange={(v) => setNo0201(v === true)} aria-label="Atualizar também o 02.01" />
-                Atualizar também o 02.01 (Novo Cadastro 30 a 45 / 45 a 60 e Prospecção Assinada)
+                Atualizar também o 02.01 (Temp. 30 a 45 / 45 a 60, 15 a 30 → Em andamento e Prospecção Assinada)
               </label>
               <button type="button" onClick={() => setLinhas(null)} disabled={aplicando} className={btnNeutro}>Enviar outro arquivo</button>
               <button type="button" onClick={() => void aplicar()} disabled={aplicando || (!atualizar.length && !pendentes.length && !quadro.length)} className={btnNeutro}>

@@ -144,7 +144,7 @@ export function Destaques({ items, status, planejados, rotuloPeriodo, medianaDia
           <p className={rotulo}>Planejados · {rotuloPeriodo}</p>
           <span className="flex flex-col gap-1.5">
             <span className="tnum text-[44px] font-semibold leading-none tracking-[-0.035em] text-foreground">{fmtInt(planejados)}</span>
-            <span className="text-[13px] text-muted-foreground">Instrumento Concluído ou Finalizado</span>
+            <span className="text-[13px] text-muted-foreground">Instrumento concluído ou Finalizado</span>
           </span>
         </Bloco>
 

@@ -131,8 +131,8 @@ export default function App() {
   // Prazos / Financeiro / Status SGI: "Novo Cadastro" hidden unless switched on in "Incluir:".
   const itemsFuturo = useMemo(
     () => items.filter((p) =>
-      !(p.statusPlanejamento === 'Novo Cadastro - 30 a 45 dias' && !filtros.includeNovo30) &&
-      !(p.statusPlanejamento === 'Novo Cadastro - 45 a 60 dias' && !filtros.includeNovo45)),
+      !(p.statusPlanejamento === 'Temp. 30 a 45 dias' && !filtros.includeNovo30) &&
+      !(p.statusPlanejamento === 'Temp. 45 a 60 dias' && !filtros.includeNovo45)),
     [items, filtros.includeNovo30, filtros.includeNovo45],
   );
   // "Evolução" weekly snapshot: the whole esteira (no filters, no cancelled).
@@ -173,8 +173,8 @@ export default function App() {
   const contagemAba = useMemo(() => {
     const st = (p: Projeto) => p.statusPlanejamento;
     if (aba === 'geral') return items.filter((p) =>
-      !(st(p) === 'Novo Cadastro - 30 a 45 dias' && !filtros.includeNovo30) &&
-      !(st(p) === 'Novo Cadastro - 45 a 60 dias' && !filtros.includeNovo45) &&
+      !(st(p) === 'Temp. 30 a 45 dias' && !filtros.includeNovo30) &&
+      !(st(p) === 'Temp. 45 a 60 dias' && !filtros.includeNovo45) &&
       !(st(p) === 'Pausado' && !filtros.includePausado)).length;
     if (aba === 'prazos') return itemsPrazos.length;
     if (aba === 'sgi') return itemsSgi.length;
@@ -328,7 +328,7 @@ export default function App() {
                 <button type="button" onClick={atualizar} className="underline underline-offset-2">Tentar novamente</button>
               </div>
             )}
-            {aba === 'geral' && <OverviewTab items={items} concluidos={concluidos} mostrar={{ 'Novo Cadastro - 30 a 45 dias': filtros.includeNovo30, 'Novo Cadastro - 45 a 60 dias': filtros.includeNovo45, Pausado: filtros.includePausado }} opcoesStatus={edicao.res?.opts.statusPlanejamento ?? OPT.statusPlanejamento} salvar={salvar} baseSnapshot={baseSnapshot} periodo={periodo} resAcum={resAcum} />}
+            {aba === 'geral' && <OverviewTab items={items} concluidos={concluidos} mostrar={{ 'Temp. 30 a 45 dias': filtros.includeNovo30, 'Temp. 45 a 60 dias': filtros.includeNovo45, Pausado: filtros.includePausado }} opcoesStatus={edicao.res?.opts.statusPlanejamento ?? OPT.statusPlanejamento} salvar={salvar} baseSnapshot={baseSnapshot} periodo={periodo} resAcum={resAcum} />}
             {aba === 'prazos' && <PrazosTab items={itemsPrazos} esteira={itemsFuturo} concluidos={concluidos} onOpen={setAberto} />}
             {aba === 'financeiro' && <FinanceiroTab items={itemsFin} resAcum={resAcum} onOpen={setAberto} />}
             {aba === 'sgi' && <StatusSgiTab items={itemsSgi} opcoes={(edicao.res?.opts.statusSgi ?? OPT.statusSgi).filter((o) => o !== 'Despriorizado')} onOpen={setAberto} salvar={salvar} />}

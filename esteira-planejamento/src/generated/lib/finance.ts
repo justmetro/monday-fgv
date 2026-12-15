@@ -29,7 +29,7 @@ export function paresDe(p: Projeto): Par[] {
 }
 
 /** Novo Cadastro: no financial planning yet, out of the sums (Pausado and cancelled ones never reach Financeiro). */
-export const STATUS_FORA_DO_TOTAL = ['Novo Cadastro - 30 a 45 dias', 'Novo Cadastro - 45 a 60 dias'];
+export const STATUS_FORA_DO_TOTAL = ['Temp. 30 a 45 dias', 'Temp. 45 a 60 dias'];
 
 export function foraDoTotalPorStatus(p: Projeto): boolean {
   return !!p.statusPlanejamento && STATUS_FORA_DO_TOTAL.includes(p.statusPlanejamento);

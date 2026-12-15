@@ -3,38 +3,38 @@ export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'mute
 /** Pipeline order (status list and funnel) — same as the monday esteira. Cancelled statuses are never shown. */
 export const STATUS_PLAN_ORDEM = [
   'Em andamento',
-  'Em replanejamento',
+  'Replanejamento',
   'Em revisão',
   'Planejado aguardando assinatura',
-  'Instrumento Concluído',
+  'Instrumento concluído',
   'Finalizado (Plan + SGI)',
   'Pausado',
-  'Novo Cadastro - 30 a 45 dias',
-  'Novo Cadastro - 45 a 60 dias',
+  'Temp. 30 a 45 dias',
+  'Temp. 45 a 60 dias',
 ];
 
-export const NOVO_CADASTRO = ['Novo Cadastro - 30 a 45 dias', 'Novo Cadastro - 45 a 60 dias'];
+export const NOVO_CADASTRO = ['Temp. 30 a 45 dias', 'Temp. 45 a 60 dias'];
 
 /** Exact monday colors of Status Planejamento (theme tokens; class names literal for the CSS build). */
 const ST_VAR: Record<string, string> = {
-  'Novo Cadastro - 45 a 60 dias': '--st-novo-45',
-  'Novo Cadastro - 30 a 45 dias': '--st-novo-30',
+  'Temp. 45 a 60 dias': '--st-novo-45',
+  'Temp. 30 a 45 dias': '--st-novo-30',
   'Em andamento': '--st-andamento',
-  'Em replanejamento': '--st-replan',
+  'Replanejamento': '--st-replan',
   'Em revisão': '--st-revisao',
   'Planejado aguardando assinatura': '--st-aguard',
-  'Instrumento Concluído': '--st-instr',
+  'Instrumento concluído': '--st-instr',
   Pausado: '--st-pausado',
   'Finalizado (Plan + SGI)': '--st-final',
 };
 const ST_DOT: Record<string, string> = {
-  'Novo Cadastro - 45 a 60 dias': 'bg-[hsl(var(--st-novo-45))]',
-  'Novo Cadastro - 30 a 45 dias': 'bg-[hsl(var(--st-novo-30))]',
+  'Temp. 45 a 60 dias': 'bg-[hsl(var(--st-novo-45))]',
+  'Temp. 30 a 45 dias': 'bg-[hsl(var(--st-novo-30))]',
   'Em andamento': 'bg-[hsl(var(--st-andamento))]',
-  'Em replanejamento': 'bg-[hsl(var(--st-replan))]',
+  'Replanejamento': 'bg-[hsl(var(--st-replan))]',
   'Em revisão': 'bg-[hsl(var(--st-revisao))]',
   'Planejado aguardando assinatura': 'bg-[hsl(var(--st-aguard))]',
-  'Instrumento Concluído': 'bg-[hsl(var(--st-instr))]',
+  'Instrumento concluído': 'bg-[hsl(var(--st-instr))]',
   Pausado: 'bg-[hsl(var(--st-pausado))]',
   'Finalizado (Plan + SGI)': 'bg-[hsl(var(--st-final))]',
 };
@@ -64,13 +64,13 @@ export const SGI_ORDEM = [
 ];
 
 const TONES: Record<string, Tone> = {
-  'Novo Cadastro - 30 a 45 dias': 'neutral',
-  'Novo Cadastro - 45 a 60 dias': 'neutral',
-  'Em replanejamento': 'warning',
+  'Temp. 30 a 45 dias': 'neutral',
+  'Temp. 45 a 60 dias': 'neutral',
+  'Replanejamento': 'warning',
   'Em andamento': 'info',
   'Em revisão': 'warning',
   'Planejado aguardando assinatura': 'warning',
-  'Instrumento Concluído': 'success',
+  'Instrumento concluído': 'success',
   'Finalizado (Plan + SGI)': 'success',
   Pausado: 'muted',
   Despriorizado: 'muted',
@@ -132,4 +132,13 @@ export const TONE_DOT: Record<Tone, string> = {
   info: 'bg-[hsl(var(--info))]',
   neutral: 'bg-[hsl(var(--neutral-status))]',
   muted: 'bg-[hsl(var(--fg-subtle))]',
+};
+
+/** Status Planejamento of a new esteira project, from the report temperature (15 a 30 / Assinado → Em andamento). */
+export const STATUS_POR_TEMP: Record<string, string> = {
+  '30 a 45 dias': 'Temp. 30 a 45 dias',
+  '45 a 60 dias': 'Temp. 45 a 60 dias',
+  '15 a 30 dias': 'Em andamento',
+  'Reforço imediato': 'Em andamento',
+  Assinado: 'Em andamento',
 };

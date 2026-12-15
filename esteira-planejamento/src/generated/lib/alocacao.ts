@@ -39,8 +39,8 @@ export const TEMP_COR: Record<Temp, string> = {
   [SEM_TEMP]: '--temp-sem',
 };
 
-const NOVO_30_45 = normNome('Novo Cadastro - 30 a 45 dias');
-const NOVO_45_60 = normNome('Novo Cadastro - 45 a 60 dias');
+const NOVO_30_45 = normNome('Temp. 30 a 45 dias');
+const NOVO_45_60 = normNome('Temp. 45 a 60 dias');
 
 /**
  * From the esteira columns (read-only): Prospecção "Assinada" → Assinado; Prospecção "Pausado" → Negociação pausada;

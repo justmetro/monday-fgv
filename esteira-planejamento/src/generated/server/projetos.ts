@@ -7,6 +7,7 @@ import { BOARD_ID } from '@generated/lib/links';
 
 import { obterBase, relerItem, invalidarBase, obterAvanco } from '@generated/server/base-dados';
 import { invalidarMapa } from '@generated/server/mapa-dados';
+import { STATUS_POR_TEMP } from '@generated/lib/status';
 
 export const getBase = createServerFn({ method: 'POST' })
   .validator((d: unknown) => z.object({ force: z.boolean().optional() }).parse(d ?? {}))
@@ -218,3 +219,42 @@ async function escreverComNovosRotulos(itemId: string, gerenteIds: string[], lab
     { board: BOARD_ID, item: itemId, values: JSON.stringify(valores) },
   );
 }
+
+const novoSchema = z.object({
+  /** SGI code (2026/082) or CODSGI when the project is not registered in the SGI yet. */
+  codigo: z.string().trim().regex(/^(\d{4}\/\d{3}|CODSGI)$/, 'Código no formato 2026/082 ou CODSGI'),
+  nome: z.string().trim().min(3).max(240),
+  linkSgi: z.string().trim().url().regex(/^https:\/\/sgi\.dgpe\.fgv\.br\//, 'Link do SGI inválido').nullable(),
+  valor: z.number().finite().nonnegative().nullable(),
+  abrangencia: z.enum(['Internacional', 'Nacional', 'Estadual', 'Municipal']),
+  uf: z.string().trim().min(2).max(3),
+  temp: z.string().min(1).max(60),
+}).strict();
+
+/** New 02.01 item for a project of the weekly report that is not in the esteira yet ("Pendentes da última importação"). */
+export const criarProjeto = createServerFn({ method: 'POST' })
+  .validator((d: unknown) => novoSchema.parse(d))
+  .handler(async ({ data }) => {
+    const status = STATUS_POR_TEMP[data.temp];
+    if (!status) throw new Error(`Temperatura sem status de cadastro: ${data.temp}`);
+    const board = new Board0201ProjetosEmPlanejamentoBoard();
+    const assinado = data.temp === 'Assinado';
+    let r: { id: string };
+    try {
+      r = await board.item().create({
+        name: `${data.codigo} ${data.nome}`,
+        cdigoProjeto: data.codigo,
+        ...(data.linkSgi ? { painelSgi: { url: data.linkSgi, text: `SGI ${data.codigo}` } } : {}),
+        ...(data.valor !== null ? { valorDoContrato: data.valor } : {}),
+        abrangnciaDoProjetoCoverageCode: [data.abrangencia],
+        uf: [data.uf.toUpperCase()],
+        statusPlanejamento: status,
+        statusProspeco: [assinado ? 'Assinada' : 'Em negociação'],
+      }).execute();
+    } finally {
+      invalidarBase();
+    }
+    const item = await relerItem(r.id);
+    if (!item) throw new Error('Projeto criado, mas não foi possível recarregá-lo do quadro.');
+    return { item };
+  });
