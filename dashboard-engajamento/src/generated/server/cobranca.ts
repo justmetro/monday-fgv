@@ -317,6 +317,23 @@ export async function gravarConfig(cfg: Omit<Config, 'por' | 'em' | 'desativados
 const enviadosCol = async () => (await mongo()).collection<{ _id: string; itemId: string; tipo: Tipo; data: string; em: string; updateId?: string; prazo?: string | null; status?: string; mudouEm?: string }>('cob_avisos_enviados');
 const execCol = async () => (await mongo()).collection<Execucao>('cob_execucoes');
 
+/** Comentários já postados nos últimos `dias`, tirados das execuções (prévias e envios automáticos). */
+export async function listarEnviados(dias: number) {
+  const corte = new Date(Date.now() - dias * 86400000).toISOString();
+  const execs = await (await execCol()).find({ em: { $gte: corte } }, { projection: { em: 1, origem: 1, avisos: 1 } }).sort({ em: 1 }).toArray();
+  const porChave = new Map<string, any>();
+  for (const e of execs) for (const a of e.avisos ?? []) {
+    if (a.situacao !== 'enviado' || porChave.has(a.chave)) continue;
+    const { html, mencoes, statusCol, ...resto } = a as any;
+    porChave.set(a.chave, { ...resto, origem: e.origem });
+  }
+  const chaves = [...porChave.keys()];
+  const env = chaves.length ? await (await enviadosCol()).find({ _id: { $in: chaves } }, { projection: { em: 1 } }).toArray() : [];
+  const em = new Map(env.map((x) => [x._id, x.em]));
+  return [...porChave.values()].map((a) => ({ ...a, enviadoEm: em.get(a.chave) ?? null }))
+    .sort((a, b) => String(b.enviadoEm ?? '').localeCompare(String(a.enviadoEm ?? ''))).slice(0, 3000);
+}
+
 export async function ultimaExecucao(): Promise<Execucao | null> {
   return (await execCol()).find({}).sort({ em: -1 }).limit(1).next();
 }

@@ -4,7 +4,7 @@ import { currentCtx } from '../../../server/context';
 import { gql, serviceToken } from '../../../server/monday';
 import { tokenCobranca, gestoresAutorizados } from '../../../server/oauth';
 import { startJob, jobState } from '../../../server/jobs';
-import { editarAviso, lerModo, lerConfig, gravarConfig, gravarDesativados, ultimaExecucao, historico, hojeBrasilia, lerGestores } from './cobranca';
+import { editarAviso, lerModo, lerConfig, gravarConfig, gravarDesativados, listarEnviados, ultimaExecucao, historico, hojeBrasilia, lerGestores } from './cobranca';
 import { mongo } from '../../../server/mongo';
 import { randomUUID } from 'node:crypto';
 
@@ -88,3 +88,7 @@ export const DefinirDesativados = createServerFn({ method: 'POST' })
     await gravarDesativados(data.ids, ctx.userId);
     return data.ids;
   });
+
+export const EnviadosCobranca = createServerFn({ method: 'POST' })
+  .validator((v: unknown) => z.object({ dias: z.number().int().min(1).max(365) }).parse(v))
+  .handler(async ({ data }: { data: { dias: number } }) => listarEnviados(data.dias));

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Moon, Sun, RotateCw, Search, ChevronDown, ChevronRight, Check, X, ArrowUpRight, Send, AlertTriangle, Settings2, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { useMondayContext } from '@/context/MondayContextProvider';
-import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca, EditarComentario, GestoresCobranca, DefinirDesativados } from './server/cobrancaPainel';
+import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca, EditarComentario, GestoresCobranca, DefinirDesativados, EnviadosCobranca } from './server/cobrancaPainel';
 
 type Tipo = 'branco' | 'valor' | 'atraso' | 'dia' | 'vespera';
 type Situacao = 'previa' | 'enviado' | 'erro' | 'ja_enviado' | 'resolvido';
@@ -153,6 +153,58 @@ function useTema() {
   return { escuro, alternar };
 }
 
+type Enviado = Aviso & { enviadoEm: string | null; origem: string; hoje?: string };
+function Enviados() {
+  const [dias, setDias] = useState(30);
+  const [lista, setLista] = useState<Enviado[] | null>(null);
+  const [erro, setErro] = useState('');
+  const [busca, setBusca] = useState('');
+  const [tipo, setTipo] = useState<Tipo | ''>('');
+  useEffect(() => {
+    setLista(null); setErro('');
+    EnviadosCobranca({ data: { dias } }).then((l) => setLista(l as Enviado[])).catch((e) => setErro((e as Error).message));
+  }, [dias]);
+  const q = norm(busca);
+  const fil = (lista ?? []).filter((a) => (!tipo || a.tipo === tipo) && (!q || norm(`${a.projeto} ${a.item} ${a.indicador} ${a.pessoas.join(' ')} ${a.autor?.nome ?? ''}`).includes(q)));
+  const porDia = new Map<string, Enviado[]>();
+  for (const a of fil) { const d = (a.enviadoEm ?? a.hoje ?? '').slice(0, 10); porDia.set(d, [...(porDia.get(d) ?? []), a]); }
+  return (
+    <div>
+      <div className="cm-ferr">
+        <label className="cm-busca"><Search size={16} />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar projeto, item, indicador, pessoa ou quem postou" />
+          {busca && <button onClick={() => setBusca('')} aria-label="Limpar busca"><X size={14} /></button>}
+        </label>
+        <div className="cm-seg" role="group" aria-label="Período">
+          {[7, 30, 90].map((d) => <button key={d} className={dias === d ? 'on' : ''} onClick={() => setDias(d)}>{d} dias</button>)}
+        </div>
+        <div className="cm-seg" role="group" aria-label="Tipo">
+          <button className={!tipo ? 'on' : ''} onClick={() => setTipo('')}>Todos</button>
+          {TIPOS.map((t) => <button key={t.t} className={tipo === t.t ? 'on' : ''} onClick={() => setTipo(t.t)}>{t.nome}</button>)}
+        </div>
+      </div>
+      {erro && <div className="cm-aviso erro"><AlertTriangle size={16} />{erro}</div>}
+      {!lista && !erro && <div className="cm-vazio">Carregando os comentários enviados…</div>}
+      {lista && <p className="cm-meta">{fil.length} comentário(s) enviado(s) nos últimos {dias} dias{fil.length !== lista.length ? ` (de ${lista.length})` : ''}.</p>}
+      {lista && !fil.length && <div className="cm-vazio">Nenhum comentário enviado com esses filtros.</div>}
+      {[...porDia.entries()].map(([d, l]) => (
+        <section key={d} className="cm-proj">
+          <div className="cm-proj-h">
+            <h3 style={{ textTransform: 'capitalize' }}>{d ? new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }) : 'Sem data'}</h3>
+            <span className="cm-mini" style={{ color: 'var(--mut)', marginLeft: 'auto' }}>{l.length}</span>
+          </div>
+          {l.map((a) => (
+            <div key={a.chave}>
+              <p className="cm-mini" style={{ margin: '8px 18px 0', color: 'var(--mut)' }}>{a.projeto}{a.enviadoEm ? ` · ${new Date(a.enviadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}{a.origem === 'agendamento' ? ' · automático' : ' · manual'}</p>
+              <Linha a={a} marcado={false} podeMarcar={false} alternar={() => {}} execId="" onEditado={() => {}} />
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
+
 function Caixa({ estado }: { estado: 'on' | 'off' | 'meio' }) {
   return <span className={`cm-cx ${estado === 'on' ? 'on' : estado === 'meio' ? 'meio' : ''}`}>{estado === 'on' && <Check size={12} strokeWidth={3} />}</span>;
 }
@@ -232,6 +284,7 @@ export default function AppCobranca() {
   const [quadros, setQuadros] = useState<Set<string>>(new Set());
   const [busca, setBusca] = useState('');
   const [sitF, setSitF] = useState<'todos' | 'enviados' | 'nao'>('todos');
+  const [aba, setAba] = useState<'previa' | 'enviados'>('previa');
   const [desatAberto, setDesatAberto] = useState(false);
   const [buscaDesat, setBuscaDesat] = useState('');
   const [verSusp, setVerSusp] = useState(false);
@@ -390,6 +443,14 @@ export default function AppCobranca() {
         {rodando && <div className="cm-aviso">{estado?.job?.kind === 'cobranca-envio' ? 'Postando os comentários. A tela atualiza sozinha.' : 'Lendo os quadros dos projetos. Leva uns dois minutos e a tela atualiza sozinha.'}</div>}
         {estado?.job?.status === 'erro' && <div className="cm-aviso erro"><AlertTriangle size={16} />A última execução falhou: {estado.job.error}</div>}
 
+        <div className="cm-seg" role="tablist" aria-label="Visão" style={{ marginTop: 16 }}>
+          <button role="tab" className={aba === 'previa' ? 'on' : ''} aria-selected={aba === 'previa'} onClick={() => setAba('previa')}>Prévia e envio</button>
+          <button role="tab" className={aba === 'enviados' ? 'on' : ''} aria-selected={aba === 'enviados'} onClick={() => setAba('enviados')}>Já enviados</button>
+        </div>
+
+        {aba === 'enviados' && <Enviados />}
+
+        {aba === 'previa' && (<>
         {estado && (() => {
           const nomes = new Map((ult?.quadrosLista ?? []).map((q) => [q.id, q.nome] as const));
           for (const a of ult?.avisos ?? []) if (!nomes.has(a.quadroId)) nomes.set(a.quadroId, a.projeto);
@@ -586,6 +647,8 @@ export default function AppCobranca() {
             )}
           </section>
         )}
+
+        </>)}
 
         {(estado?.historico?.length ?? 0) > 1 && (
           <section className="cm-sec">
