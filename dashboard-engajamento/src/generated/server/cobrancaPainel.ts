@@ -4,7 +4,7 @@ import { currentCtx } from '../../../server/context';
 import { gql, serviceToken } from '../../../server/monday';
 import { tokenCobranca, gestoresAutorizados } from '../../../server/oauth';
 import { startJob, jobState } from '../../../server/jobs';
-import { editarAviso, lerModo, lerConfig, gravarConfig, ultimaExecucao, historico, hojeBrasilia, lerGestores } from './cobranca';
+import { editarAviso, lerModo, lerConfig, gravarConfig, gravarDesativados, ultimaExecucao, historico, hojeBrasilia, lerGestores } from './cobranca';
 import { mongo } from '../../../server/mongo';
 import { randomUUID } from 'node:crypto';
 
@@ -32,7 +32,7 @@ export const EstadoCobranca = createServerFn({ method: 'POST' }).handler(async (
   // "por" de cada aviso reflete quem já autorizou agora, não só no momento da prévia.
   const ok = new Set((await gestoresAutorizados()).map((g) => g.userId));
   const ultima = exec ? { ...exec, avisos: exec.avisos.map(({ html, mencoes, ...a }) => (a.autor && a.situacao !== 'enviado' ? { ...a, autor: { ...a.autor, proprio: ok.has(a.autor.id) }, texto: ok.has(a.autor.id) ? a.texto.replace(/\n\nAtenciosamente,\nCoordenação de Monitoramento\s*$/, '') : a.texto } : a)) } : null;
-  return { modo, config: { hora: cfg.hora, reforcoDias: cfg.reforcoDias, brancoDias: cfg.brancoDias, quadros: cfg.quadros, postador: cfg.postador }, hoje: hojeBrasilia(), autorizado: !!auth.token, autorizadoPor: auth.nome, ultima, job: job?.kind?.startsWith('cobranca') ? job : null, historico: hist };
+  return { modo, config: { hora: cfg.hora, reforcoDias: cfg.reforcoDias, brancoDias: cfg.brancoDias, quadros: cfg.quadros, postador: cfg.postador, desativados: cfg.desativados }, hoje: hojeBrasilia(), autorizado: !!auth.token, autorizadoPor: auth.nome, ultima, job: job?.kind?.startsWith('cobranca') ? job : null, historico: hist };
 });
 
 export const RodarCobranca = createServerFn({ method: 'POST' }).handler(async () => {
@@ -80,3 +80,11 @@ export const GestoresCobranca = createServerFn({ method: 'POST' }).handler(async
   const em = new Map(ok.map((x) => [x.userId, x.em]));
   return g.lista.map((x) => ({ ...x, autorizadoEm: em.get(x.id) ?? null }));
 });
+
+export const DefinirDesativados = createServerFn({ method: 'POST' })
+  .validator((v: unknown) => z.object({ ids: z.array(z.string().regex(/^\d+$/)).max(500) }).parse(v))
+  .handler(async ({ data }: { data: { ids: string[] } }) => {
+    const ctx = await exigirAdmin();
+    await gravarDesativados(data.ids, ctx.userId);
+    return data.ids;
+  });

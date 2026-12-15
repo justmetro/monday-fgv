@@ -35,7 +35,12 @@ export interface Execucao {
   _id: string; em: string; hoje: string; origem: string; modo: Modo; pulado?: string;
   resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number; pausados?: number };
   avisos: Aviso[]; problemas: Problema[];
+  quadrosLista?: { id: string; nome: string; situacao: 'analisado' | 'desativado' | 'fora' }[]; // 'fora': nome com Desativado/Teste/Old
+  suspensas?: { projeto: string; quadroId: string; item: string; url: string; indicador: string; status: string; prazo: string | null }[]; // Status Parado/Despriorizado: sem cobrança
 }
+
+const SUSPENSA = /^(parad|desprioriz)/;
+const FORA = /desativad|\bteste\b|\bold\b/i;
 
 // ---------- justificativa ----------
 const ACK = /^(ok(ay|ey)?|okk+|blz|beleza|certo|ciente|entendido|combinado|perfeito|obrigad[oa]s?|obg|valeu|vlw|sim|claro|de acordo|pode deixar|tudo bem|tranquilo|show|feito|anotado|recebido|ja vou|vou (ver|verificar|preencher|atualizar|providenciar|olhar)|vamos (ver|verificar|preencher|atualizar|providenciar)|estou vendo|to vendo|ja (preenchi|atualizei|vi)|bom dia|boa tarde|boa noite|oi|ola|\s)+$/;
@@ -276,8 +281,8 @@ const textoPlano = (html: string) => html.replace(/<br>/g, '\n').replace(/<\/p><
 
 // ---------- configuração e histórico ----------
 export type Postador = 'admin' | 'gestor';
-export interface Config { modo: Modo; hora: number; reforcoDias: number; brancoDias: number; quadros: string[]; postador: Postador; por?: string; em?: string }
-const PADRAO: Config = { modo: 'teste', hora: 17, reforcoDias: 5, brancoDias: 14, quadros: [], postador: 'admin' };
+export interface Config { modo: Modo; hora: number; reforcoDias: number; brancoDias: number; quadros: string[]; postador: Postador; desativados: string[]; por?: string; em?: string }
+const PADRAO: Config = { modo: 'teste', hora: 17, reforcoDias: 5, brancoDias: 14, quadros: [], postador: 'admin', desativados: [] };
 const cfgCol = async () => (await mongo()).collection<{ _id: string } & Partial<Config>>('cob_config');
 export async function lerConfig(): Promise<Config> {
   const c = await (await cfgCol()).findOne({ _id: 'geral' });
@@ -288,6 +293,7 @@ export async function lerConfig(): Promise<Config> {
     brancoDias: Number.isInteger(c?.brancoDias) ? c!.brancoDias! : PADRAO.brancoDias,
     quadros: Array.isArray(c?.quadros) ? c!.quadros!.map(String) : [],
     postador: c?.postador === 'gestor' ? 'gestor' : 'admin',
+    desativados: Array.isArray(c?.desativados) ? c!.desativados!.map(String) : [],
     por: c?.por, em: c?.em,
   };
 }
@@ -299,7 +305,11 @@ export async function deveRodarAgora(): Promise<boolean> {
   return !(await (await execCol()).findOne({ hoje, origem: 'agendamento' }));
 }
 export async function lerModo(): Promise<Modo> { return (await lerConfig()).modo; }
-export async function gravarConfig(cfg: Omit<Config, 'por' | 'em'>, por: string) {
+/** Quadros tirados da análise pela tela (voltam quando reativados). */
+export async function gravarDesativados(ids: string[], por: string) {
+  await (await cfgCol()).updateOne({ _id: 'geral' }, { $set: { desativados: [...new Set(ids)], por, em: new Date().toISOString() } }, { upsert: true });
+}
+export async function gravarConfig(cfg: Omit<Config, 'por' | 'em' | 'desativados'>, por: string) {
   await (await cfgCol()).updateOne({ _id: 'geral' }, { $set: { ...cfg, por, em: new Date().toISOString() } }, { upsert: true });
 }
 const enviadosCol = async () => (await mongo()).collection<{ _id: string; itemId: string; tipo: Tipo; data: string; em: string; updateId?: string; prazo?: string | null; status?: string; mudouEm?: string }>('cob_avisos_enviados');
@@ -406,6 +416,8 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
     const eu = String(me?.me?.id ?? '');
     type Cand = { p: string; quadroId: string; m: Medicao; e: Estrutura; gerentes: { id: string; tipo: 'User'; nome: string }[]; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; ultimo?: any };
     const cands: Cand[] = [];
+    const desat = new Set(cfg.desativados);
+    exec.quadrosLista = []; exec.suspensas = [];
     const vistos = new Set<string>();
     const avisados = new Set<string>();
 
@@ -425,6 +437,10 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
       const e = estr.get(p.quadroId);
       const urlQ = `${CONTA}/boards/${p.quadroId}`;
       if (!e) { exec.problemas.push({ projeto: p.nome, motivo: 'Quadro do link não encontrado, arquivado ou sem acesso para quem autorizou o app', url: urlQ }); continue; }
+      // Quadros com Desativado, Teste ou Old no nome ficam fora; os desativados pela tela também (aparecem na lista para reativar).
+      if (FORA.test(e.nome) || FORA.test(p.nome)) { exec.quadrosLista!.push({ id: e.id, nome: e.nome, situacao: 'fora' }); continue; }
+      if (desat.has(e.id)) { exec.quadrosLista!.push({ id: e.id, nome: e.nome, situacao: 'desativado' }); continue; }
+      exec.quadrosLista!.push({ id: e.id, nome: e.nome, situacao: 'analisado' });
       if (!e.grupos.length) { exec.problemas.push({ projeto: p.nome, motivo: 'Quadro sem grupo de medição', url: urlQ }); continue; }
       if (!e.prazo || !e.status) { exec.problemas.push({ projeto: p.nome, motivo: `Coluna ${!e.prazo ? '"Prazo de Medição"' : '"Status Medição"'} não encontrada`, url: urlQ }); continue; }
       exec.resumo.quadros++;
@@ -447,6 +463,8 @@ export async function executar(origem: string): Promise<Omit<Execucao, 'avisos' 
       for (const m of meds) {
         exec.resumo.medicoes++;
         if (/^(conclu|cancel)/.test(norm(m.status))) continue;
+        // Parado ou Despriorizado: não gera comentário; fica numa lista à parte.
+        if (SUSPENSA.test(norm(m.status))) { exec.suspensas!.push({ projeto: p.nome, quadroId: p.quadroId, item: m.name, url: m.url, indicador: m.indicador, status: m.status, prazo: m.prazo }); continue; }
         if (m.valor) {
           // Valor preenchido sem status de conclusão: avisa e repete a cada N dias úteis.
           const ult = await enviados.find({ itemId: m.id, tipo: 'valor' }).sort({ data: -1 }).limit(1).next();
@@ -617,7 +635,8 @@ export async function enviarSelecionados(execId: string, chaves: string[]) {
   if (!exec) throw new Error('Prévia não encontrada. Gere uma nova prévia.');
   if (exec.hoje !== hojeBrasilia()) throw new Error('Esta prévia é de outro dia. Gere uma nova prévia antes de enviar.');
   const quero = new Set(chaves);
-  const alvo = exec.avisos.filter((a) => quero.has(a.chave) && (a.situacao === 'previa' || a.situacao === 'erro'));
+  const desat = new Set((await lerConfig()).desativados);
+  const alvo = exec.avisos.filter((a) => quero.has(a.chave) && !desat.has(a.quadroId) && (a.situacao === 'previa' || a.situacao === 'erro'));
   if (alvo.some((a) => !a.html || !a.statusCol)) throw new Error('Esta prévia foi gerada pela versão anterior do app. Gere uma nova prévia antes de enviar.');
 
   // Status atual dos itens (alguém pode ter concluído depois da prévia).
@@ -632,7 +651,7 @@ export async function enviarSelecionados(execId: string, chaves: string[]) {
   const enviados = await enviadosCol();
   let ok = 0, erros = 0, pulados = 0;
   for (const a of alvo) {
-    if (/^(conclu|cancel)/.test(norm(atual.get(a.itemId) ?? ''))) { a.situacao = 'resolvido'; pulados++; continue; }
+    if (/^(conclu|cancel)/.test(norm(atual.get(a.itemId) ?? '')) || SUSPENSA.test(norm(atual.get(a.itemId) ?? ''))) { a.situacao = 'resolvido'; pulados++; continue; }
     if (await enviados.findOne({ _id: a.chave })) { a.situacao = 'ja_enviado'; pulados++; continue; }
     try {
       const updateId = await postar(a);

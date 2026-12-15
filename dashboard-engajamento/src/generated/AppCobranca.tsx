@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Moon, Sun, RotateCw, Search, ChevronDown, ChevronRight, Check, X, ArrowUpRight, Send, AlertTriangle, Settings2, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { useMondayContext } from '@/context/MondayContextProvider';
-import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca, EditarComentario, GestoresCobranca } from './server/cobrancaPainel';
+import { EstadoCobranca, RodarCobranca, DefinirModoCobranca, EnviarCobranca, EditarComentario, GestoresCobranca, DefinirDesativados } from './server/cobrancaPainel';
 
 type Tipo = 'branco' | 'valor' | 'atraso' | 'dia' | 'vespera';
 type Situacao = 'previa' | 'enviado' | 'erro' | 'ja_enviado' | 'resolvido';
 type Aviso = { autor?: { id: string; nome: string; proprio: boolean }; gestor?: { id: string; nome: string }; editado?: boolean; chave: string; tipo: Tipo; etapa?: 'primeiro' | 'reforco'; projeto: string; quadroId: string; itemId: string; item: string; url: string; indicador: string; prazo: string | null; diasAtraso: number; pessoas: string[]; texto: string; situacao: Situacao; erro?: string };
 type Problema = { projeto: string; motivo: string; url?: string };
-type Exec = { _id: string; em: string; hoje: string; origem: string; modo: 'teste' | 'ativo'; pulado?: string; resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number }; avisos?: Aviso[]; problemas?: Problema[] };
+type Exec = { _id: string; em: string; hoje: string; origem: string; modo: 'teste' | 'ativo'; pulado?: string; resumo: { projetos: number; quadros: number; medicoes: number; avisos: Record<Tipo, number>; enviados: number; erros: number }; avisos?: Aviso[]; problemas?: Problema[]; quadrosLista?: { id: string; nome: string; situacao: 'analisado' | 'desativado' | 'fora' }[]; suspensas?: { projeto: string; quadroId: string; item: string; url: string; indicador: string; status: string; prazo: string | null }[] };
 type Job = { kind: string; status: 'rodando' | 'concluido' | 'erro'; startedAt: string; error?: string; result?: any } | null;
-type Config = { hora: number; reforcoDias: number; brancoDias: number; quadros: string[]; postador?: 'admin' | 'gestor' };
+type Config = { hora: number; reforcoDias: number; brancoDias: number; quadros: string[]; postador?: 'admin' | 'gestor'; desativados?: string[] };
 type GestorR = { id: string; nome: string; autorizadoEm: string | null };
 type EstadoR = { modo: 'teste' | 'ativo'; config: Config; hoje: string; autorizado: boolean; autorizadoPor: string | null; ultima: Exec | null; job: Job; historico: Exec[] };
 
@@ -67,6 +67,12 @@ color:var(--ink);background:var(--bg);min-height:100vh;font-feature-settings:"tn
 .cm-num{display:block;font-size:44px;font-weight:700;letter-spacing:-.03em;line-height:1;margin-top:14px;color:var(--c)}
 .cm-nome{display:block;margin-top:8px;font-size:14px;font-weight:600}
 .cm-dica{display:block;margin-top:2px;font-size:12px;color:var(--mut)}
+.cm-desat{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px;padding:10px 14px;border-radius:14px;background:var(--sf)}
+.cm-tag{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;padding:3px 6px 3px 10px;border-radius:999px;background:var(--sf2)}
+.cm-tag button{display:flex;border:0;background:none;color:var(--mut);cursor:pointer;padding:2px}
+.cm-seg{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:var(--sf)}
+.cm-seg button{border:0;background:none;color:var(--mut);font:inherit;font-size:13px;padding:6px 10px;border-radius:9px;cursor:pointer}
+.cm-seg button.on{background:var(--sf2);color:var(--tx, inherit);font-weight:600}
 .cm-meta{margin-top:14px;font-size:13px;color:var(--mut)}
 /* barra de envio */
 .cm-envio{position:sticky;top:0;z-index:20;margin:20px -8px 0;padding:10px 8px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px)}
@@ -225,6 +231,10 @@ export default function AppCobranca() {
   const [tipos, setTipos] = useState<Set<Tipo>>(new Set());
   const [quadros, setQuadros] = useState<Set<string>>(new Set());
   const [busca, setBusca] = useState('');
+  const [sitF, setSitF] = useState<'todos' | 'enviados' | 'nao'>('todos');
+  const [desatAberto, setDesatAberto] = useState(false);
+  const [buscaDesat, setBuscaDesat] = useState('');
+  const [verSusp, setVerSusp] = useState(false);
   const [buscaQ, setBuscaQ] = useState('');
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const [popAberto, setPopAberto] = useState(false);
@@ -272,7 +282,9 @@ export default function AppCobranca() {
   }, []);
 
   const ult = estado?.ultima ?? null;
-  const todos = ult?.avisos ?? [];
+  const desativados = useMemo(() => new Set(estado?.config.desativados ?? []), [estado]);
+  const todos = useMemo(() => (ult?.avisos ?? []).filter((a) => !desativados.has(a.quadroId)), [ult, desativados]);
+  const ehEnviado = (a: Aviso) => a.situacao === 'enviado' || a.situacao === 'ja_enviado';
   const deHoje = !!ult && ult.hoje === estado?.hoje;
   const ehEnviavel = (a: Aviso) => deHoje && (a.situacao === 'previa' || a.situacao === 'erro');
 
@@ -286,7 +298,8 @@ export default function AppCobranca() {
   const filtrados = useMemo(() => todos.filter((a) =>
     (!tipos.size || tipos.has(a.tipo)) &&
     (!quadros.size || quadros.has(a.quadroId)) &&
-    (!buscaQ || norm(`${a.projeto} ${a.item} ${a.indicador} ${a.pessoas.join(' ')}`).includes(buscaQ))), [todos, tipos, quadros, buscaQ]);
+    (sitF === 'todos' || (sitF === 'enviados') === ehEnviado(a)) &&
+    (!buscaQ || norm(`${a.projeto} ${a.item} ${a.indicador} ${a.pessoas.join(' ')}`).includes(buscaQ))), [todos, tipos, quadros, buscaQ, sitF]);
 
   const grupos = useMemo(() => {
     const m = new Map<string, Aviso[]>();
@@ -327,6 +340,10 @@ export default function AppCobranca() {
     if (!estado) return;
     setDlg({ modo: estado.modo, ...estado.config, quadros: estado.config.quadros ?? [], postador: estado.config.postador ?? 'admin' }); setGestores(null);
     setQuadrosTxt((estado.config.quadros ?? []).join('\n'));
+  }
+  async function mudarDesativados(ids: string[]) {
+    setErro('');
+    try { await DefinirDesativados({ data: { ids } }); await carregar(); } catch (e) { setErro((e as Error).message); }
   }
   async function salvarConfig() {
     if (!dlg) return;
@@ -373,6 +390,43 @@ export default function AppCobranca() {
         {rodando && <div className="cm-aviso">{estado?.job?.kind === 'cobranca-envio' ? 'Postando os comentários. A tela atualiza sozinha.' : 'Lendo os quadros dos projetos. Leva uns dois minutos e a tela atualiza sozinha.'}</div>}
         {estado?.job?.status === 'erro' && <div className="cm-aviso erro"><AlertTriangle size={16} />A última execução falhou: {estado.job.error}</div>}
 
+        {estado && (() => {
+          const nomes = new Map((ult?.quadrosLista ?? []).map((q) => [q.id, q.nome] as const));
+          for (const a of ult?.avisos ?? []) if (!nomes.has(a.quadroId)) nomes.set(a.quadroId, a.projeto);
+          const ativos = [...nomes.entries()].filter(([id]) => !desativados.has(id) && (ult?.quadrosLista ?? []).find((q) => q.id === id)?.situacao !== 'fora').sort((a, b) => a[1].localeCompare(b[1]));
+          const qd = norm(buscaDesat);
+          return (
+            <div className="cm-desat">
+              <span className="cm-mini" style={{ color: 'var(--mut)' }}>Quadros fora da análise:</span>
+              {desativados.size ? [...desativados].map((id) => (
+                <span key={id} className="cm-tag">{nomes.get(id) ?? `Quadro ${id}`}
+                  <button onClick={() => mudarDesativados([...desativados].filter((x) => x !== id))} title="Reativar este quadro" aria-label="Reativar"><X size={12} /></button>
+                </span>
+              )) : <span className="cm-mini" style={{ color: 'var(--mut)' }}>nenhum</span>}
+              <div className="cm-pop">
+                <button className="cm-btn2" style={{ height: 30, fontSize: 12.5 }} onClick={() => setDesatAberto((x) => !x)} aria-expanded={desatAberto}>Desativar quadros<ChevronDown size={14} /></button>
+                {desatAberto && (
+                  <div className="cm-pop-p">
+                    <header>
+                      <label className="cm-busca" style={{ height: 34, background: 'var(--sf2)' }}><Search size={14} />
+                        <input autoFocus value={buscaDesat} onChange={(e) => setBuscaDesat(e.target.value)} placeholder="Filtrar quadros" />
+                      </label>
+                      <button className="cm-mini" onClick={() => setDesatAberto(false)}>Fechar</button>
+                    </header>
+                    <ul>
+                      {!ativos.length && <li className="cm-mini" style={{ padding: 10 }}>Gere uma prévia para listar os quadros.</li>}
+                      {ativos.filter(([, n]) => !qd || norm(n).includes(qd)).map(([id, n]) => (
+                        <li key={id}><button onClick={() => mudarDesativados([...desativados, id])}><span style={{ flex: 1 }}>{n}</span><span className="cm-mini">desativar</span></button></li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+              <span className="cm-mini" style={{ color: 'var(--mut)' }}>Quadros com Desativado, Teste ou Old no nome já ficam fora.</span>
+            </div>
+          );
+        })()}
+
         <div className="cm-regua" role="group" aria-label="Filtrar por situação do prazo">
           {[TIPOS.slice(0, 2), TIPOS.slice(2)].map((bloco, bi) => (
             <div key={bi} style={{ display: 'contents' }}>
@@ -416,6 +470,11 @@ export default function AppCobranca() {
               <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar projeto, item, indicador ou pessoa" />
               {busca && <button onClick={() => setBusca('')} aria-label="Limpar busca"><X size={14} /></button>}
             </label>
+            <div className="cm-seg" role="group" aria-label="Filtrar por envio">
+              {([['todos', 'Todos'], ['nao', 'Não enviados'], ['enviados', 'Enviados']] as const).map(([k, n]) => (
+                <button key={k} className={sitF === k ? 'on' : ''} onClick={() => setSitF(k)} aria-pressed={sitF === k}>{n} <span className="cm-mini">{k === 'todos' ? todos.length : todos.filter((a) => (k === 'enviados') === ehEnviado(a)).length}</span></button>
+              ))}
+            </div>
             <div className="cm-pop" ref={popRef}>
               <button className="cm-btn2" onClick={() => setPopAberto((x) => !x)} aria-expanded={popAberto}>
                 {quadros.size ? `${quadros.size} quadro(s)` : 'Todos os quadros'}<ChevronDown size={15} />
@@ -453,8 +512,8 @@ export default function AppCobranca() {
           </div>
         )}
 
-        {ult && (tipos.size > 0 || quadros.size > 0 || buscaQ) && (
-          <p className="cm-meta">{filtrados.length} de {todos.length} comentários exibidos. <button className="cm-mini" style={{ textDecoration: 'underline' }} onClick={() => { setTipos(new Set()); setQuadros(new Set()); setBusca(''); }}>Mostrar todos</button></p>
+        {ult && (tipos.size > 0 || quadros.size > 0 || buscaQ || sitF !== 'todos') && (
+          <p className="cm-meta">{filtrados.length} de {todos.length} comentários exibidos. <button className="cm-mini" style={{ textDecoration: 'underline' }} onClick={() => { setTipos(new Set()); setQuadros(new Set()); setBusca(''); setSitF('todos'); }}>Mostrar todos</button></p>
         )}
 
         {!ult && !carregando && <div className="cm-vazio">Ainda não há prévia. Clique em Gerar prévia para verificar os quadros.</div>}
@@ -486,6 +545,28 @@ export default function AppCobranca() {
             </section>
           );
         })}
+
+        {(ult?.suspensas ?? []).filter((x) => !desativados.has(x.quadroId)).length > 0 && (() => {
+          const l = ult!.suspensas!.filter((x) => !desativados.has(x.quadroId));
+          return (
+            <section className="cm-sec">
+              <button onClick={() => setVerSusp((x) => !x)}>
+                <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--mut)', display: 'inline-block' }} />{l.length} medições paradas ou despriorizadas (sem cobrança)</span>
+                <ChevronDown size={16} style={{ transform: verSusp ? 'rotate(180deg)' : undefined }} />
+              </button>
+              {verSusp && (
+                <ul>
+                  {l.map((x, i) => (
+                    <li key={i}>
+                      <span><b style={{ fontWeight: 600 }}>{x.projeto}</b><span style={{ color: 'var(--mut)' }}>: {x.indicador || x.item} ({x.status}{x.prazo ? `, prazo ${x.prazo.split('-').reverse().join('/')}` : ''})</span></span>
+                      <a href={x.url} target="_blank" rel="noreferrer" style={{ color: 'var(--mut)' }}><ArrowUpRight size={15} /></a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          );
+        })()}
 
         {(ult?.problemas?.length ?? 0) > 0 && (
           <section className="cm-sec">
