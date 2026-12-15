@@ -56,6 +56,7 @@ Código: src/generated/server/cobranca.ts (rotina), cobrancaPainel.ts (funções
 - Coleções: cob_config, cob_execucoes (últimas 30), cob_avisos_enviados, cob_envios.
 - Gestor (14/12/2026): o Gestor (Manual) do Quadro de Encaminhamentos aparece ao lado de cada projeto (aviso.gestor). Com postador = gestor, a autorização dele é conferida na hora do envio (não na prévia); tokenGestor não guarda ausência em cache. OAuth: redirect sempre pelo live1 (único cadastrado) e state por pessoa (state:<id>).
 - Quem pode enviar, editar e configurar: admins da conta, membros da equipe Monitoramento (team 1359403, lida com MONDAY_API_TOKEN porque o OAuth não tem teams:read) e, como reserva, proprietários e inscritos do quadro Portfólio de Projetos e Medições (18440224008).
+- Gestores fora (GESTORES_FORA em cobranca.ts): Tullio Monteiro Prota (80322999) desde 15/12/2026; projetos dele saem pelo Admin.
 - 15/12/2026: Status Medição Parado/Despriorizado não gera comentário (lista à parte, exec.suspensas; também pulado no envio). Quadros com Desativado, Teste ou Old no nome (quadro ou projeto) ficam fora. Quadros desativados pela tela ficam em cob_config.desativados (DefinirDesativados), saem da prévia, da tela e do envio. Filtro Todos / Não enviados / Enviados na lista.
 - Assinatura "Atenciosamente, Coordenação de Monitoramento" só sai quando o comentário é postado pelo Admin; no nome do gestor ela é removida (semAssinatura).
 

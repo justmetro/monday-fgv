@@ -393,7 +393,7 @@ export default function AppCobranca() {
         {estado && (() => {
           const nomes = new Map((ult?.quadrosLista ?? []).map((q) => [q.id, q.nome] as const));
           for (const a of ult?.avisos ?? []) if (!nomes.has(a.quadroId)) nomes.set(a.quadroId, a.projeto);
-          const ativos = [...nomes.entries()].filter(([id]) => !desativados.has(id) && (ult?.quadrosLista ?? []).find((q) => q.id === id)?.situacao !== 'fora').sort((a, b) => a[1].localeCompare(b[1]));
+          const ativos = [...nomes.entries()].filter(([id, n]) => !desativados.has(id) && !/desativad|\bteste\b|\bold\b/i.test(n) && (ult?.quadrosLista ?? []).find((q) => q.id === id)?.situacao !== 'fora').sort((a, b) => a[1].localeCompare(b[1]));
           const qd = norm(buscaDesat);
           return (
             <div className="cm-desat">

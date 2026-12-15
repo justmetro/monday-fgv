@@ -40,6 +40,8 @@ export interface Execucao {
 }
 
 const SUSPENSA = /^(parad|desprioriz)/;
+/** Pessoas que não são mais gestoras de projeto (projetos delas saem pelo Admin). 80322999 = Tullio Monteiro Prota (15/12/2026). */
+const GESTORES_FORA = ['80322999'];
 const FORA = /desativad|\bteste\b|\bold\b/i;
 
 // ---------- justificativa ----------
@@ -336,9 +338,10 @@ export async function lerGestores(tk?: string): Promise<{ porCodigo: Map<string,
   let page = (await q<any>(`query { boards(ids: [${ENCAMINHAMENTOS}]) { items_page(limit: 500, query_params: { rules: [{ column_id: "${E_GESTOR}", compare_value: [], operator: is_not_empty }] }) { ${campos} } } }`))?.boards?.[0]?.items_page;
   const tratar = (it: any) => {
     const cv = Object.fromEntries((it.column_values ?? []).map((c: any) => [c.id, c]));
-    const p = (cv[E_GESTOR]?.persons_and_teams ?? []).find((x: any) => x.kind === 'person');
+    const p = (cv[E_GESTOR]?.persons_and_teams ?? []).find((x: any) => x.kind === 'person' && !GESTORES_FORA.includes(String(x.id)));
     if (!p) return;
-    const g = { id: String(p.id), nome: String(cv[E_GESTOR]?.text ?? '').split(',')[0].trim() };
+    const pessoasG = (cv[E_GESTOR]?.persons_and_teams ?? []).filter((x: any) => x.kind === 'person');
+    const g = { id: String(p.id), nome: (String(cv[E_GESTOR]?.text ?? '').split(',')[pessoasG.indexOf(p)] ?? '').trim() };
     lista.set(g.id, g);
     const cod = codigoDe(it.name);
     if (cod && !porCodigo.has(cod)) porCodigo.set(cod, g);
