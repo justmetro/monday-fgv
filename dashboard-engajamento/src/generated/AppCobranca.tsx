@@ -524,7 +524,7 @@ export default function AppCobranca() {
           <div className="cm-acoes">
             {estado && (
               <button className={`cm-modo ${ativo ? 'ativo' : ''}`} onClick={abrirConfig} title="Modo, horário e intervalos (admins e equipe Monitoramento)">
-                <i />{ativo ? `Envio automático às ${estado.config.hora}h` : 'Envio manual'}<Settings2 size={14} style={{ color: 'var(--mut)' }} />
+                <i />{ativo ? `Envio automático às ${estado.config.hora}h` : 'Envio manual · prévia às 8h'}<Settings2 size={14} style={{ color: 'var(--mut)' }} />
               </button>
             )}
             <button className="cm-ic" onClick={carregar} title="Atualizar"><RotateCw size={16} className={carregando ? 'cm-girar' : ''} /></button>
