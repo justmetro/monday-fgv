@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@lib/utils';
-import { type Projeto, codigoDe, tituloDe, gerenteDe, fmtInt, fmtBRLCompact, fmtDate } from '@generated/lib/format';
+import { type Projeto, codigoDe, tituloDe, gerenteDe, fmtInt, fmtBRLCompact, fmtDate, toDate } from '@generated/lib/format';
 import { etapasDe, type Etapa } from '@generated/lib/farol';
 import { isInativo } from '@generated/lib/board-options';
 import { parDe, semOrcamentoEm, foraDoTotalPorStatus } from '@generated/lib/finance';
@@ -12,7 +12,16 @@ import { useAbrirProjeto } from '@generated/components/AbrirProjeto';
 
 export interface ListaDrill { titulo: string; subtitulo: string; projetos: Projeto[] }
 
-type Filtro = 'acao' | 'atrasados' | 'vence' | 'todos' | 'semOrc' | 'concluidosFora';
+type Filtro = 'acao' | 'atrasados' | 'vence' | 'todos' | 'semOrc' | 'concluidosFora' | 'semData';
+
+/** Status que encerram o planejamento: sem data de conclusão, viram pendência de cadastro e não de prazo. */
+const ENCERRADOS = new Set(['Instrumento concluído', 'Finalizado (Plan + SGI)']);
+
+/** Prazo anterior ao Início Planejamento: quase sempre erro de digitação no 02.01. */
+export function prazoAntesDoInicio(p: Projeto, prazo: Date | null): boolean {
+  const ini = toDate(p.incioPlanejamento);
+  return !!(ini && prazo && prazo.getTime() < ini.getTime());
+}
 
 interface Linha { p: Projeto; plan: Etapa }
 
@@ -48,6 +57,7 @@ export function Destaques({ items, status, medianaDias, ativos, finalizados, abr
   const d = useMemo(() => {
     const abertos: Linha[] = [];
     const concluidosFora: Linha[] = [];
+    const semData: Linha[] = [];
     const semOrc: Projeto[] = [];
     let saldo = 0;
     for (const p of items) {
@@ -55,6 +65,7 @@ export function Destaques({ items, status, medianaDias, ativos, finalizados, abr
       const plan = etapasDe(p)[0];
       // Etapa já concluída (mesmo fora do prazo) não é pendência: vai para o histórico.
       if (plan.conclusao) { if (plan.farol === 'atrasado') concluidosFora.push({ p, plan }); }
+      else if (ENCERRADOS.has(p.statusPlanejamento ?? '')) semData.push({ p, plan });
       else if (plan.farol === 'atrasado' || plan.farol === 'vence' || plan.farol === 'aberto') abertos.push({ p, plan });
       if (!foraDoTotalPorStatus(p)) {
         if (semOrcamentoEm(p, 'total')) semOrc.push(p);
@@ -67,13 +78,14 @@ export function Destaques({ items, status, medianaDias, ativos, finalizados, abr
     const semOrcSet = new Set(semOrc);
     const semOrcLinhas = abertos.filter((l) => semOrcSet.has(l.p));
     concluidosFora.sort((a, b) => (b.plan.conclusao?.getTime?.() ?? 0) - (a.plan.conclusao?.getTime?.() ?? 0));
-    return { abertos, acao: [...atrasados, ...vence], atrasados, vence, semOrc, semOrcLinhas, concluidosFora, saldo };
+    return { abertos, acao: [...atrasados, ...vence], atrasados, vence, semOrc, semOrcLinhas, concluidosFora, semData, saldo };
   }, [items]);
 
   const listas: Record<Filtro, { linhas: Linha[]; titulo: string; total: number }> = {
     acao: { linhas: d.acao, titulo: 'Próximos prazos', total: d.acao.length },
     todos: { linhas: d.abertos, titulo: 'Prazos em aberto', total: d.abertos.length },
     concluidosFora: { linhas: d.concluidosFora, titulo: 'Concluídos fora do prazo', total: d.concluidosFora.length },
+    semData: { linhas: d.semData, titulo: 'Concluídos sem data de conclusão', total: d.semData.length },
     atrasados: { linhas: d.atrasados, titulo: 'Planejamento atrasado', total: d.atrasados.length },
     vence: { linhas: d.vence, titulo: 'Vencem em até 7 dias', total: d.vence.length },
     semOrc: { linhas: d.semOrcLinhas, titulo: 'Sem orçamento', total: d.semOrc.length },
@@ -90,6 +102,7 @@ export function Destaques({ items, status, medianaDias, ativos, finalizados, abr
     { id: 'todos', label: 'Todos em aberto', n: d.abertos.length, dot: 'bg-primary' },
     { id: 'semOrc', label: 'Sem orçamento', n: d.semOrc.length, dot: 'bg-[hsl(var(--neutral-status))]' },
     { id: 'concluidosFora', label: 'Histórico: concluídos fora do prazo', n: d.concluidosFora.length, dot: 'bg-[hsl(var(--fg-subtle))]' },
+    ...(d.semData.length ? [{ id: 'semData' as Filtro, label: 'Sem data de conclusão', n: d.semData.length, dot: 'bg-[hsl(var(--warning))]' }] : []),
   ];
 
   return (
@@ -194,7 +207,8 @@ export function Destaques({ items, status, medianaDias, ativos, finalizados, abr
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-0.5">
                         <span className="tnum text-[15px] font-semibold text-foreground">{fmtDate(plan.prazo)}</span>
-                        <span className="text-[13px]" style={{ color: cor }}>{plan.detalhe}</span>
+                        <span className="text-[13px]" style={{ color: filtro === 'semData' ? 'hsl(var(--warning))' : cor }}>{filtro === 'semData' ? 'preencher Conclusão do Planejamento' : plan.detalhe}</span>
+                        {prazoAntesDoInicio(p, plan.prazo) && <span className="rounded-[var(--radius-sm)] bg-[hsl(var(--warning)/0.15)] px-1.5 text-[11px] text-[hsl(var(--warning))]" title="O prazo é anterior ao Início Planejamento. Confira a data no 02.01.">prazo antes do início</span>}
                       </span>
                       <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     </span>

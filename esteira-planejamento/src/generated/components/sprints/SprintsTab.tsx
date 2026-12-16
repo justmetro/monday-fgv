@@ -29,7 +29,7 @@ function situacaoDe(p: Projeto, s: CamposSprint | null, hoje: string): Linha['si
   return CONCLUIDOS.has(p.statusPlanejamento ?? '') ? 'passada' : 'vencida';
 }
 
-const REGRA = 'Base: projetos da esteira do 02.01 com os filtros do topo. Status, prioridade, ponto focal e gerente vêm do 02.01 em tempo real. Sprint início, sprint fim, especialista e observação são da planilha Esteira de Planejamento e Replanejamento e ficam só no app (o 02.01 não é alterado). Sprint = semana de segunda a sexta; a Sprint 01 começa na primeira segunda-feira do ano. "Sprint vencida" = sprint fim já passou e o Status Planejamento não é Instrumento concluído nem Finalizado.';
+const REGRA = 'Base: projetos da esteira do 02.01 com os filtros do topo (Temp. 30–45 e 45–60 só entram pelo Recorte). Status, prioridade, ponto focal e gerente vêm do 02.01 em tempo real. Sprint início, sprint fim, especialista e observação são da planilha Esteira de Planejamento e Replanejamento e ficam só no app (o 02.01 não é alterado). Sprint = semana de segunda a sexta; a Sprint 01 começa na primeira segunda-feira do ano. "Sprint vencida" = sprint fim já passou e o Status Planejamento não é Instrumento concluído nem Finalizado.';
 
 export function SprintsTab({ items, base }: { items: Projeto[]; base: Projeto[] }) {
   const sp = useSprints(true);
@@ -68,6 +68,12 @@ export function SprintsTab({ items, base }: { items: Projeto[]; base: Projeto[] 
     return chaves.map((c) => ({ nome: c, linhas: (m.get(c) ?? []).sort((x, y) => (x.s?.sprintInicio || '9').localeCompare(y.s?.sprintInicio || '9') || tituloDe(x.p).localeCompare(tituloDe(y.p), 'pt-BR')) }));
   }, [linhas, agrupar]);
 
+  const ultima = useMemo(() => {
+    let u: { em: string; autor: string } | null = null;
+    for (const d of sp.porItem.values()) if (d.em && (!u || d.em > u.em)) u = { em: d.em, autor: d.autor };
+    return u;
+  }, [sp.porItem]);
+
   const colunas = useMemo(() => Array.from({ length: janela }, (_, i) => somarSprints(hoje, i - 2)), [hoje, janela]);
 
   if (!items.length) return <EmptyState title="Nenhum projeto no escopo atual" hint="Ajuste os filtros do topo." />;
@@ -85,6 +91,11 @@ export function SprintsTab({ items, base }: { items: Projeto[]; base: Projeto[] 
         <h2 className="text-base font-semibold text-foreground">Alocação por sprint</h2>
         <InfoDica texto={REGRA} />
         <span className="text-xs text-muted-foreground">{sprint(hoje).rotulo}</span>
+        {!sp.loading && (
+          <span className={cn('text-xs', ultima ? 'text-[hsl(var(--fg-subtle))]' : 'text-[hsl(var(--warning))]')}>
+            · {ultima ? `dados da planilha atualizados em ${new Date(ultima.em).toLocaleDateString('pt-BR')} às ${new Date(ultima.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${ultima.autor ? ` por ${ultima.autor.split(' ')[0]}` : ''}` : 'planilha ainda não importada'}
+          </span>
+        )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Select value={agrupar} onValueChange={(v) => setAgrupar(v as Agrupar)}>
             <SelectTrigger aria-label="Agrupar por" className="h-11 w-40 text-xs md:h-8"><SelectValue /></SelectTrigger>

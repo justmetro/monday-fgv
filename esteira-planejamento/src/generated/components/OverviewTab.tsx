@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FileBarChart } from 'lucide-react';
 const RelatorioMensal = lazy(() => import('@generated/components/indicadores/RelatorioMensal').then((m) => ({ default: m.RelatorioMensal })));
 import { AbrirFechando } from '@generated/components/AbrirProjeto';
@@ -21,12 +21,13 @@ import { NumberTicker } from '@generated/components/fx/NumberTicker';
 import { Destaques, type ListaDrill } from '@generated/components/overview/Destaques';
 
 /** Título de bloco da Visão geral (separa a foto atual do histórico). */
-function Bloco({ titulo, sub, dica }: { titulo: string; sub: string; dica: string }) {
+function Bloco({ titulo, sub, dica, children }: { titulo: string; sub: string; dica: string; children?: ReactNode }) {
   return (
-    <div className="flex items-baseline gap-2 pt-1">
+    <div className="flex flex-wrap items-center gap-2 pt-1">
       <h2 className="text-[17px] font-bold tracking-[-0.015em] text-foreground">{titulo}</h2>
       <span className="text-[13px] text-muted-foreground">{sub}</span>
-      <InfoDica texto={dica} className="self-center" />
+      <InfoDica texto={dica} />
+      {children && <div className="ml-auto flex flex-wrap items-center gap-2">{children}</div>}
     </div>
   );
 }
@@ -161,19 +162,18 @@ export function OverviewTab({ items: todos, concluidos, mostrar, opcoesStatus, s
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-        <SemEixoUf items={items} />
-        <button type="button" onClick={() => setRelatorio(true)}
-          className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-[hsl(var(--primary)/0.88)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-8">
-          <FileBarChart className="size-4" aria-hidden /> Relatório do mês
-        </button>
-      </div>
       {relatorio && (
         <Suspense fallback={null}>
           <RelatorioMensal items={concluidos} periodo={periodo} onClose={() => setRelatorio(false)} />
         </Suspense>
       )}
-      <Bloco titulo="Operação atual" sub="agora" dica="Foto do momento: projetos da esteira com os filtros do topo, prazos em aberto e gargalos por status. Não depende do período escolhido no topo." />
+      <Bloco titulo="Operação atual" sub="agora" dica="Foto do momento: projetos da esteira com os filtros do topo, prazos em aberto e gargalos por status. Não depende do período escolhido no topo.">
+        <SemEixoUf items={items} />
+        <button type="button" onClick={() => setRelatorio(true)}
+          className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-[hsl(var(--primary)/0.88)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-8">
+          <FileBarChart className="size-4" aria-hidden /> Relatório do mês
+        </button>
+      </Bloco>
       <Destaques items={items} status={s.status}
         medianaDias={tempo.mediana === null ? '—' : fmtDias1(tempo.mediana)}
         ativos={s.composicao.ativos} finalizados={s.composicao.finalizados}

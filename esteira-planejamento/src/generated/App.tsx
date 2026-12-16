@@ -333,7 +333,7 @@ export default function App() {
             {aba === 'prazos' && <PrazosTab items={itemsPrazos} esteira={itemsFuturo} concluidos={concluidos} onOpen={setAberto} />}
             {aba === 'financeiro' && <FinanceiroTab items={itemsFin} resAcum={resAcum} onOpen={setAberto} />}
             {aba === 'sgi' && <StatusSgiTab items={itemsSgi} opcoes={(edicao.res?.opts.statusSgi ?? OPT.statusSgi).filter((o) => o !== 'Despriorizado')} onOpen={setAberto} salvar={salvar} />}
-            {aba === 'sprints' && <SprintsTab items={items} base={baseBruta} />}
+            {aba === 'sprints' && <SprintsTab items={itemsFuturo} base={baseBruta} />}
             {aba === 'alocacao' && (
               <AlocacaoTab base={baseBruta} mapaState={mapaGerentes} sub={sub} setSub={(s: Sub) => comTransicao(() => navigate({ search: (prev) => ({ aba: 'alocacao', sub: s, per: prev.per }) }))}
                 onItem={onItem} recarregarBase={atualizar} onContagem={setContagemAloc} periodo={periodo} eixoOpts={edicao.res?.opts.eixo ?? OPT.eixo} ddGerenteOpts={edicao.res?.opts.gerente1 ?? OPT.gerente1} />
