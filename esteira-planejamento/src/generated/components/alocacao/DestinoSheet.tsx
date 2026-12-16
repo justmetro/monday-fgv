@@ -10,6 +10,7 @@ import { Comentario } from '@generated/components/alocacao/comentario';
 import { type AlocCtx, TempSel, ComplexSel } from '@generated/components/alocacao/ctx';
 import { DestinoGerentes, ExperienciaProjetados } from '@generated/components/alocacao/DestinoGerentes';
 import { DesativarProjeto } from '@generated/components/alocacao/selecao';
+import { PfDestino } from '@generated/components/alocacao/PfDestino';
 import { AbrirFechando, useAbrirProjeto } from '@generated/components/AbrirProjeto';
 
 function Fato({ k, children }: { k: ReactNode; children: ReactNode }) {
@@ -103,6 +104,11 @@ export function DestinoSheet({ ctx, id, onClose }: { ctx: AlocCtx; id: string | 
               <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Gerente projetado</h3>
               <DestinoGerentes ctx={ctx} d={d} />
               <ExperienciaProjetados ctx={ctx} d={d} />
+            </section>
+
+            <section className="border-t border-border px-5 py-4">
+              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Ponto focal</h3>
+              <PfDestino ctx={ctx} p={d.p} />
             </section>
 
             <section className="border-t border-border px-5 py-4">

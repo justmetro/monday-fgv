@@ -19,17 +19,19 @@ import { BotaoDesativar, ToggleDesativados, ListaDesativados } from '@generated/
 import { RegraCapacidadePainel } from '@generated/components/alocacao/RegraCapacidadePainel';
 import type { useRegraCapacidade } from '@generated/hooks/useRegraCapacidade';
 
-type Col = 'capacidade' | 'eixos' | 'ativos' | 'termino' | 'comentario';
+type Col = 'capacidade' | 'eixos' | 'ativos' | 'projetado' | 'termino' | 'comentario';
 const COLS: { k: Col; label: string }[] = [
   { k: 'capacidade', label: 'Capacidade' }, { k: 'eixos', label: 'Eixos' }, { k: 'ativos', label: 'Projetos ativos' },
+  { k: 'projetado', label: 'Depois das mudanças' },
   { k: 'termino', label: 'Término mais próximo' }, { k: 'comentario', label: 'Comentário' },
 ];
-type SortKey = 'nome' | 'capacidade' | 'eixos' | 'ativos' | 'termino' | 'comentario';
+type SortKey = 'nome' | 'capacidade' | 'eixos' | 'ativos' | 'projetado' | 'termino' | 'comentario';
 const valor: Record<SortKey, (g: GerenteAloc) => string | number> = {
   nome: (g) => g.g.nome,
   capacidade: (g) => CAPS.indexOf(g.cap.valor),
   eixos: (g) => g.eixos.valor.length,
   ativos: (g) => g.ativos.length,
+  projetado: (g) => g.projetado - g.ativos.length,
   termino: (g) => g.termino?.getTime() ?? Number.MAX_SAFE_INTEGER,
   comentario: (g) => g.comentario?.data.texto ?? '\uffff',
 };
@@ -99,6 +101,7 @@ export function SubDisponibilidade({ ctx, regraState }: { ctx: AlocCtx; regraSta
                   {ver('capacidade') && <Th k="capacidade" label="Capacidade" sort={sort} setSort={setSort} />}
                   {ver('eixos') && <Th k="eixos" label="Eixos" sort={sort} setSort={setSort} />}
                   {ver('ativos') && <Th k="ativos" label="Projetos ativos" sort={sort} setSort={setSort} />}
+                  {ver('projetado') && <Th k="projetado" label="Depois das mudanças" sort={sort} setSort={setSort} />}
                   {ver('termino') && <Th k="termino" label="Término mais próximo" sort={sort} setSort={setSort} />}
                   {ver('comentario') && <Th k="comentario" label="Comentário" sort={sort} setSort={setSort} />}
                   <th scope="col" className={thCls}><span className="sr-only">Ações</span></th>
@@ -111,6 +114,7 @@ export function SubDisponibilidade({ ctx, regraState }: { ctx: AlocCtx; regraSta
                     {ver('capacidade') && <td className="px-3 py-2 text-xs text-muted-foreground">—</td>}
                     {ver('eixos') && <td className="px-3 py-2 text-xs text-muted-foreground">—</td>}
                     {ver('ativos') && <td className="tnum px-3 py-2 text-[13px] text-foreground">{nNovo} projeto(s) com novo gerente</td>}
+                    {ver('projetado') && <td className="px-3 py-2 text-muted-foreground">—</td>}
                     {ver('termino') && <td className="px-3 py-2 text-muted-foreground">—</td>}
                     {ver('comentario') && <td className="px-3 py-2 text-muted-foreground"><span aria-hidden="true">—</span><span className="sr-only">Sem comentário</span></td>}
                     <td className="px-3 py-2"><span className="sr-only">Sem ações</span></td>
@@ -133,6 +137,7 @@ export function SubDisponibilidade({ ctx, regraState }: { ctx: AlocCtx; regraSta
                       </td>
                     )}
                     {ver('ativos') && <td className="px-3 py-2"><AtivosPop g={g} /></td>}
+                    {ver('projetado') && <td className="px-3 py-2"><Projetado g={g} /></td>}
                     {ver('termino') && <td className="tnum whitespace-nowrap px-3 py-2 text-muted-foreground">{fmtDate(g.termino)}</td>}
                     {ver('comentario') && (
                       <td className="w-56 px-3 py-2">
@@ -149,6 +154,25 @@ export function SubDisponibilidade({ ctx, regraState }: { ctx: AlocCtx; regraSta
       </Secao>
       {verDesativados && <ListaDesativados ctx={ctx} />}
     </div>
+  );
+}
+
+/** Carga depois das trocas, mudanças de gestão e projeções pendentes (nada disso está no 02.01 ainda). */
+function Projetado({ g }: { g: GerenteAloc }) {
+  if (!g.saidas.length && !g.entradas) return <span className="text-xs text-[hsl(var(--fg-subtle))]">sem mudança</span>;
+  const titulo = [
+    g.saidas.length ? `Deixa: ${g.saidas.map((a) => a.p.name).join('; ')}` : '',
+    g.entradas ? `Recebe ${g.entradas} projeto(s) projetado(s)` : '',
+  ].filter(Boolean).join(' · ');
+  return (
+    <span className="flex flex-col gap-0.5 text-[12px]" title={titulo}>
+      <span className="tnum text-foreground">{g.ativos.length} → <strong>{g.projetado}</strong></span>
+      <span className="flex flex-wrap gap-1.5 text-muted-foreground">
+        {g.saidas.length > 0 && <span className="text-[hsl(var(--success))]">−{g.saidas.length} vaga{g.saidas.length === 1 ? '' : 's'}</span>}
+        {g.entradas > 0 && <span className="text-[hsl(var(--warning))]">+{g.entradas}</span>}
+        {g.capProjetada !== g.cap.valor && <span>· {CAP_CURTO[g.capProjetada]}</span>}
+      </span>
+    </span>
   );
 }
 

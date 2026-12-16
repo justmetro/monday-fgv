@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { db } from '@vibe/db/server';
 import {
-  alocAjustes, alocComentarios, alocProjecoes, alocHistorico, alocImportPendentes, alocRegraCapacidade, AJUSTE_LABEL, type AlocAjuste,
+  alocAjustes, alocComentarios, alocProjecoes, alocHistorico, alocImportPendentes, alocRegraCapacidade, alocPfProjecoes, AJUSTE_LABEL, type AlocAjuste,
 } from '@generated/models';
 import { autoria, Registro } from '@generated/server/acoes.server';
 import { obterBase } from '@generated/server/base-dados';
@@ -10,7 +10,7 @@ import { obterBase } from '@generated/server/base-dados';
 const id = z.string().min(1).max(64);
 const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const diaOuVazio = z.union([dia, z.literal('')]);
-const TIPOS_AJUSTE = ['temperatura', 'complexidade', 'capacidade', 'eixos', 'desativado'] as const;
+const TIPOS_AJUSTE = ['temperatura', 'complexidade', 'capacidade', 'eixos', 'desativado', 'capacidade_pf'] as const;
 /** Readable labels sent by the client for the action log (description + target names). */
 const rot = z.object({
   descricao: z.string().max(600).optional(),
@@ -47,12 +47,13 @@ async function lerNucleo() {
 export const getAlocacao = createServerFn({ method: 'GET' })
   .validator(z.object({}).optional())
   .handler(async () => {
-    const [nucleo, historico, importPendentes] = await Promise.all([
+    const [nucleo, historico, importPendentes, pfProjecoes] = await Promise.all([
       lerNucleo(),
       todos(db.collection(alocHistorico).limit(1000)),
       todos(db.collection(alocImportPendentes).limit(1000)),
+      todos(db.collection(alocPfProjecoes).limit(1000)),
     ]);
-    return { ...nucleo, historico, importPendentes };
+    return { ...nucleo, historico, importPendentes, pfProjecoes };
   });
 
 // ---------- Ajustes ----------
@@ -243,6 +244,52 @@ export const statusProjecoes = createServerFn({ method: 'POST' })
     const gerentes = [...new Set(docs.map((d) => d.data.gerenteNome || 'CDPE'))].join(', ');
     const desc = data.status === 'Validada' ? `Validada: ${projetos} → ${gerentes}` : `Status voltou a Pendente: ${projetos} (${gerentes})`;
     return { atualizados: docs.length, acao: await reg.salvar(data.status === 'Validada' ? 'validar' : 'desfazer_status', desc) };
+  });
+
+// ---------- Projeções de ponto focal (só no app até a Validação) ----------
+const pfInput = z.object({
+  projetoId: id,
+  projetoNome: z.string().max(300),
+  pessoaId: z.string().regex(/^\d{1,20}$/),
+  pessoaNome: z.string().min(1).max(200),
+  modo: z.enum(['adicionar', 'trocar']),
+});
+
+export const adicionarProjecaoPf = createServerFn({ method: 'POST' })
+  .validator((d: unknown) => pfInput.parse(d))
+  .handler(async ({ data }) => {
+    const reg = new Registro(await autoria());
+    const col = db.collection(alocPfProjecoes);
+    const alvo = `${data.projetoNome} → ${data.pessoaNome}`;
+    // Um ponto focal pendente por projeto: a nova projeção substitui a anterior.
+    const antigas = (await col.where('projetoId', '==', data.projetoId).get()).filter((e) => e.data.status === 'Pendente');
+    const doc = await reg.add(alocPfProjecoes, { ...data, status: 'Pendente', ...reg.a, validadoPor: '', validadoEm: '' }, alvo);
+    await Promise.all(antigas.map((e) => reg.remove(alocPfProjecoes, e.id, `${e.data.projetoNome} → ${e.data.pessoaNome}`, e.data)));
+    const desc = `Ponto focal (${data.modo === 'trocar' ? 'troca' : 'adicionar'}): ${alvo}${antigas.length ? ` (antes: ${antigas.map((e) => e.data.pessoaNome).join(', ')})` : ''}`;
+    return { doc, acao: await reg.salvar('projetar_pf', desc) };
+  });
+
+export const removerProjecaoPf = createServerFn({ method: 'POST' })
+  .validator((d: unknown) => z.object({ id }).parse(d))
+  .handler(async ({ data }) => {
+    const reg = new Registro(await autoria());
+    const doc = await db.collection(alocPfProjecoes).doc(data.id).get();
+    if (!doc) return { acao: null };
+    const alvo = `${doc.data.projetoNome} → ${doc.data.pessoaNome}`;
+    await reg.remove(alocPfProjecoes, doc.id, alvo, doc.data);
+    return { acao: await reg.salvar('remover_projecao_pf', `Projeção de ponto focal removida: ${alvo}`) };
+  });
+
+export const statusProjecoesPf = createServerFn({ method: 'POST' })
+  .validator((d: unknown) => z.object({ ids: z.array(id).min(1).max(50), status: z.enum(['Pendente', 'Validada']) }).parse(d))
+  .handler(async ({ data }) => {
+    const reg = new Registro(await autoria());
+    const col = db.collection(alocPfProjecoes);
+    const extra = data.status === 'Validada' ? { validadoPor: reg.a.autor, validadoEm: reg.a.em } : { validadoPor: '', validadoEm: '' };
+    const docs = (await Promise.all(data.ids.map((i) => col.doc(i).get()))).flatMap((d) => (d ? [d] : []));
+    await Promise.all(docs.map((d) => reg.update(alocPfProjecoes, d.id, { status: data.status, ...extra }, `${d.data.projetoNome} → ${d.data.pessoaNome}`, d.data)));
+    const desc = `${data.status === 'Validada' ? 'Ponto focal validado' : 'Ponto focal voltou a Pendente'}: ${docs.map((d) => `${d.data.projetoNome} → ${d.data.pessoaNome}`).join('; ')}`.slice(0, 600);
+    return { atualizados: docs.length, acao: await reg.salvar(data.status === 'Validada' ? 'validar_pf' : 'desfazer_status', desc) };
   });
 
 // ---------- Histórico (manual records) ----------

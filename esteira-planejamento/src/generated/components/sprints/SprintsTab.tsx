@@ -2,219 +2,242 @@ import { useMemo, useState } from 'react';
 import { FileInput, Pencil } from 'lucide-react';
 import { cn } from '@lib/utils';
 import { type Projeto, tituloDe, gerenteDe, fmtInt } from '@generated/lib/format';
-import { Panel, EmptyState, InfoDica, StatusPill } from '@generated/components/ui-bits';
+import { EmptyState, InfoDica } from '@generated/components/ui-bits';
 import { corDe } from '@generated/lib/status';
+import { GROUP_ESTEIRA } from '@generated/lib/grupos';
+import { cancelado } from '@generated/lib/filtros';
+import { PONTOS_FOCAIS, curtoPf, idsPf, pfFinal } from '@generated/lib/pontosFocais';
 import { useSprints, type CamposSprint } from '@generated/hooks/useSprints';
 import { sprint, sprintAtual, somarSprints, sprintsEntre } from '@generated/lib/sprints';
 import { EditarSprint } from '@generated/components/sprints/EditarSprint';
 import { ImportarPlanilha } from '@generated/components/sprints/ImportarPlanilha';
 import { useAbrirProjeto } from '@generated/components/AbrirProjeto';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@components/ui/select';
+import type { AlocCtx } from '@generated/components/alocacao/ctx';
+import { PfDestino } from '@generated/components/alocacao/PfDestino';
 
-type Agrupar = 'pf' | 'gerente' | 'prioridade';
-const AGRUPAR: Record<Agrupar, string> = { pf: 'Ponto focal', gerente: 'Gerente', prioridade: 'Prioridade' };
+/** Etapas que entram nas sprints. "Reaberto p/ ajustes" conta como Replanejamento. */
+const ETAPAS = ['Pré-planejamento', 'Em andamento', 'Replanejamento', 'Instrumento concluído'] as const;
+type Etapa = (typeof ETAPAS)[number];
+const etapaDe = (st: string | null | undefined): Etapa | null =>
+  st === 'Reaberto p/ ajustes' ? 'Replanejamento' : (ETAPAS as readonly string[]).includes(st ?? '') ? (st as Etapa) : null;
+
+const SEM_PF = 'sem';
 const ORDEM_PRIOR = ['Crítico', 'Alta', 'Média', 'Baixa', 'Não'];
-const CONCLUIDOS = new Set(['Instrumento concluído', 'Finalizado (Plan + SGI)']);
+const card = 'rounded-[var(--radius-xl)] border border-border bg-card shadow-[var(--shadow-card)]';
 
-const pfDe = (p: Projeto) => (p.pontoFocal ?? []).map((x) => x.name?.trim()).filter(Boolean).join(', ') || 'Sem ponto focal';
-const chaveDe = (p: Projeto, a: Agrupar) => (a === 'pf' ? pfDe(p) : a === 'gerente' ? gerenteDe(p) : p.prioridade || 'Sem prioridade');
+interface Linha { p: Projeto; etapa: Etapa; s: CamposSprint | null; pfs: string[]; vencida: boolean }
 
-interface Linha { p: Projeto; s: CamposSprint | null; situacao: 'atual' | 'vencida' | 'futura' | 'passada' | 'sem' }
+const REGRA = 'Projetos da esteira com status Pré-planejamento, Em andamento, Replanejamento (inclui Reaberto p/ ajustes) e Instrumento concluído. Ponto focal = o do 02.01 ou o projetado na Gestão (pendente). Sprint início, sprint fim, especialista e observação ficam só no app (planilha Esteira de Planejamento e Replanejamento). Sprint = semana de segunda a sexta; a Sprint 01 começa na primeira segunda-feira do ano.';
 
-function situacaoDe(p: Projeto, s: CamposSprint | null, hoje: string): Linha['situacao'] {
-  if (!s?.sprintInicio) return 'sem';
-  const fim = s.sprintFim || s.sprintInicio;
-  if (s.sprintInicio > hoje) return 'futura';
-  if (fim >= hoje) return 'atual';
-  return CONCLUIDOS.has(p.statusPlanejamento ?? '') ? 'passada' : 'vencida';
-}
-
-const REGRA = 'Base: projetos da esteira do 02.01 com os filtros do topo (Temp. 30–45 e 45–60 só entram pelo Recorte). Status, prioridade, ponto focal e gerente vêm do 02.01 em tempo real. Sprint início, sprint fim, especialista e observação são da planilha Esteira de Planejamento e Replanejamento e ficam só no app (o 02.01 não é alterado). Sprint = semana de segunda a sexta; a Sprint 01 começa na primeira segunda-feira do ano. "Sprint vencida" = sprint fim já passou e o Status Planejamento não é Instrumento concluído nem Finalizado.';
-
-export function SprintsTab({ items, base }: { items: Projeto[]; base: Projeto[] }) {
+/**
+ * Planejamento por sprint dentro da Gestão Alocação de Projetos: quantos projetos cada ponto focal terá em cada
+ * sprint, linha do tempo no formato da planilha e a lista para editar sprints e ponto focal.
+ */
+export function SprintsTab({ base, ctx }: { base: Projeto[]; ctx?: AlocCtx }) {
   const sp = useSprints(true);
   const abrirProjeto = useAbrirProjeto();
   const hoje = sprintAtual();
-  const [agrupar, setAgrupar] = useState<Agrupar>('pf');
   const [janela, setJanela] = useState(12);
+  const [pfSel, setPfSel] = useState<string | null>(null);
   const [editando, setEditando] = useState<Projeto | null>(null);
   const [importando, setImportando] = useState(false);
 
-  const linhas: Linha[] = useMemo(
-    () => items.map((p) => { const s = sp.porItem.get(p.id) ?? null; return { p, s, situacao: situacaoDe(p, s, hoje) }; }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, sp.porItem.size, sp.porItem, hoje],
-  );
+  const linhas: Linha[] = useMemo(() => base.flatMap((p) => {
+    if (p.group?.id !== GROUP_ESTEIRA || cancelado(p)) return [];
+    const etapa = etapaDe(p.statusPlanejamento);
+    if (!etapa) return [];
+    const s = sp.porItem.get(p.id) ?? null;
+    const pend = ctx?.pf.pendPorProjeto.get(p.id)?.data;
+    const fim = s?.sprintFim || s?.sprintInicio || '';
+    return [{ p, etapa, s, pfs: pfFinal(p, pend), vencida: !!fim && fim < hoje && etapa !== 'Instrumento concluído' }];
+  }), [base, sp.porItem, ctx?.pf.pendPorProjeto, hoje]);
 
-  const k = useMemo(() => ({
-    atual: linhas.filter((l) => l.situacao === 'atual'),
-    encerram: linhas.filter((l) => l.situacao === 'atual' && (l.s?.sprintFim || l.s?.sprintInicio) === hoje),
-    vencida: linhas.filter((l) => l.situacao === 'vencida'),
-    sem: linhas.filter((l) => l.situacao === 'sem' && !CONCLUIDOS.has(l.p.statusPlanejamento ?? '')),
-  }), [linhas, hoje]);
-
-  const grupos = useMemo(() => {
-    const m = new Map<string, Linha[]>();
-    for (const l of linhas) {
-      const g = chaveDe(l.p, agrupar);
-      for (const nome of agrupar === 'prioridade' ? [g] : g.split(', ')) m.set(nome, [...(m.get(nome) ?? []), l]);
-    }
-    const chaves = [...m.keys()].sort((a, b) => {
-      if (agrupar === 'prioridade') return (ORDEM_PRIOR.indexOf(a) + 99) % 99 - (ORDEM_PRIOR.indexOf(b) + 99) % 99;
-      if (a.startsWith('Sem ')) return 1;
-      if (b.startsWith('Sem ')) return -1;
-      return a.localeCompare(b, 'pt-BR');
-    });
-    return chaves.map((c) => ({ nome: c, linhas: (m.get(c) ?? []).sort((x, y) => (x.s?.sprintInicio || '9').localeCompare(y.s?.sprintInicio || '9') || tituloDe(x.p).localeCompare(tituloDe(y.p), 'pt-BR')) }));
-  }, [linhas, agrupar]);
-
+  const colunas = useMemo(() => Array.from({ length: janela }, (_, i) => somarSprints(hoje, i - 2)), [hoje, janela]);
+  const pessoas = [...PONTOS_FOCAIS.map((x) => ({ id: x.id, nome: x.curto })), { id: SEM_PF, nome: 'Sem ponto focal' }];
+  const doPf = (id: string) => linhas.filter((l) => (id === SEM_PF ? !l.pfs.length : l.pfs.includes(id)));
+  const naSprint = (l: Linha, c: string) => {
+    const ini = l.s?.sprintInicio;
+    if (!ini) return false;
+    const fim = l.s?.sprintFim && l.s.sprintFim >= ini ? l.s.sprintFim : ini;
+    return ini <= c && c <= fim;
+  };
+  const visiveis = pfSel ? doPf(pfSel) : linhas;
   const ultima = useMemo(() => {
     let u: { em: string; autor: string } | null = null;
     for (const d of sp.porItem.values()) if (d.em && (!u || d.em > u.em)) u = { em: d.em, autor: d.autor };
     return u;
   }, [sp.porItem]);
 
-  const colunas = useMemo(() => Array.from({ length: janela }, (_, i) => somarSprints(hoje, i - 2)), [hoje, janela]);
+  if (!linhas.length) return <EmptyState title="Nenhum projeto nas etapas das sprints" hint="Pré-planejamento, Em andamento, Replanejamento e Instrumento concluído." />;
 
-  if (!items.length) return <EmptyState title="Nenhum projeto no escopo atual" hint="Ajuste os filtros do topo." />;
-
-  const kpis: { label: string; n: number; dica: string; cor?: string }[] = [
-    { label: `Na sprint atual (${sprint(hoje).curto})`, n: k.atual.length, dica: 'Projetos cujo intervalo de sprints inclui a semana atual.' },
-    { label: 'Encerram nesta sprint', n: k.encerram.length, dica: 'Sprint fim = semana atual.', cor: 'hsl(var(--warning))' },
-    { label: 'Sprint vencida', n: k.vencida.length, dica: 'Sprint fim já passou e o planejamento não foi concluído.', cor: 'hsl(var(--danger))' },
-    { label: 'Sem sprint definida', n: k.sem.length, dica: 'Projetos em aberto sem sprint início.' },
-  ];
+  const ordenadas = [...visiveis].sort((a, b) => ETAPAS.indexOf(a.etapa) - ETAPAS.indexOf(b.etapa)
+    || (a.s?.sprintInicio || '9').localeCompare(b.s?.sprintInicio || '9') || tituloDe(a.p).localeCompare(tituloDe(b.p), 'pt-BR'));
+  const grupos = pessoas.map((x) => ({ ...x, linhas: ordenadas.filter((l) => (x.id === SEM_PF ? !l.pfs.length : l.pfs.includes(x.id))) })).filter((g) => g.linhas.length);
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-base font-semibold text-foreground">Alocação por sprint</h2>
+        <h2 className="text-[15px] font-semibold text-foreground">Sprints por ponto focal</h2>
         <InfoDica texto={REGRA} />
-        <span className="text-xs text-muted-foreground">{sprint(hoje).rotulo}</span>
+        <span className="text-[12px] text-muted-foreground">{sprint(hoje).rotulo}</span>
         {!sp.loading && (
-          <span className={cn('text-xs', ultima ? 'text-[hsl(var(--fg-subtle))]' : 'text-[hsl(var(--warning))]')}>
-            · {ultima ? `dados da planilha atualizados em ${new Date(ultima.em).toLocaleDateString('pt-BR')} às ${new Date(ultima.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${ultima.autor ? ` por ${ultima.autor.split(' ')[0]}` : ''}` : 'planilha ainda não importada'}
+          <span className={cn('text-[12px]', ultima ? 'text-[hsl(var(--fg-subtle))]' : 'text-[hsl(var(--warning))]')}>
+            · {ultima ? `planilha importada em ${new Date(ultima.em).toLocaleDateString('pt-BR')}` : 'planilha ainda não importada'}
           </span>
         )}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Select value={agrupar} onValueChange={(v) => setAgrupar(v as Agrupar)}>
-            <SelectTrigger aria-label="Agrupar por" className="h-11 w-40 text-xs md:h-8"><SelectValue /></SelectTrigger>
-            <SelectContent>{(Object.keys(AGRUPAR) as Agrupar[]).map((a) => <SelectItem key={a} value={a} className="text-[13px]">Por {AGRUPAR[a].toLowerCase()}</SelectItem>)}</SelectContent>
+        <button type="button" onClick={() => setImportando(true)}
+          className="ml-auto inline-flex h-11 items-center gap-1.5 rounded-full bg-[hsl(var(--surface-2))] px-3 text-[13px] font-medium hover:bg-[hsl(var(--surface-3))] md:h-8">
+          <FileInput className="size-4" aria-hidden /> Importar planilha
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        {pessoas.map((x) => {
+          const ls = doPf(x.id);
+          const ativo = pfSel === x.id;
+          return (
+            <button key={x.id} type="button" aria-pressed={ativo} onClick={() => setPfSel(ativo ? null : x.id)}
+              className={cn(card, 'flex flex-col gap-2 px-5 py-4 text-left transition-colors duration-150 hover:border-[hsl(var(--border-strong))]', ativo && 'border-[hsl(var(--primary)/0.7)] bg-[hsl(var(--accent-soft))]')}>
+              <span className="flex items-center justify-between text-[13px] font-medium text-muted-foreground">{x.nome}<span className="tnum text-[12px]">{ls.filter((l) => naSprint(l, hoje)).length} nesta sprint</span></span>
+              <span className={cn('tnum text-[34px] font-semibold leading-none tracking-[-0.03em]', x.id === SEM_PF && ls.length ? 'text-[hsl(var(--warning))]' : 'text-foreground')}>{fmtInt(ls.length)}</span>
+              <span className="flex h-1.5 overflow-hidden rounded-full bg-[hsl(var(--surface-3))]">
+                {ETAPAS.map((e) => { const n = ls.filter((l) => l.etapa === e).length; return n ? <span key={e} style={{ width: `${(n / Math.max(1, ls.length)) * 100}%`, background: corDe(e) }} /> : null; })}
+              </span>
+              <span className="flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                {ETAPAS.map((e) => { const n = ls.filter((l) => l.etapa === e).length; return n ? <span key={e}>{e.replace('Instrumento concluído', 'Instr. concluído')} {n}</span> : null; })}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <section className={card}>
+        <header className="flex flex-wrap items-center justify-between gap-2 px-5 pb-2 pt-4">
+          <h3 className="flex items-center gap-1 text-[15px] font-semibold text-foreground">Carga por sprint
+            <InfoDica texto="Quantos projetos cada ponto focal tem em cada sprint (pelo intervalo sprint início → sprint fim). Coluna destacada = sprint atual." />
+          </h3>
+          <Select value={String(janela)} onValueChange={(v) => setJanela(Number(v))}>
+            <SelectTrigger aria-label="Sprints exibidas" className="h-11 w-32 rounded-full text-xs md:h-8"><SelectValue /></SelectTrigger>
+            <SelectContent>{[8, 12, 16, 24].map((n) => <SelectItem key={n} value={String(n)} className="text-[13px]">{n} sprints</SelectItem>)}</SelectContent>
           </Select>
-          <button type="button" onClick={() => setImportando(true)}
-            className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] border border-input bg-card px-3 text-[13px] hover:bg-[hsl(var(--surface-2))] md:h-8">
-            <FileInput className="size-4" aria-hidden /> Importar da planilha
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[var(--radius-lg)] border border-border bg-border lg:grid-cols-4">
-        {kpis.map((x) => (
-          <div key={x.label} className="flex flex-col gap-1 bg-card px-5 py-4">
-            <span className="flex items-center gap-1 text-xs text-muted-foreground">{x.label}<InfoDica texto={x.dica} /></span>
-            <span className="tnum text-3xl font-semibold" style={{ color: x.n ? x.cor : undefined }}>{fmtInt(x.n)}</span>
-          </div>
-        ))}
-      </div>
-
-      <Panel title={`Carga ${agrupar === 'pf' ? 'por ponto focal' : agrupar === 'gerente' ? 'por gerente' : 'por prioridade'}`}>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] border-collapse text-[13px]">
-            <thead className="border-b border-border bg-[hsl(var(--surface-2))] text-xs text-muted-foreground">
-              <tr>{[AGRUPAR[agrupar], 'Projetos', 'Na sprint atual', 'Crítico + Alta', 'Sprint vencida', 'Sem sprint'].map((h, i) => <th key={h} className={cn('px-3 py-2 font-medium', i ? 'text-right' : 'text-left')}>{h}</th>)}</tr>
+        </header>
+        <div className="overflow-x-auto px-2 pb-3">
+          <table className="w-full min-w-[760px] border-separate border-spacing-1 text-[12px]">
+            <thead>
+              <tr>
+                <th className="w-36 px-2 text-left font-medium text-muted-foreground">Ponto focal</th>
+                {colunas.map((c) => (
+                  <th key={c} title={sprint(c).rotulo} className={cn('rounded-[var(--radius-sm)] px-1 py-1 text-center font-medium', c === hoje ? 'bg-[hsl(var(--accent-soft))] text-foreground' : 'text-muted-foreground')}>
+                    {sprint(c).curto}<span className="block text-[10px] font-normal">{sprint(c).periodo.slice(0, 5)}</span>
+                  </th>
+                ))}
+              </tr>
             </thead>
             <tbody>
-              {grupos.map((g) => (
-                <tr key={g.nome} className="border-b border-border last:border-b-0">
-                  <td className="px-3 py-2 text-foreground">{g.nome}</td>
-                  {[g.linhas.length, g.linhas.filter((l) => l.situacao === 'atual').length,
-                    g.linhas.filter((l) => l.p.prioridade === 'Crítico' || l.p.prioridade === 'Alta').length,
-                    g.linhas.filter((l) => l.situacao === 'vencida').length,
-                    g.linhas.filter((l) => l.situacao === 'sem' && !CONCLUIDOS.has(l.p.statusPlanejamento ?? '')).length,
-                  ].map((n, i) => <td key={i} className={cn('tnum px-3 py-2 text-right', i === 3 && n ? 'text-[hsl(var(--danger))]' : 'text-foreground')}>{n || '—'}</td>)}
-                </tr>
-              ))}
+              {pessoas.map((x) => {
+                const ls = doPf(x.id);
+                const max = Math.max(1, ...colunas.map((c) => ls.filter((l) => naSprint(l, c)).length));
+                return (
+                  <tr key={x.id}>
+                    <td className="px-2 text-foreground">{x.nome}</td>
+                    {colunas.map((c) => {
+                      const n = ls.filter((l) => naSprint(l, c)).length;
+                      return (
+                        <td key={c} className="tnum h-9 rounded-[var(--radius-sm)] text-center font-medium"
+                          style={{ background: n ? `hsl(var(--chart-1) / ${0.12 + 0.45 * (n / max)})` : 'hsl(var(--surface-2))', color: n ? 'hsl(var(--foreground))' : 'hsl(var(--fg-subtle))' }}>
+                          {n || '·'}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-      </Panel>
+      </section>
 
-      <Panel title="Linha do tempo" aside={
-        <Select value={String(janela)} onValueChange={(v) => setJanela(Number(v))}>
-          <SelectTrigger aria-label="Sprints exibidas" className="h-11 w-32 text-xs md:h-7"><SelectValue /></SelectTrigger>
-          <SelectContent>{[8, 12, 16, 24].map((n) => <SelectItem key={n} value={String(n)} className="text-[13px]">{n} sprints</SelectItem>)}</SelectContent>
-        </Select>
-      }>
-        {sp.loading ? <p className="px-4 py-6 text-sm text-muted-foreground">Carregando sprints…</p> : (
-          <div className="overflow-x-auto">
+      <section className={card}>
+        <header className="flex flex-wrap items-center gap-2 px-5 pb-2 pt-4">
+          <h3 className="text-[15px] font-semibold text-foreground">Linha do tempo</h3>
+          <ul className="flex flex-wrap gap-x-3 text-[11px] text-muted-foreground">
+            {ETAPAS.map((e) => <li key={e} className="flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: corDe(e) }} aria-hidden />{e}</li>)}
+          </ul>
+          {pfSel && <button type="button" onClick={() => setPfSel(null)} className="ml-auto text-[12px] text-primary hover:underline">mostrar todos</button>}
+        </header>
+        {sp.loading ? <p className="px-5 py-6 text-sm text-muted-foreground">Carregando sprints…</p> : (
+          <div className="overflow-x-auto pb-3">
             <div className="min-w-[900px]" style={{ display: 'grid', gridTemplateColumns: `minmax(260px,1.6fr) repeat(${janela}, minmax(44px,1fr))` }}>
-              <div className="sticky left-0 z-[1] border-b border-border bg-[hsl(var(--surface-2))] px-3 py-2 text-xs text-muted-foreground">Projeto</div>
+              <div className="sticky left-0 z-[1] border-b border-border bg-card px-5 py-2 text-[12px] text-muted-foreground">Projeto</div>
               {colunas.map((c) => (
-                <div key={c} title={sprint(c).rotulo} className={cn('border-b border-l border-border px-1 py-2 text-center text-[11px] text-muted-foreground', c === hoje ? 'bg-[hsl(var(--accent-soft))] font-semibold text-foreground' : 'bg-[hsl(var(--surface-2))]')}>
-                  {sprint(c).curto}<br /><span className="text-[10px] font-normal">{sprint(c).periodo.slice(0, 5)}</span>
+                <div key={c} title={sprint(c).rotulo} className={cn('border-b border-l border-border px-1 py-2 text-center text-[11px] text-muted-foreground', c === hoje && 'bg-[hsl(var(--accent-soft))] font-semibold text-foreground')}>
+                  {sprint(c).curto}
                 </div>
               ))}
-              {grupos.map((g) => {
-                const comSprint = g.linhas.filter((l) => l.s?.sprintInicio);
-                if (!comSprint.length) return null;
-                return [
-                  <div key={`g-${g.nome}`} className="border-b border-border bg-card px-3 pb-1 pt-3 text-xs font-semibold text-foreground" style={{ gridColumn: `1 / span ${janela + 1}` }}>
-                    {g.nome} <span className="font-normal text-muted-foreground">· {comSprint.length}</span>
-                  </div>,
-                  ...comSprint.map((l) => {
-                    const ini = l.s!.sprintInicio;
-                    const fim = l.s!.sprintFim && l.s!.sprintFim >= ini ? l.s!.sprintFim : ini;
-                    const a = Math.max(0, sprintsEntre(colunas[0], ini));
-                    const b = Math.min(janela - 1, sprintsEntre(colunas[0], fim));
-                    const visivel = b >= 0 && a <= janela - 1 && a <= b;
-                    return [
-                      <button key={`n-${g.nome}-${l.p.id}`} type="button" onClick={() => abrirProjeto?.(l.p)} title={l.p.name}
-                        className="sticky left-0 z-[1] flex min-w-0 items-center gap-2 border-b border-border bg-card px-3 py-1.5 text-left text-[12px] text-foreground hover:bg-[hsl(var(--surface-2))]">
-                        <span className="size-2 shrink-0 rounded-full" style={{ background: corDe(l.p.prioridade) }} aria-hidden />
-                        <span className="truncate">{tituloDe(l.p)}</span>
-                      </button>,
-                      <div key={`b-${g.nome}-${l.p.id}`} className="relative border-b border-border" style={{ gridColumn: `2 / span ${janela}` }}>
-                        <div className="absolute inset-y-0 border-l-2 border-[hsl(var(--primary)/0.35)]" style={{ left: `${(2 / janela) * 100}%` }} aria-hidden />
-                        {visivel && (
-                          <button type="button" onClick={() => setEditando(l.p)}
-                            title={`${sprint(ini).rotulo} → ${sprint(fim).rotulo}${l.s!.especialista ? ` · Especialista: ${l.s!.especialista}` : ''}${l.s!.observacao ? ` · ${l.s!.observacao}` : ''}`}
-                            className={cn('absolute inset-y-1.5 rounded-full text-[10px] text-white', l.situacao === 'vencida' && 'ring-2 ring-[hsl(var(--danger))]')}
-                            style={{ left: `calc(${(a / janela) * 100}% + 3px)`, width: `calc(${((b - a + 1) / janela) * 100}% - 6px)`, background: corDe(l.p.prioridade) }}>
-                            <span className="sr-only">Editar sprints</span>
-                          </button>
-                        )}
-                      </div>,
-                    ];
-                  }),
-                ];
-              })}
+              {grupos.map((g) => [
+                <div key={`g-${g.id}`} className="border-b border-border bg-[hsl(var(--surface-2))] px-5 py-1.5 text-[12px] font-semibold text-foreground" style={{ gridColumn: `1 / span ${janela + 1}` }}>
+                  {g.nome} <span className="font-normal text-muted-foreground">· {g.linhas.length}</span>
+                </div>,
+                ...g.linhas.map((l) => {
+                  const ini = l.s?.sprintInicio || '';
+                  const fim = l.s?.sprintFim && l.s.sprintFim >= ini ? l.s.sprintFim : ini;
+                  const a = ini ? Math.max(0, sprintsEntre(colunas[0], ini)) : -1;
+                  const b = ini ? Math.min(janela - 1, sprintsEntre(colunas[0], fim)) : -1;
+                  const visivel = !!ini && b >= 0 && a <= janela - 1 && a <= b;
+                  return [
+                    <button key={`n-${g.id}-${l.p.id}`} type="button" onClick={() => abrirProjeto?.(l.p)} title={l.p.name}
+                      className="sticky left-0 z-[1] flex min-w-0 items-center gap-2 border-b border-border bg-card px-5 py-1.5 text-left text-[12px] text-foreground hover:bg-[hsl(var(--surface-2))]">
+                      <span className="size-2 shrink-0 rounded-full" style={{ background: corDe(l.etapa) }} aria-hidden />
+                      <span className="truncate">{tituloDe(l.p)}</span>
+                    </button>,
+                    <div key={`b-${g.id}-${l.p.id}`} className="relative border-b border-border" style={{ gridColumn: `2 / span ${janela}` }}>
+                      <div className="absolute inset-y-0 bg-[hsl(var(--accent-soft))]" style={{ left: `${(2 / janela) * 100}%`, width: `${(1 / janela) * 100}%` }} aria-hidden />
+                      {visivel ? (
+                        <button type="button" onClick={() => setEditando(l.p)}
+                          title={`${sprint(ini).rotulo} → ${sprint(fim).rotulo}${l.s?.especialista ? ` · Especialista: ${l.s.especialista}` : ''}${l.s?.observacao ? ` · ${l.s.observacao}` : ''}`}
+                          className={cn('absolute inset-y-1.5 rounded-full', l.vencida && 'ring-2 ring-[hsl(var(--danger))]')}
+                          style={{ left: `calc(${(a / janela) * 100}% + 3px)`, width: `calc(${((b - a + 1) / janela) * 100}% - 6px)`, background: corDe(l.etapa) }}>
+                          <span className="sr-only">Editar sprints</span>
+                        </button>
+                      ) : !ini && (
+                        <button type="button" onClick={() => setEditando(l.p)} className="absolute inset-y-1.5 left-2 rounded-full border border-dashed border-input px-2 text-[11px] text-muted-foreground hover:text-foreground">
+                          definir sprint
+                        </button>
+                      )}
+                    </div>,
+                  ];
+                }),
+              ])}
             </div>
-            <p className="px-4 py-2 text-[11px] text-[hsl(var(--fg-subtle))]">Cor = prioridade do 02.01. Contorno vermelho = sprint vencida. Clique na barra para editar as sprints, no nome para abrir o projeto.</p>
+            <p className="px-5 pt-2 text-[11px] text-[hsl(var(--fg-subtle))]">Cor = etapa. Contorno vermelho = sprint fim já passou sem o planejamento concluído. Clique na barra para editar as sprints.</p>
           </div>
         )}
-      </Panel>
+      </section>
 
-      <Panel title="Projetos e sprints" recolhivel="esteira.sprints.tabela">
-        <div className="overflow-x-auto">
+      <section className={card}>
+        <header className="px-5 pb-2 pt-4"><h3 className="text-[15px] font-semibold text-foreground">Projetos e sprints</h3></header>
+        <div className="overflow-x-auto pb-2">
           <table className="w-full min-w-[1000px] border-collapse text-[13px]">
-            <thead className="border-b border-border bg-[hsl(var(--surface-2))] text-xs text-muted-foreground">
-              <tr>{['Projeto', 'Status', 'Prioridade', 'Ponto focal', 'Gerente', 'Especialista', 'Sprint início', 'Sprint fim', 'Observação', ''].map((h) => <th key={h} className="px-3 py-2 text-left font-medium">{h}</th>)}</tr>
+            <thead className="text-[12px] text-muted-foreground">
+              <tr className="border-b border-border">{['Projeto', 'Etapa', 'Prioridade', 'Ponto focal', 'Gerente', 'Especialista', 'Sprints', 'Observação', ''].map((h) => <th key={h} className="px-3 py-2 text-left font-medium first:pl-5">{h}</th>)}</tr>
             </thead>
             <tbody>
-              {[...linhas].sort((x, y) => ORDEM_PRIOR.indexOf(x.p.prioridade ?? '') - ORDEM_PRIOR.indexOf(y.p.prioridade ?? '') || tituloDe(x.p).localeCompare(tituloDe(y.p), 'pt-BR')).map((l) => (
-                <tr key={l.p.id} className="border-b border-border align-top last:border-b-0">
-                  <td className="max-w-[320px] px-3 py-2"><button type="button" onClick={() => abrirProjeto?.(l.p)} className="text-left text-foreground hover:underline">{tituloDe(l.p)}</button></td>
-                  <td className="px-3 py-2"><StatusPill label={l.p.statusPlanejamento} /></td>
+              {[...visiveis].sort((x, y) => ETAPAS.indexOf(x.etapa) - ETAPAS.indexOf(y.etapa) || ORDEM_PRIOR.indexOf(x.p.prioridade ?? '') - ORDEM_PRIOR.indexOf(y.p.prioridade ?? '') || tituloDe(x.p).localeCompare(tituloDe(y.p), 'pt-BR')).map((l) => (
+                <tr key={l.p.id} className="border-b border-border align-middle last:border-b-0">
+                  <td className="max-w-[300px] py-2 pl-5 pr-3"><button type="button" onClick={() => abrirProjeto?.(l.p)} className="text-left text-foreground hover:underline">{tituloDe(l.p)}</button></td>
+                  <td className="px-3 py-2"><span className="inline-flex items-center gap-1.5 whitespace-nowrap"><span className="size-2 rounded-full" style={{ background: corDe(l.etapa) }} aria-hidden />{l.etapa}{l.p.statusPlanejamento === 'Reaberto p/ ajustes' && <span className="text-[11px] text-muted-foreground">(reaberto)</span>}</span></td>
                   <td className="px-3 py-2 text-muted-foreground">{l.p.prioridade || '—'}</td>
-                  <td className="px-3 py-2 text-muted-foreground">{pfDe(l.p)}</td>
-                  <td className="px-3 py-2 text-muted-foreground">{gerenteDe(l.p)}</td>
+                  <td className="px-3 py-2">{ctx ? <PfDestino ctx={ctx} p={l.p} /> : <span className="text-muted-foreground">{idsPf(l.p).map((id) => curtoPf(id)).join(', ') || '—'}</span>}</td>
+                  <td className="max-w-[180px] truncate px-3 py-2 text-muted-foreground">{gerenteDe(l.p)}</td>
                   <td className="px-3 py-2 text-muted-foreground">{l.s?.especialista || '—'}</td>
-                  <td className="tnum whitespace-nowrap px-3 py-2">{l.s?.sprintInicio ? sprint(l.s.sprintInicio).curto + ' · ' + sprint(l.s.sprintInicio).periodo : '—'}</td>
-                  <td className={cn('tnum whitespace-nowrap px-3 py-2', l.situacao === 'vencida' && 'text-[hsl(var(--danger))]')}>{l.s?.sprintFim ? sprint(l.s.sprintFim).curto + ' · ' + sprint(l.s.sprintFim).periodo : '—'}</td>
-                  <td className="max-w-[240px] px-3 py-2 text-muted-foreground">{l.s?.observacao || '—'}</td>
+                  <td className={cn('tnum whitespace-nowrap px-3 py-2', l.vencida ? 'text-[hsl(var(--danger))]' : 'text-foreground')}>
+                    {l.s?.sprintInicio ? `${sprint(l.s.sprintInicio).curto}${l.s.sprintFim && l.s.sprintFim !== l.s.sprintInicio ? ` → ${sprint(l.s.sprintFim).curto}` : ''}` : '—'}
+                  </td>
+                  <td className="max-w-[220px] truncate px-3 py-2 text-muted-foreground" title={l.s?.observacao || ''}>{l.s?.observacao || '—'}</td>
                   <td className="px-2 py-1.5">
                     <button type="button" onClick={() => setEditando(l.p)} aria-label={`Editar sprints de ${tituloDe(l.p)}`}
-                      className="inline-flex size-11 items-center justify-center rounded-[var(--radius-md)] text-muted-foreground hover:bg-[hsl(var(--surface-3))] hover:text-foreground md:size-7">
+                      className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-[hsl(var(--surface-3))] hover:text-foreground md:size-8">
                       <Pencil className="size-3.5" aria-hidden />
                     </button>
                   </td>
@@ -223,7 +246,7 @@ export function SprintsTab({ items, base }: { items: Projeto[]; base: Projeto[] 
             </tbody>
           </table>
         </div>
-      </Panel>
+      </section>
 
       {editando && <EditarSprint projeto={editando} atual={sp.porItem.get(editando.id) ?? null} salvar={sp.salvar} onClose={() => setEditando(null)} />}
       {importando && <ImportarPlanilha base={base} importar={sp.importar} onClose={() => setImportando(false)} />}

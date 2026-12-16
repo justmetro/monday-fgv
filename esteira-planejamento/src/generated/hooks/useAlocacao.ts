@@ -2,11 +2,12 @@ import { useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { piscar } from '@generated/components/fx/motion';
 import { useVibeQuery, vibeQueryClient } from '@vibe/db/client';
-import { ALOC_COLLECTIONS, AJUSTE_LABEL, type AlocAjuste, type AlocProjecao, type AlocHistorico } from '@generated/models';
+import { ALOC_COLLECTIONS, AJUSTE_LABEL, type AlocAjuste, type AlocProjecao, type AlocHistorico, type AlocPfProjecao } from '@generated/models';
 import type { AlocDados, Doc } from '@generated/lib/alocacao';
 import {
   getAlocacao, salvarAjuste, removerAjuste, salvarComentario, adicionarProjecao, removerProjecao,
   statusProjecoes, ajustesEmMassa, salvarHistorico, removerHistorico, importarTemperaturas, removerImportPendente,
+  adicionarProjecaoPf, removerProjecaoPf, statusProjecoesPf,
 } from '@generated/server/alocacao';
 import { desfazerAcao } from '@generated/server/acoes';
 
@@ -17,7 +18,7 @@ export const Q_ALOC = ['alocacao'] as const;
 export const Q_ACOES = ['acoes'] as const;
 const KEY = ['vibedb', ...Q_ALOC];
 const KEY_ACOES = ['vibedb', ...Q_ACOES];
-const VAZIO: AlocDados = { ajustes: [], comentarios: [], projecoes: [], historico: [], importPendentes: [] };
+const VAZIO: AlocDados = { ajustes: [], comentarios: [], projecoes: [], historico: [], importPendentes: [], pfProjecoes: [] };
 const meta = (): Omit<Doc<unknown>, 'data'> => ({ id: `tmp-${Math.random().toString(36).slice(2)}`, createdAt: Date.now(), updatedAt: Date.now(), createdBy: '', updatedBy: '' });
 const agora = () => ({ autor: 'Você', autorId: '', em: new Date().toISOString() });
 
@@ -43,7 +44,7 @@ const AGUARDE_HIST = () => toast.info('Aguarde o registro ser salvo', { descript
 const AGUARDE = () => toast.info('Aguarde a projeção ser salva', { description: 'Ela ainda está sendo gravada; tente de novo em instantes.' });
 
 // ---------- Rollback of ONE mutation (keeps concurrent optimistic edits) ----------
-const CHAVES = ['ajustes', 'comentarios', 'projecoes', 'historico', 'importPendentes'] as const;
+const CHAVES = ['ajustes', 'comentarios', 'projecoes', 'historico', 'importPendentes', 'pfProjecoes'] as const;
 type Chave = (typeof CHAVES)[number];
 type Delta = Record<Chave, { fora: Set<string>; volta: Doc<unknown>[] }>;
 const docsDe = (d: AlocDados, k: Chave) => d[k] as Doc<unknown>[];
@@ -79,7 +80,8 @@ function reverter(atual: AlocDados, delta: Delta): AlocDados {
  */
 export function useAlocacao(enabled: boolean) {
   const q = useVibeQuery(Q_ALOC, () => getAlocacao({ data: {} }), { collections: ALOC_COLLECTIONS, enabled });
-  const dados: AlocDados | null = q.data ? (q.data as AlocDados) : null;
+  const bruto = q.data as AlocDados | undefined;
+  const dados: AlocDados | null = bruto ? (bruto.pfProjecoes ? bruto : { ...bruto, pfProjecoes: [] }) : null;
   const rot = useRef<Rotulador>({
     nome: (id) => id, atual: () => '', calc: () => '',
     perguntar: async (p) => window.confirm(p.texto),
@@ -308,7 +310,47 @@ export function useAlocacao(enabled: boolean) {
     );
   };
 
+  /** Ponto focal projetado (um pendente por projeto: substitui o anterior). Nada vai para o 02.01 antes da Validação. */
+  const projetarPf = async (x: Pick<AlocPfProjecao, 'projetoId' | 'projetoNome' | 'pessoaId' | 'pessoaNome' | 'modo'>) => {
+    const ok = await mutar(
+      (d) => ({
+        ...d,
+        pfProjecoes: [
+          ...d.pfProjecoes.filter((p) => !(p.data.projetoId === x.projetoId && p.data.status === 'Pendente')),
+          { ...meta(), data: { ...x, status: 'Pendente' as const, ...agora(), validadoPor: '', validadoEm: '' } },
+        ],
+      }),
+      () => adicionarProjecaoPf({ data: x }),
+      'Não foi possível salvar o ponto focal',
+    );
+    if (ok) piscar(x.projetoId);
+    return ok;
+  };
+
+  const desprojetarPf = async (id: string) => {
+    if (naoConfirmado(id)) { AGUARDE(); return false; }
+    return mutar(
+      (d) => ({ ...d, pfProjecoes: d.pfProjecoes.filter((p) => p.id !== id) }),
+      () => removerProjecaoPf({ data: { id } }),
+      'Não foi possível remover a projeção de ponto focal',
+    );
+  };
+
+  const mudarStatusPf = async (ids: string[], status: AlocPfProjecao['status'], silencioso = false) => {
+    if (ids.some(naoConfirmado)) { AGUARDE(); return false; }
+    return mutar(
+      (d) => ({
+        ...d,
+        pfProjecoes: d.pfProjecoes.map((p) => (ids.includes(p.id) ? { ...p, data: { ...p.data, status, validadoEm: status === 'Validada' ? new Date().toISOString() : '' } } : p)),
+      }),
+      () => statusProjecoesPf({ data: { ids, status } }),
+      'Não foi possível atualizar o ponto focal no app',
+      { semToast: silencioso },
+    );
+  };
+
   return {
+    projetarPf, desprojetarPf, mudarStatusPf,
     dados, loading: q.isLoading, error: q.isError ? 'Não foi possível carregar os dados de alocação do app.' : null,
     recarregar: () => void q.refetch(),
     ajustar, voltarCalculado, comentar, projetar, desprojetar, mudarStatus, emMassa,

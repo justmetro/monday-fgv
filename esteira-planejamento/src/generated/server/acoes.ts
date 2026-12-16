@@ -3,13 +3,13 @@ import { z } from 'zod';
 import { db, type VibeDoc } from '@vibe/db/server';
 import type { VibeCollection } from '@vibe/db';
 import {
-  alocAcoes, type AlocAcao, alocAjustes, alocComentarios, alocProjecoes, alocHistorico, alocImportPendentes, alocRegraCapacidade, ACAO_TIPOS, type JsonObj,
-} from '@generated/models';
+  alocAcoes, type AlocAcao, alocAjustes, alocComentarios, alocProjecoes, alocHistorico, alocImportPendentes, alocRegraCapacidade, ACAO_TIPOS, type JsonObj, alocPfProjecoes } from '@generated/models';
 import { autoria, corteRetencao, estavel, json, Registro } from '@generated/server/acoes.server';
 
 const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const COLECOES = new Set([
   alocAjustes.name, alocComentarios.name, alocProjecoes.name, alocHistorico.name, alocImportPendentes.name, alocRegraCapacidade.name,
+  alocPfProjecoes.name,
 ]);
 const AVISO_VALIDACAO = 'O que foi gravado no 02.01 (Gerente, dropdown e Alocação Gerente) não é desfeito — ajuste no monday se necessário.';
 

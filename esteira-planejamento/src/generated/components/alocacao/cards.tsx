@@ -13,7 +13,7 @@ export function Cards({ cards, ativos, onClick, cols = 'sm:grid-cols-4 xl:grid-c
   cards: CardInfo[]; ativos?: Set<string>; onClick?: (k: string) => void; cols?: string;
 }) {
   return (
-    <div className={cn(' grid grid-cols-2 gap-px overflow-hidden rounded-[var(--radius-lg)] border border-border bg-border', cols)}>
+    <div className={cn('grid grid-cols-2 gap-3', cols)}>
       {cards.map((c) => {
         const ativo = !!ativos?.has(c.key);
         const titulo = (
@@ -25,11 +25,11 @@ export function Cards({ cards, ativos, onClick, cols = 'sm:grid-cols-4 xl:grid-c
         );
         const numero = <NumberTicker value={c.value} className="fx-num tnum text-3xl font-light leading-none tracking-[-0.02em] text-foreground" />;
         const foot = c.foot && <span className="text-[11px] text-[hsl(var(--fg-subtle))]">{c.foot}</span>;
-        const base = 'flex min-w-0 flex-col gap-1.5 bg-card px-4 py-3 text-left';
+        const base = 'flex min-w-0 flex-col gap-1.5 rounded-[var(--radius-xl)] border border-border bg-card px-4 py-3.5 text-left';
         // Clickable card: the "i" stays a sibling of the (stretched) button — never a button inside a button.
         return onClick ? (
           <div key={c.key} className={cn(base, 'relative transition-colors duration-150 hover:bg-[hsl(var(--surface-2))]',
-            ativo && 'bg-[hsl(var(--accent-soft))] shadow-[inset_0_0_0_3px_hsl(var(--primary))]')}>
+            ativo && 'bg-[hsl(var(--accent-soft))] shadow-[inset_0_0_0_2px_hsl(var(--ring))]')}>
             {titulo}
             <button type="button" aria-pressed={ativo} aria-label={`${c.label}: ${c.value}`} onClick={() => onClick(c.key)}
               className="flex flex-col items-start gap-1.5 rounded-[var(--radius-sm)] text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -94,10 +94,10 @@ export function Th<K extends string>({ k, label, sort, setSort, className }: {
 
 export const thCls = 'px-3 py-2 text-left font-medium';
 export const tabelaCls = 'w-full min-w-[760px] border-collapse text-[13px]';
-export const theadCls = 'border-b border-border bg-[hsl(var(--surface-2))] text-xs text-muted-foreground';
-export const trCls = 'border-b border-border align-top last:border-b-0';
+export const theadCls = 'border-b border-border bg-card text-[12px] text-muted-foreground';
+export const trCls = 'border-b border-border align-middle last:border-b-0';
 /** Neutral action button used across the tab. */
-export const btnNeutro = 'inline-flex h-11 items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-input bg-[hsl(var(--surface-2))] px-2.5 text-[13px] text-foreground transition-colors duration-150 hover:bg-[hsl(var(--surface-3))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 md:h-8';
+export const btnNeutro = 'inline-flex h-11 items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3 text-[13px] text-foreground transition-colors duration-150 hover:bg-[hsl(var(--surface-3))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 md:h-8';
 
 /** Stable key for a section title: the text without the "(n)" counter. */
 function chaveDe(titulo: ReactNode, id?: string) {
@@ -144,9 +144,9 @@ function useAberto(chave: string | null, grupo?: string) {
 export function Secao({ titulo, aside, children, id, grupo }: { titulo: ReactNode; aside?: ReactNode; children: ReactNode; id?: string; grupo?: string }) {
   const { aberto, alternar } = useAberto(chaveDe(titulo, id), grupo);
   return (
-    <section className=" min-w-0 overflow-hidden rounded-[var(--radius-lg)] border border-border bg-card">
-      <header className={cn('flex flex-wrap items-center justify-between gap-2 px-4 py-2.5', aberto && 'border-b border-border')}>
-        <h3 className="min-w-0 text-sm font-semibold text-foreground">
+    <section className="min-w-0 overflow-hidden rounded-[var(--radius-xl)] border border-border bg-card">
+      <header className={cn('flex flex-wrap items-center justify-between gap-2 px-4 py-3', aberto && 'border-b border-border')}>
+        <h3 className="min-w-0 text-[15px] font-semibold text-foreground">
           <button type="button" onClick={alternar} aria-expanded={aberto}
             className="-ml-1.5 inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-sm)] px-1.5 text-left hover:bg-[hsl(var(--surface-2))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-7">
             <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-150', aberto && 'rotate-90')} aria-hidden />

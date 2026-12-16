@@ -2,9 +2,12 @@ export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'mute
 
 /** Pipeline order (status list and funnel) — same as the monday esteira. Cancelled statuses are never shown. */
 export const STATUS_PLAN_ORDEM = [
+  'Pré-planejamento',
   'Em andamento',
-  'Replanejamento',
   'Em revisão',
+  'Reaberto p/ ajustes',
+  'Aguardando dependências',
+  'Replanejamento',
   'Planejado aguardando assinatura',
   'Instrumento concluído',
   'Finalizado (Plan + SGI)',
@@ -15,12 +18,22 @@ export const STATUS_PLAN_ORDEM = [
 
 export const NOVO_CADASTRO = ['Temp. 30 a 45 dias', 'Temp. 45 a 60 dias'];
 
+/** Planejamento em curso (prazos, atrasos e saldo da Visão geral; grupo "Planejamento" da aba Projetos). */
+export const EM_PLANEJAMENTO = ['Pré-planejamento', 'Em andamento', 'Em revisão'];
+/** Replanejamento: "Reaberto p/ ajustes" conta junto. */
+export const EM_REPLANEJAMENTO = ['Replanejamento', 'Reaberto p/ ajustes'];
+export const emPlanejamento = (st: string | null | undefined) => !!st && EM_PLANEJAMENTO.includes(st);
+export const emReplanejamento = (st: string | null | undefined) => !!st && EM_REPLANEJAMENTO.includes(st);
+
 /** Exact monday colors of Status Planejamento (theme tokens; class names literal for the CSS build). */
 const ST_VAR: Record<string, string> = {
   'Temp. 45 a 60 dias': '--st-novo-45',
   'Temp. 30 a 45 dias': '--st-novo-30',
   'Em andamento': '--st-andamento',
   'Replanejamento': '--st-replan',
+  'Pré-planejamento': '--st-preplan',
+  'Reaberto p/ ajustes': '--st-reaberto',
+  'Aguardando dependências': '--st-aguard-dep',
   'Em revisão': '--st-revisao',
   'Planejado aguardando assinatura': '--st-aguard',
   'Instrumento concluído': '--st-instr',
@@ -32,6 +45,9 @@ const ST_DOT: Record<string, string> = {
   'Temp. 30 a 45 dias': 'bg-[hsl(var(--st-novo-30))]',
   'Em andamento': 'bg-[hsl(var(--st-andamento))]',
   'Replanejamento': 'bg-[hsl(var(--st-replan))]',
+  'Pré-planejamento': 'bg-[hsl(var(--st-preplan))]',
+  'Reaberto p/ ajustes': 'bg-[hsl(var(--st-reaberto))]',
+  'Aguardando dependências': 'bg-[hsl(var(--st-aguard-dep))]',
   'Em revisão': 'bg-[hsl(var(--st-revisao))]',
   'Planejado aguardando assinatura': 'bg-[hsl(var(--st-aguard))]',
   'Instrumento concluído': 'bg-[hsl(var(--st-instr))]',
@@ -69,6 +85,9 @@ const TONES: Record<string, Tone> = {
   'Replanejamento': 'warning',
   'Em andamento': 'info',
   'Em revisão': 'warning',
+  'Pré-planejamento': 'info',
+  'Reaberto p/ ajustes': 'warning',
+  'Aguardando dependências': 'neutral',
   'Planejado aguardando assinatura': 'warning',
   'Instrumento concluído': 'success',
   'Finalizado (Plan + SGI)': 'success',

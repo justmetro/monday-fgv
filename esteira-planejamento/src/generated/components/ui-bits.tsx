@@ -12,7 +12,7 @@ export function StatusPill({ label, className }: { label: string | null | undefi
   return (
     <span
       className={cn(
-        'inline-flex max-w-full items-center gap-1.5 rounded-[var(--radius-sm)] border border-border bg-[hsl(var(--surface-2))] px-1.5 py-0.5 text-xs text-foreground',
+        'inline-flex max-w-full items-center gap-1.5 rounded-full bg-[hsl(var(--surface-3))] px-2 py-0.5 text-[11px] font-medium text-foreground',
         className,
       )}
       title={label}
@@ -73,9 +73,9 @@ export function FarolChip({ farol, text, className }: { farol: Farol; text?: str
 }
 
 /** Open/closed state remembered per block in this browser (localStorage, failures ignored). */
-export function useAberto(chave: string | undefined) {
+export function useAberto(chave: string | undefined, inicial = true) {
   const k = chave ? `painel:${chave}` : null;
-  const [aberto, setAberto] = useState(true);
+  const [aberto, setAberto] = useState(inicial);
   useEffect(() => {
     if (!k) return;
     try { const v = window.localStorage.getItem(k); if (v !== null) setAberto(v === '1'); } catch { /* storage unavailable */ }
@@ -105,10 +105,10 @@ export function Panel({
   const { aberto, alternar } = useAberto(recolhivel);
   const visivel = !recolhivel || aberto;
   return (
-    <section className={cn(' min-w-0 rounded-[var(--radius-lg)] border border-border bg-card', className)}>
+    <section className={cn('min-w-0 rounded-[var(--radius-xl)] border border-border bg-card', className)}>
       {title && (
-        <header className={cn('flex flex-wrap items-center justify-between gap-2 px-4 py-2.5', visivel && 'border-b border-border')}>
-          <h2 className="min-w-0 text-sm font-semibold text-foreground">
+        <header className={cn('flex flex-wrap items-center justify-between gap-2 px-5 py-3', visivel && 'border-b border-border')}>
+          <h2 className="min-w-0 text-[15px] font-semibold text-foreground">
             {recolhivel ? (
               <button type="button" onClick={alternar} aria-expanded={aberto}
                 className="-ml-1.5 inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-sm)] px-1.5 text-left hover:bg-[hsl(var(--surface-2))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-7">

@@ -54,6 +54,10 @@ export interface Ponto {
   emPlanejamento: number;
   /** Projects with Conclusão do Planejamento from the first bucket up to the end of this one (cumulative). */
   concluidosAcum: number;
+  /** Planejamento aprovado no SGI (Data Validação SGI) do primeiro período até o fim deste (acumulado). */
+  aprovadosAcum: number;
+  /** Registrado no SGI (Conclusão Registro SGI) desde o primeiro período e ainda sem aprovação no fim deste. */
+  registradosAguardando: number;
   saldoTotal: number | null;
   saldoInsumo: number | null;
   saldoEquipe: number | null;
@@ -91,6 +95,12 @@ export function serieDe(items: Projeto[], snaps: SnapshotSemanal[], bs: Bucket[]
         return !!ini && ini <= b.fim && (!fim || fim > b.fim);
       }).length,
       concluidosAcum: items.filter((p) => { const d = toDate(p.conclusoDoPlanejamento); return !!d && d >= ini0 && d <= b.fim; }).length,
+      aprovadosAcum: items.filter((p) => { const d = toDate(p.dataValidaoSgi); return !!d && d >= ini0 && d <= b.fim; }).length,
+      registradosAguardando: items.filter((p) => {
+        const r = toDate(p.conclusoRegistroSgi);
+        const v = toDate(p.dataValidaoSgi);
+        return !!r && r >= ini0 && r <= b.fim && !(v && v >= ini0 && v <= b.fim);
+      }).length,
       saldoTotal: s?.saldoTotal ?? null,
       saldoInsumo: s?.saldoInsumo ?? null,
       saldoEquipe: s?.saldoEquipe ?? null,

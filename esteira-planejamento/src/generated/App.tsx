@@ -6,7 +6,8 @@ import { comTransicao, piscar, useTabIndicator } from '@generated/components/fx/
 import { TooltipProvider } from '@components/ui/tooltip';
 import { useSalvarProjeto } from '@generated/hooks/useSalvarProjeto';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { AlertTriangle, ArrowRightLeft, LayoutGrid, CalendarClock, Wallet, ListTodo, RotateCw, UserX, Sun, Moon, GanttChart } from 'lucide-react';
+import { AlertTriangle, ArrowRightLeft, LayoutGrid, CalendarClock, Wallet, ListTodo, RotateCw, UserX, Sun, Moon } from 'lucide-react';
+import { rotuloProxima } from '@generated/lib/janela';
 import { baseResAcumulado } from '@generated/lib/resAcumulado';
 import type { Sub } from '@generated/components/alocacao/AlocacaoTab';
 const AlocacaoTab = lazy(() => import('@generated/components/alocacao/AlocacaoTab').then((m) => ({ default: m.AlocacaoTab })));
@@ -24,7 +25,6 @@ import { FilterBar } from '@generated/components/FilterBar';
 import { OverviewTab } from '@generated/components/OverviewTab';
 const PrazosTab = lazy(() => import('@generated/components/PrazosTab').then((m) => ({ default: m.PrazosTab })));
 const FinanceiroTab = lazy(() => import('@generated/components/FinanceiroTab').then((m) => ({ default: m.FinanceiroTab })));
-const SprintsTab = lazy(() => import('@generated/components/sprints/SprintsTab').then((m) => ({ default: m.SprintsTab })));
 const StatusSgiTab = lazy(() => import('@generated/components/StatusSgiTab').then((m) => ({ default: m.StatusSgiTab })));
 import { OPT } from '@generated/lib/board-options';
 import { ProjectSheet } from '@generated/components/ProjectSheet';
@@ -35,14 +35,13 @@ import { GROUP_ESTEIRA } from '@generated/lib/grupos';
 import { cancelado } from '@generated/lib/filtros';
 import { AbrirProjetoCtx } from '@generated/components/AbrirProjeto';
 
-type Aba = 'geral' | 'prazos' | 'financeiro' | 'sgi' | 'indicadores' | 'alocacao' | 'sprints';
+type Aba = 'geral' | 'prazos' | 'financeiro' | 'sgi' | 'indicadores' | 'alocacao';
 const ABAS: { key: Aba; label: string; icon: typeof LayoutGrid }[] = [
   { key: 'geral', label: 'Visão geral', icon: LayoutGrid },
   { key: 'prazos', label: 'Projetos', icon: CalendarClock },
   { key: 'financeiro', label: 'Financeiro', icon: Wallet },
   { key: 'sgi', label: 'Status SGI', icon: ListTodo },
-  { key: 'alocacao', label: 'Gestão Alocação de Gerentes', icon: ArrowRightLeft },
-  { key: 'sprints', label: 'Sprints', icon: GanttChart },
+  { key: 'alocacao', label: 'Gestão Alocação de Projetos', icon: ArrowRightLeft },
 ];
 
 /** Date each tab filters by in the global period filter (tabs without an entry don't show it). */
@@ -60,12 +59,14 @@ const REGRA_ABA: Partial<Record<Aba, string>> = {
   prazos: 'Projetos: projetos com alguma etapa com prazo no período, mais os projetos sem prazo calculado (farol “Sem data”).',
   financeiro: 'Financeiro: tabela pela Data de Assinatura (não assinados no ano corrente); resumo do ano pela base Res. Acumulado.',
   sgi: 'Status SGI: só o grupo Esteira do 02.01, sem “Despriorizado”; ano da Data de Assinatura; não assinados aparecem no ano corrente.',
-  alocacao: 'Gestão Alocação de Gerentes: ano do Último Produto Previsto (a Esteira de Projetos não é filtrada).',
+  alocacao: 'Gestão Alocação de Projetos: ano do Último Produto Previsto (a Esteira de Projetos não é filtrada).',
 };
 
-const horaDe = (iso: string) => {
+const diaHoraDe = (iso: string) => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  if (Number.isNaN(d.getTime())) return '—';
+  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? `hoje, ${hora}` : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}, ${hora}`;
 };
 
 function LoadingSkeleton() {
@@ -95,7 +96,7 @@ export default function App() {
   const search = useSearch({ from: '/_app/' });
   const navigate = useNavigate({ from: '/' });
   // The Indicadores tab was removed (its content moved to Visão geral); old links fall back to Visão geral.
-  const aba: Aba = !search.aba || search.aba === 'indicadores' ? 'geral' : search.aba;
+  const aba: Aba = !search.aba || search.aba === 'indicadores' ? 'geral' : (search.aba as string) === 'sprints' ? 'alocacao' : (search.aba as Aba);
   const sub: Sub = search.sub ?? 'disponibilidade';
   // Default = current year: re-evaluated every minute so the default follows the calendar on 1 January.
   const [anoHoje, setAnoHoje] = useState(() => new Date().getFullYear());
@@ -121,6 +122,8 @@ export default function App() {
   // Board options (Status SGI labels etc.) load when the edit panel or the Status SGI tab is used.
   const edicao = useOpcoesEdicao(!!aberto || aba === 'sgi' || aba === 'geral' || aba === 'alocacao');
   const mapaGerentes = useMapaGerentes(aba === 'alocacao' || filtros.fimAtuacao > 0);
+  /** Recarregar: base do 02.01, Mapa de Gerentes e avanço (subitens) direto do monday. */
+  const [recarga, setRecarga] = useState(0);
   // Quick filter "Fim de atuação" needs the Mapa; until it loads, the list stays unfiltered (button shows a spinner).
   const items = useMemo(
     () => (filtros.fimAtuacao && mapaGerentes.mapa ? filtrarPorFimAtuacao(itemsBase, mapaGerentes.mapa.gerentes, filtros.fimAtuacao) : itemsBase),
@@ -224,16 +227,16 @@ export default function App() {
       <header className="sticky top-0 z-40 border-b border-[hsl(var(--border)/0.7)] bg-background">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 pt-5 md:px-6">
           <div className="min-w-0">
-            <h1 className="truncate text-[26px] font-bold leading-tight tracking-[-0.025em] text-foreground">Esteira de Planejamento</h1>
+            <h1 className="truncate text-[28px] font-semibold leading-tight tracking-[-0.03em] text-foreground">Esteira de Planejamento</h1>
             <p className="truncate text-[12px] text-muted-foreground">Coordenação de Planejamento de Projetos · FGV DGPE</p>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <button type="button" onClick={atualizar} disabled={loading || refetching}
-              title="As alterações no app já são salvas automaticamente"
+            <button type="button" onClick={() => { atualizar(); if (mapaGerentes.mapa || mapaGerentes.error) mapaGerentes.retry(); setRecarga((n) => n + 1); }} disabled={loading || refetching}
+              title={`Os dados do monday são atualizados sozinhos às 8h e às 18h; clique para buscar agora. Próxima atualização: ${rotuloProxima()}.`}
               className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] px-2 text-xs text-muted-foreground transition-colors duration-150 hover:bg-[hsl(var(--surface-2))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 md:h-7">
               {refetching ? <Spinner className="size-3.5" /> : <RotateCw className="size-3.5" aria-hidden />}
-              <span>Recarregar do monday</span>
-              {atualizadoEm && <span className="tnum text-[hsl(var(--fg-subtle))]">· Atualizado às {horaDe(atualizadoEm)}</span>}
+              <span>Recarregar</span>
+              {atualizadoEm && <span className="tnum text-[hsl(var(--fg-subtle))]">· dados de {diaHoraDe(atualizadoEm)}</span>}
             </button>
             {!loading && !error && (
               <span className="tnum">
@@ -267,8 +270,8 @@ export default function App() {
           </div>
         )}
         <div className="px-4 pb-3 pt-3 md:px-6">
-        <nav ref={tabs.navRef} aria-label="Seções" className="relative flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-[hsl(var(--surface-3))] p-1">
-          <span ref={tabs.indRef} className="fx-tab-ind" aria-hidden />
+        <nav ref={tabs.navRef} aria-label="Seções" className="relative flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full border border-border bg-card p-1">
+          <span ref={tabs.indRef} className="fx-tab-ind fx-tab-ind-forte" aria-hidden />
           {ABAS.map(({ key, label, icon: Icon }) => (
             <button
               key={key}
@@ -278,7 +281,7 @@ export default function App() {
               className={cn(
                 'relative inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors duration-150 md:h-8',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                aba === key ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+                aba === key ? 'text-background' : 'text-muted-foreground hover:text-foreground',
                 'focus-visible:rounded-full',
               )}
             >
@@ -330,10 +333,9 @@ export default function App() {
               </div>
             )}
             {aba === 'geral' && <OverviewTab items={items} concluidos={concluidos} mostrar={{ 'Temp. 30 a 45 dias': filtros.includeNovo30, 'Temp. 45 a 60 dias': filtros.includeNovo45, Pausado: filtros.includePausado }} opcoesStatus={edicao.res?.opts.statusPlanejamento ?? OPT.statusPlanejamento} salvar={salvar} baseSnapshot={baseSnapshot} periodo={periodo} resAcum={resAcum} />}
-            {aba === 'prazos' && <PrazosTab items={itemsPrazos} esteira={itemsFuturo} concluidos={concluidos} onOpen={setAberto} />}
+            {aba === 'prazos' && <PrazosTab items={itemsPrazos} esteira={itemsFuturo} concluidos={concluidos} onOpen={setAberto} recarga={recarga} />}
             {aba === 'financeiro' && <FinanceiroTab items={itemsFin} resAcum={resAcum} onOpen={setAberto} />}
             {aba === 'sgi' && <StatusSgiTab items={itemsSgi} opcoes={(edicao.res?.opts.statusSgi ?? OPT.statusSgi).filter((o) => o !== 'Despriorizado')} onOpen={setAberto} salvar={salvar} />}
-            {aba === 'sprints' && <SprintsTab items={itemsFuturo} base={baseBruta} />}
             {aba === 'alocacao' && (
               <AlocacaoTab base={baseBruta} mapaState={mapaGerentes} sub={sub} setSub={(s: Sub) => comTransicao(() => navigate({ search: (prev) => ({ aba: 'alocacao', sub: s, per: prev.per }) }))}
                 onItem={onItem} recarregarBase={atualizar} onContagem={setContagemAloc} periodo={periodo} eixoOpts={edicao.res?.opts.eixo ?? OPT.eixo} ddGerenteOpts={edicao.res?.opts.gerente1 ?? OPT.gerente1} />

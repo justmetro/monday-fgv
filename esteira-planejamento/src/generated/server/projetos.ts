@@ -5,14 +5,15 @@ import { gerentesValidos } from '@generated/server/gerentes-cadastro';
 import getServerApiClient from '@api/api-client.server';
 import { BOARD_ID } from '@generated/lib/links';
 
-import { obterBase, relerItem, invalidarBase, obterAvanco } from '@generated/server/base-dados';
+import { obterBase, relerItem, invalidarBase, obterAvanco, agendarAtualizacoes } from '@generated/server/base-dados';
 import { invalidarMapa } from '@generated/server/mapa-dados';
 import { STATUS_POR_TEMP } from '@generated/lib/status';
 
 export const getBase = createServerFn({ method: 'POST' })
   .validator((d: unknown) => z.object({ force: z.boolean().optional() }).parse(d ?? {}))
   .handler(async ({ data }) => {
-    // Esteira + Histórico, server cache 60 s (stale-while-revalidate); force skips the cache.
+    // Esteira + Histórico: cache até a próxima atualização programada (8h / 18h); force relê o monday.
+    agendarAtualizacoes();
     return obterBase(!!data.force);
   });
 
@@ -67,6 +68,8 @@ export const changesSchema = z
     gerente1: ddField,
     /** Status Prospecção — written by the weekly import ("Contrato assinado" → Assinada). */
     statusProspeco: ddField,
+    /** Ponto Focal (pessoas) — gravado só na Validação da Gestão Alocação de Projetos. */
+    pontoFocal: z.array(z.object({ id: z.string().regex(/^\d+$/), kind: z.literal('person').optional() })).max(10).optional(),
     /** "Gerente" relation → items of the Mapa de Gerentes (written on 02.01 only). */
     gerente: z.object({ linkedItems: z.array(z.object({ id: z.string().regex(/^\d+$/) })).max(5) }).nullable().optional(),
   })

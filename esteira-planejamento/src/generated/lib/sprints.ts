@@ -85,7 +85,14 @@ const limpa = (v: string | undefined) => { const t = (v ?? '').trim(); return t 
  * Replanejamentos, Gerente, Especialista. Uma célula de nome com várias linhas vira um item por linha.
  */
 export function lerColagem(texto: string): LinhaPlanilha[] {
-  const linhas = dividirTsv(texto);
+  // Colagem do Sheets = tabulações; arquivo .csv = vírgula ou ponto e vírgula.
+  const primeira = texto.split(/\r?\n/)[0] ?? '';
+  const sep = primeira.includes('\t') ? '\t' : (primeira.split(';').length > primeira.split(',').length ? ';' : primeira.includes(',') ? ',' : '\t');
+  return lerTabela(dividirTsv(texto, sep));
+}
+
+/** Linhas já separadas em células (colagem, CSV ou planilha .xlsx). */
+export function lerTabela(linhas: string[][]): LinhaPlanilha[] {
   if (!linhas.length) return [];
   const cab = linhas[0].map((c) => nomeChave(c));
   const idx = (pal: string, padrao: number) => { const i = cab.findIndex((c) => c.includes(pal)); return i >= 0 ? i : padrao; };
@@ -108,8 +115,8 @@ export function lerColagem(texto: string): LinhaPlanilha[] {
   return out;
 }
 
-/** TSV com células entre aspas (o Sheets usa aspas quando a célula tem quebra de linha). */
-function dividirTsv(t: string): string[][] {
+/** TSV/CSV com células entre aspas (o Sheets usa aspas quando a célula tem quebra de linha). */
+function dividirTsv(t: string, sep = '\t'): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cel = '';
@@ -121,7 +128,7 @@ function dividirTsv(t: string): string[][] {
       else if (c === '"') aspas = false;
       else cel += c;
     } else if (c === '"' && cel === '') aspas = true;
-    else if (c === '\t') { row.push(cel); cel = ''; }
+    else if (c === sep) { row.push(cel); cel = ''; }
     else if (c === '\n' || c === '\r') {
       if (c === '\r' && t[i + 1] === '\n') i++;
       row.push(cel); cel = '';

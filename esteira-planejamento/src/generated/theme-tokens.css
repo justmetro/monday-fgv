@@ -4,9 +4,9 @@
 :root {
   --radius: 0.75rem;
   --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
   --radius-2xl: 24px;
 
   --font-heading: -apple-system, BlinkMacSystemFont, 'SF Pro Display', ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -22,13 +22,13 @@
   --spacing-unit: 0.25rem;
 
   /* Modo claro: fundo cinza bem leve, cartões brancos, texto quase preto */
-  --background: 240 24% 96%;
+  --background: 40 12% 96.5%;
   --foreground: 240 6% 10%;
   --card: 0 0% 100%;
   --card-foreground: 240 6% 10%;
   --popover: 0 0% 100%;
   --popover-foreground: 240 6% 10%;
-  --primary: 211 100% 50%;
+  --primary: 240 6% 10%;
   --primary-foreground: 0 0% 100%;
   --secondary: 240 5% 93%;
   --secondary-foreground: 240 6% 10%;
@@ -37,12 +37,12 @@
   --accent: 240 5% 93%;
   --accent-foreground: 240 6% 10%;
   --destructive: 3 85% 52%;
-  --border: 240 6% 90%;
-  --input: 240 6% 85%;
-  --ring: 211 100% 50%;
+  --border: 40 6% 89%;
+  --input: 40 5% 84%;
+  --ring: 221 83% 53%;
 
-  --chart-1: 211 100% 50%;
-  --chart-2: 199 89% 48%;
+  --chart-1: 221 83% 53%;
+  --chart-2: 160 60% 40%;
   --chart-3: 241 61% 59%;
   --chart-4: 175 60% 40%;
   --chart-5: 240 4% 62%;
@@ -56,12 +56,12 @@
   --sidebar-border: 240 6% 90%;
   --sidebar-ring: 211 100% 50%;
 
-  --surface-chrome: 240 24% 96%;
-  --surface-2: 240 5% 96%;
-  --surface-3: 240 5% 92%;
+  --surface-chrome: 40 12% 96.5%;
+  --surface-2: 40 10% 96%;
+  --surface-3: 40 7% 91.5%;
   --border-strong: 240 5% 78%;
   --fg-subtle: 240 3% 55%;
-  --accent-soft: 211 100% 50% / 0.10;
+  --accent-soft: 221 83% 53% / 0.09;
 
   --success: 137 60% 38%;
   --success-soft: 135 59% 49% / 0.14;
@@ -90,7 +90,7 @@
   --cap-medio: 340 72% 76%;
   --cap-longo: 268 55% 64%;
   --cap-ink: 222 40% 10%;
-  --shadow-card: 0 0 0 1px hsl(240 6% 10% / 0.04), 0 1px 2px hsl(240 6% 10% / 0.04), 0 6px 20px -4px hsl(240 6% 10% / 0.06);
+  --shadow-card: 0 0 0 1px hsl(30 10% 10% / 0.05), 0 1px 2px hsl(30 10% 10% / 0.04), 0 10px 28px -12px hsl(30 10% 10% / 0.10);
   --shadow-pill: 0 1px 2px hsl(240 6% 10% / 0.10), 0 2px 8px hsl(240 6% 10% / 0.06);
   color-scheme: light;
 }
@@ -102,8 +102,8 @@
   --card-foreground: 240 10% 96%;
   --popover: 240 3% 13%;
   --popover-foreground: 240 10% 96%;
-  --primary: 210 100% 52%;
-  --primary-foreground: 0 0% 100%;
+  --primary: 0 0% 96%;
+  --primary-foreground: 240 6% 10%;
   --secondary: 240 3% 17%;
   --secondary-foreground: 240 10% 92%;
   --muted: 240 3% 15%;
@@ -113,10 +113,10 @@
   --destructive: 3 100% 61%;
   --border: 240 3% 19%;
   --input: 240 2% 26%;
-  --ring: 210 100% 52%;
+  --ring: 217 91% 64%;
 
-  --chart-1: 210 100% 56%;
-  --chart-2: 199 90% 60%;
+  --chart-1: 217 91% 64%;
+  --chart-2: 160 60% 50%;
   --chart-3: 241 70% 68%;
   --chart-4: 175 60% 48%;
   --chart-5: 240 4% 60%;
@@ -135,7 +135,7 @@
   --surface-3: 240 2% 21%;
   --border-strong: 240 2% 32%;
   --fg-subtle: 240 3% 52%;
-  --accent-soft: 210 100% 52% / 0.16;
+  --accent-soft: 217 91% 64% / 0.16;
 
   --success: 135 64% 50%;
   --success-soft: 135 64% 50% / 0.16;
@@ -209,6 +209,9 @@ h1, h2, h3, h4, h5, h6 {
   pointer-events: none;
 }
 
+/* Navegação principal: pílula escura (preto no claro, branco no escuro) atrás da aba ativa. */
+.fx-tab-ind.fx-tab-ind-forte { background: hsl(var(--foreground)); box-shadow: none; }
+
 /* Cartões: elevação com sombra suave em vez de borda. */
 .bg-card[class*="rounded"]:not([class*="sticky"]):not([class*="absolute"]) { box-shadow: var(--shadow-card); }
 .bg-card.border-border[class*="rounded"]:not([class*="sticky"]) { border-color: transparent; }
@@ -238,6 +241,9 @@ h1, h2, h3, h4, h5, h6 {
   --st-andamento: 48 100% 50%; /* #ffcb00 */
   --st-replan: 15 100% 62%;    /* #ff6d3b */
   --st-revisao: 34 98% 62%;    /* #fdab3d */
+  --st-preplan: 199 79% 61%;   /* #579bfc-ish */
+  --st-reaberto: 340 82% 66%;  /* #ff7aa2 */
+  --st-aguard-dep: 266 45% 66%;
   --st-aguard: 51 56% 52%;     /* #cab641 */
   --st-instr: 79 69% 49%;      /* #9cd326 */
   --st-pausado: 207 21% 67%;   /* #9aadbd */

@@ -7,8 +7,8 @@ import { defineCollection } from '@vibe/db';
 
 /** Manual override of a calculated value ("voltar ao calculado" deletes the doc). One per (tipo, alvoId). */
 export interface AlocAjuste {
-  /** "desativado": manager (Mapa id) or project (02.01 id) hidden by default (valor = '1'). */
-  tipo: 'temperatura' | 'complexidade' | 'capacidade' | 'eixos' | 'desativado';
+  /** "desativado": manager (Mapa id) or project (02.01 id) hidden by default (valor = '1'). "capacidade_pf": limite de projetos em planejamento do ponto focal (alvoId = id do usuário monday). */
+  tipo: 'temperatura' | 'complexidade' | 'capacidade' | 'eixos' | 'desativado' | 'capacidade_pf';
   /** Project id (temperatura/complexidade) or Mapa manager id (capacidade/eixos/desativado). */
   alvoId: string;
   valor: string;
@@ -45,6 +45,24 @@ export interface AlocProjecao {
    * troca = replaces the relation. Optional (older docs) → read as "novo".
    */
   tipo?: 'novo' | 'reforco' | 'troca';
+  status: 'Pendente' | 'Validada';
+  autor: string;
+  autorId: string;
+  em: string;
+  validadoPor: string;
+  validadoEm: string;
+}
+
+/**
+ * Projeção de ponto focal (pessoa da coluna Ponto Focal do 02.01). Fica só no app até a Validação, que grava
+ * a coluna Ponto Focal: "adicionar" soma aos atuais, "trocar" substitui.
+ */
+export interface AlocPfProjecao {
+  projetoId: string;
+  projetoNome: string;
+  pessoaId: string;
+  pessoaNome: string;
+  modo: 'adicionar' | 'trocar';
   status: 'Pendente' | 'Validada';
   autor: string;
   autorId: string;
@@ -95,6 +113,7 @@ export const ACAO_TIPOS = [
   'ajuste', 'voltar_calculado', 'desativar', 'reativar', 'massa', 'projetar', 'trocar_projecao', 'remover_projecao',
   'comentario', 'historico_adicionar', 'historico_editar', 'historico_remover', 'importacao', 'descartar_pendente',
   'validar', 'desfazer_status', 'desfazer', 'regra_capacidade', 'relatorio',
+  'projetar_pf', 'remover_projecao_pf', 'validar_pf',
 ] as const;
 export type AcaoTipo = (typeof ACAO_TIPOS)[number];
 export const ACAO_LABEL: Record<AcaoTipo, string> = {
@@ -104,9 +123,11 @@ export const ACAO_LABEL: Record<AcaoTipo, string> = {
   historico_remover: 'Histórico: remover', importacao: 'Importação de PDF', descartar_pendente: 'Descartar pendente',
   validar: 'Validação', desfazer_status: 'Desfazer status', desfazer: 'Desfazer',
   regra_capacidade: 'Regra de capacidade', relatorio: 'Relatório gerado',
+  projetar_pf: 'Projetar ponto focal', remover_projecao_pf: 'Remover projeção de ponto focal', validar_pf: 'Validação de ponto focal',
 };
 export const AJUSTE_LABEL: Record<AlocAjuste['tipo'], string> = {
   temperatura: 'Temperatura', complexidade: 'Complexidade', capacidade: 'Capacidade', eixos: 'Eixos', desativado: 'Desativação',
+  capacidade_pf: 'Limite do ponto focal',
 };
 
 /** One affected doc: full state before (null = didn't exist) and after (null = deleted). */
@@ -143,9 +164,11 @@ export const alocProjecoes = defineCollection<AlocProjecao>({ name: 'aloc_projec
 export const alocHistorico = defineCollection<AlocHistorico>({ name: 'aloc_historico' });
 export const alocImportPendentes = defineCollection<AlocImportPendente>({ name: 'aloc_import_pendentes' });
 export const alocRegraCapacidade = defineCollection<AlocRegraCapacidade>({ name: 'aloc_regra_capacidade' });
+export const alocPfProjecoes = defineCollection<AlocPfProjecao>({ name: 'aloc_pf_projecoes' });
 
 export const ALOC_COLLECTIONS = [
   alocAjustes.name, alocComentarios.name, alocProjecoes.name, alocHistorico.name, alocImportPendentes.name, alocRegraCapacidade.name,
+  alocPfProjecoes.name,
 ];
 
 /** Weekly snapshot of the panel metrics ("Evolução"); one doc per ISO week (yyyy-Www), refreshed during the week. */

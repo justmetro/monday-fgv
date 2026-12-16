@@ -10,6 +10,12 @@ export function assinadaSemGerente(p: Projeto): boolean {
 
 export const DASH = '—';
 
+/** Assinado: Data de Assinatura preenchida ou Status Prospecção "Assinada". */
+export function assinado(p: Projeto): boolean {
+  if (p.dataDeAssinatura) return true;
+  return (p.statusProspeco ?? []).some((s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().startsWith('assinad'));
+}
+
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const brlCompact = new Intl.NumberFormat('pt-BR', {
   style: 'currency',

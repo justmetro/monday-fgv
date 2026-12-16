@@ -4,16 +4,16 @@ import { useEffect, useState } from 'react';
 import { normalizarPer } from '@generated/lib/periodo';
 
 const TABS = ['geral', 'prazos', 'financeiro', 'sgi', 'indicadores', 'alocacao', 'sprints'] as const;
-const SUBS = ['disponibilidade', 'projecao', 'destinos', 'gantt', 'validacao', 'historico', 'registro'] as const;
+const SUBS = ['disponibilidade', 'projecao', 'destinos', 'sprints', 'gantt', 'validacao', 'historico', 'registro'] as const;
 const CHAVES = ['aba', 'sub', 'per'];
 const EV = 'app-search-change';
 
 function validar(search: Record<string, unknown>) {
   return {
-    aba: search.aba === 'pendencias' ? 'sgi' : search.aba === 'carga' ? 'alocacao' : TABS.find((t) => t === search.aba),
+    aba: search.aba === 'pendencias' ? 'sgi' : search.aba === 'carga' || search.aba === 'sprints' ? 'alocacao' : TABS.find((t) => t === search.aba),
     sub: search.sub === 'porGerente' || (search.aba === 'carga' && !search.sub) ? 'disponibilidade'
       : search.sub === 'jaAlocados' || search.sub === 'ja-alocados' ? 'projecao'
-      : SUBS.find((s) => s === search.sub),
+      : search.aba === 'sprints' ? 'sprints' : SUBS.find((s) => s === search.sub),
     per: normalizarPer(search.per as string | undefined),
   };
 }

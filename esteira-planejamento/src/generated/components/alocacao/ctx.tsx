@@ -8,6 +8,7 @@ import {
 import type { AlocacaoApi } from '@generated/hooks/useAlocacao';
 import type { GerenteMapa } from '@generated/hooks/useMapaGerentes';
 import { ChipSelect } from '@generated/components/alocacao/bits';
+import type { ModeloPf } from '@generated/lib/pontosFocais';
 
 export interface AlocCtx {
   modelo: ModeloAlocacao;
@@ -30,6 +31,8 @@ export interface AlocCtx {
   abrirGerente: (id: string) => void;
   /** Sub-tabs report how many projects they list, so the header counter uses the open sub-tab's base. */
   reportarContagem: (sub: string, n: number) => void;
+  /** Carga dos pontos focais (Mariana, Arthur, Viviane) com as projeções pendentes. */
+  pf: ModeloPf;
 }
 
 /** Manager name that opens the manager side panel. */

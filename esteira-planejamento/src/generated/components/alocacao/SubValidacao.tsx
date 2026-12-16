@@ -26,6 +26,7 @@ import { quando } from '@generated/components/alocacao/bits';
 import { Secao, Th, tabelaCls, theadCls, useOrdenacao } from '@generated/components/alocacao/cards';
 import type { AlocCtx } from '@generated/components/alocacao/ctx';
 import { TipoTag } from '@generated/components/alocacao/DestinoGerentes';
+import { ValidacaoPf } from '@generated/components/alocacao/ValidacaoPf';
 
 /** The "Gerente" dropdown of the 02.01 accepts at most 3 labels. */
 const LIMITE_DD = 3;
@@ -136,10 +137,12 @@ export function SubValidacao({ ctx }: { ctx: AlocCtx }) {
     <div className="flex flex-col gap-4">
       <p className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[hsl(var(--info)/0.35)] bg-[hsl(var(--info-soft))] px-3 py-2.5 text-[13px] text-foreground">
         <Info className="mt-0.5 size-4 shrink-0 text-[hsl(var(--info))]" aria-hidden />
-        Selecione as alocações que deseja validar. As projeções não selecionadas permanecerão salvas até serem validadas ou removidas manualmente. Ao confirmar, os projetos validados serão adicionados ao histórico do gerente e removidos da lista de destinos.
+        Nada do que é feito nesta aba vai para o 02.01 antes desta etapa. Selecione o que deseja validar: o que não for selecionado continua salvo no app até ser validado ou removido.
       </p>
 
-      <Secao titulo={`Alocações pendentes (${pendentes.length})`} aside={
+      <ValidacaoPf ctx={ctx} />
+
+      <Secao titulo={`Gerentes pendentes (${pendentes.length})`} aside={
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <button type="button" onClick={() => setSel(new Set(pendentes.map((d) => d.p.id)))} disabled={!pendentes.length} className="h-11 rounded-[var(--radius-md)] border border-input px-2.5 hover:bg-accent disabled:opacity-50 md:h-8">Selecionar todos</button>
           <button type="button" onClick={() => setSel(new Set())} disabled={!sel.size} className="h-11 rounded-[var(--radius-md)] border border-input px-2.5 hover:bg-accent disabled:opacity-50 md:h-8">Limpar seleção</button>

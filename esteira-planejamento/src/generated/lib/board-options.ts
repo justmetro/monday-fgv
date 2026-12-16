@@ -1,7 +1,8 @@
 /** Labels configured on the board "02.01 Projetos em Planejamento" (from the board schema). */
 export const OPT = {
   statusPlanejamento: [
-    'Em andamento', 'Replanejamento', 'Em revisão', 'Planejado aguardando assinatura',
+    'Pré-planejamento', 'Em andamento', 'Em revisão', 'Replanejamento', 'Reaberto p/ ajustes', 'Aguardando dependências',
+    'Planejado aguardando assinatura',
     'Instrumento concluído', 'Finalizado (Plan + SGI)', 'Pausado', 'Temp. 30 a 45 dias', 'Temp. 45 a 60 dias',
     'Despriorizado', 'Sem planejamento [ANTIGOS]',
   ],

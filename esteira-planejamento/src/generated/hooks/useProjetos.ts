@@ -15,7 +15,7 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 /**
- * Loads Esteira + Histórico once (server caches 60 s) and filters everything in memory:
+ * Loads Esteira + Histórico once (server cache until 8h / 18h) and filters everything in memory:
  * changing a filter never triggers a request. `atualizar` forces a fresh read from the board.
  */
 export function useProjetos(filtros: FiltrosState, meId: string | null) {
@@ -56,16 +56,17 @@ export function useProjetos(filtros: FiltrosState, meId: string | null) {
     void carregar(false);
   }, [carregar]);
 
-  // Automatic refresh: every 60 s while the tab is visible, and when the window/tab regains focus.
+  // Sem polling no monday: o servidor guarda a base até as 8h / 18h. Ao voltar para a aba (no máximo a cada
+  // 5 min) o app pega o cache do servidor, que já traz o que outras pessoas salvaram e a atualização programada.
   useEffect(() => {
     const visivel = () => document.visibilityState === 'visible';
-    const id = window.setInterval(() => { if (visivel()) void carregar(true, true); }, 60_000);
-    let ultimo = 0;
+    let ultimo = Date.now();
     const aoVoltar = () => {
-      if (!visivel() || Date.now() - ultimo < 5_000) return;
+      if (!visivel() || Date.now() - ultimo < 5 * 60_000) return;
       ultimo = Date.now();
-      void carregar(true, true);
+      void carregar(false, true);
     };
+    const id = window.setInterval(aoVoltar, 5 * 60_000);
     window.addEventListener('focus', aoVoltar);
     document.addEventListener('visibilitychange', aoVoltar);
     return () => {

@@ -5,7 +5,7 @@ import { GROUP_ESTEIRA } from '@generated/lib/grupos';
 import { canceladoAloc } from '@generated/lib/filtros';
 import { isGerente, vincular } from '@generated/lib/carga';
 import type { GerenteMapa } from '@generated/hooks/useMapaGerentes';
-import type { AlocAjuste, AlocComentario, AlocProjecao, AlocHistorico, AlocImportPendente } from '@generated/models';
+import type { AlocAjuste, AlocComentario, AlocProjecao, AlocHistorico, AlocImportPendente, AlocPfProjecao } from '@generated/models';
 
 /** Same shape as a Vibe DB doc (declared here so client code never imports the server SDK). */
 export interface Doc<T> { id: string; createdAt: number; updatedAt: number; createdBy: string; updatedBy: string; data: T }
@@ -15,6 +15,7 @@ export interface AlocDados {
   projecoes: Doc<AlocProjecao>[];
   historico: Doc<AlocHistorico>[];
   importPendentes: Doc<AlocImportPendente>[];
+  pfProjecoes: Doc<AlocPfProjecao>[];
 }
 
 // ---------- Temperatura ----------
@@ -167,6 +168,14 @@ export interface GerenteAloc {
   comentario: Doc<AlocComentario> | null;
   projecoes: Doc<AlocProjecao>[];
   desativado: Doc<AlocAjuste> | null;
+  /** Projetos ativos que o gerente deixa (troca pendente para outro gerente ou temperatura "Mudança de gestão"). */
+  saidas: AtivoG[];
+  /** Projetos que chegam pelas projeções pendentes (sem contar os que já são dele). */
+  entradas: number;
+  /** Ativos − saídas + entradas: a carga depois das mudanças em análise. */
+  projetado: number;
+  /** Capacidade sem os projetos que ele deixa (igual à atual quando não há saída). */
+  capProjetada: Capacidade;
 }
 export interface FiltrosAloc { somenteAtivos: boolean; mostrarDesativados: boolean }
 
@@ -260,9 +269,30 @@ export function montarAlocacao(
         comentario: dados.comentarios.find((c) => c.data.escopo === 'gerente' && c.data.alvoId === g.id) ?? null,
         projecoes: pendentes.filter((x) => x.data.destinoTipo === 'gerente' && x.data.gerenteId === g.id),
         desativado: ajusteDe(dados, 'desativado', g.id),
+        saidas: [] as AtivoG[], entradas: 0, projetado: ativos.length, capProjetada: capCalc,
       };
     })
     .sort((a, b) => a.g.nome.localeCompare(b.g.nome, 'pt-BR'));
+
+  // Carga projetada: troca pendente ou "Mudança de gestão" abrem vaga para quem gere hoje; projeções pendentes chegam.
+  const destPorId = new Map(todos.map((d) => [d.p.id, d]));
+  for (const ga of todosGerentes) {
+    const saidas = ga.ativos.filter((a) => {
+      const d = destPorId.get(a.p.id);
+      if (!d) return false;
+      const paraEle = d.projecoes.some((x) => x.data.destinoTipo === 'gerente' && x.data.gerenteId === ga.g.id);
+      if (paraEle) return false;
+      return d.projecoes.some((x) => tipoDe(x.data) === 'troca') || d.temp.valor === 'Mudança de gestão';
+    });
+    const seus = new Set(ga.ativos.map((a) => a.p.id));
+    const entradas = new Set(ga.projecoes.map((x) => x.data.projetoId).filter((pid) => !seus.has(pid))).size;
+    const restantes = ga.ativos.filter((a) => !saidas.includes(a));
+    const capP = capacidadeDe(restantes.map((a) => a.data), restantes.length, regra);
+    ga.saidas = saidas;
+    ga.entradas = entradas;
+    ga.projetado = ga.ativos.length - saidas.length + entradas;
+    ga.capProjetada = ga.cap.ajuste ? ga.cap.valor : capP;
+  }
 
   const externo = mapa.find((g) => isExterno(g.nome)) ?? null;
   return {

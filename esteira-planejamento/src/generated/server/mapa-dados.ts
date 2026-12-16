@@ -1,5 +1,6 @@
 import { MapaDeGerentesDeProjetoBoard } from '@api/BoardSDK';
 import { normNome } from '@generated/lib/nomes';
+import { cacheValido } from '@generated/lib/janela';
 import { GRUPO_CADASTRO_MAPA as GRUPO_CADASTRO } from '@generated/lib/grupos';
 
 /**
@@ -104,8 +105,7 @@ async function montarMapa() {
 
 type MapaResultado = Awaited<ReturnType<typeof montarMapa>>;
 
-/** In-memory cache (60 s, stale-while-revalidate) — the Mapa is read-only for this app. */
-const TTL_MAPA_MS = 60 * 1000;
+/** Cache em memória válido até a próxima atualização programada (8h / 18h) — o Mapa é só leitura aqui. */
 let mapaCache: { at: number; value: MapaResultado } | null = null;
 let mapaEmVoo: { v: number; p: Promise<MapaResultado> } | null = null;
 let mapaVersao = 0;
@@ -138,7 +138,7 @@ function recarregarMapa(): Promise<MapaResultado> {
 
 export async function obterMapa(force: boolean): Promise<MapaResultado> {
   if (!force && !mapaSujo && mapaCache) {
-    if (Date.now() - mapaCache.at > TTL_MAPA_MS) {
+    if (!cacheValido(mapaCache.at)) {
       recarregarMapa().catch((e: unknown) => console.error('Revalidação do Mapa de Gerentes falhou', e));
     }
     return mapaCache.value;

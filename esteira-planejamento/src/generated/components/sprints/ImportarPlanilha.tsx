@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import type { Projeto } from '@generated/lib/format';
 import { tituloDe } from '@generated/lib/format';
 import type { CamposSprint } from '@generated/hooks/useSprints';
-import { casarProjeto, lerColagem, sprint } from '@generated/lib/sprints';
+import { casarProjeto, lerColagem, lerTabela, sprint } from '@generated/lib/sprints';
+import { FileSpreadsheet } from 'lucide-react';
 import { GROUP_ESTEIRA } from '@generated/lib/grupos';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@components/ui/select';
@@ -19,9 +20,37 @@ export function ImportarPlanilha({ base, importar, onClose }: {
   base: Projeto[]; importar: (l: CamposSprint[]) => Promise<boolean>; onClose: () => void;
 }) {
   const [texto, setTexto] = useState('');
+  const [tabela, setTabela] = useState<{ nome: string; linhas: string[][] } | null>(null);
+  const [erroArq, setErroArq] = useState<string | null>(null);
   const [manual, setManual] = useState<Record<number, string>>({});
   const [gravando, setGravando] = useState(false);
-  const linhas = useMemo(() => lerColagem(texto).map((l) => ({ l, p: casarProjeto(l.nome, base, GROUP_ESTEIRA) })), [texto, base]);
+  const linhas = useMemo(
+    () => (tabela ? lerTabela(tabela.linhas) : lerColagem(texto)).map((l) => ({ l, p: casarProjeto(l.nome, base, GROUP_ESTEIRA) })),
+    [texto, tabela, base],
+  );
+  /** .xlsx (aba "Alocação" ou a primeira), .csv ou .tsv. */
+  const abrirArquivo = async (f: File | undefined) => {
+    setErroArq(null);
+    setManual({});
+    if (!f) return;
+    try {
+      if (/\.(csv|tsv|txt)$/i.test(f.name)) {
+        setTabela(null);
+        setTexto(await f.text());
+        return;
+      }
+      const { default: lerXlsx, readSheetNames } = await import('read-excel-file');
+      const abas = await readSheetNames(f);
+      const aba = abas.find((a) => a.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes('alocacao')) ?? abas[0];
+      const rows = await lerXlsx(f, { sheet: aba });
+      const cel = (v: unknown) => (v instanceof Date ? `${String(v.getUTCDate()).padStart(2, '0')}/${String(v.getUTCMonth() + 1).padStart(2, '0')}/${v.getUTCFullYear()}` : v == null ? '' : String(v));
+      setTabela({ nome: `${f.name} · aba ${aba}`, linhas: rows.map((r) => r.map(cel)) });
+    } catch (e) {
+      console.error('Falha ao ler a planilha', e);
+      setTabela(null);
+      setErroArq('Não foi possível ler o arquivo. Use .xlsx, .csv ou cole o texto.');
+    }
+  };
   const esteira = useMemo(() => base.filter((p) => p.group?.id === GROUP_ESTEIRA).sort((a, b) => tituloDe(a).localeCompare(tituloDe(b), 'pt-BR')), [base]);
   const finais = linhas.map((x, i) => ({ ...x, id: x.p?.id ?? (manual[i] && manual[i] !== IGNORAR ? manual[i] : null) }));
   const prontos = finais.filter((x) => x.id);
@@ -42,10 +71,19 @@ export function ImportarPlanilha({ base, importar, onClose }: {
         <DialogHeader>
           <DialogTitle className="text-base">Importar da planilha</DialogTitle>
           <DialogDescription>
-            Na aba Alocação da planilha, selecione tudo (Ctrl+A), copie (Ctrl+C) e cole aqui. Entram sprint início, sprint fim, especialista e replanejamentos. Status, prioridade, ponto focal e gerente continuam vindo do 02.01, que não é alterado.
+            Envie a planilha (.xlsx ou .csv) ou, na aba Alocação, selecione tudo (Ctrl+A), copie (Ctrl+C) e cole aqui. Entram sprint início, sprint fim, especialista e replanejamentos. Status, prioridade, ponto focal e gerente continuam vindo do 02.01, que não é alterado.
           </DialogDescription>
         </DialogHeader>
-        <Textarea value={texto} onChange={(e) => { setTexto(e.target.value); setManual({}); }} rows={5} placeholder="Cole aqui as linhas da aba Alocação" className="font-mono text-xs" />
+        <label className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-lg)] border border-dashed border-input px-4 py-3 text-[13px] hover:border-[hsl(var(--primary)/0.6)]">
+          <FileSpreadsheet className="size-5 text-primary" aria-hidden />
+          <span className="flex min-w-0 flex-col">
+            <span className="font-medium text-foreground">{tabela ? tabela.nome : 'Enviar planilha'}</span>
+            <span className="text-xs text-muted-foreground">{tabela ? 'Clique para trocar o arquivo' : '.xlsx (aba Alocação), .csv ou .tsv'}</span>
+          </span>
+          <input type="file" accept=".xlsx,.csv,.tsv,.txt" className="sr-only" onChange={(e) => void abrirArquivo(e.target.files?.[0])} />
+        </label>
+        {erroArq && <p className="text-xs text-[hsl(var(--danger))]">{erroArq}</p>}
+        <Textarea value={texto} onChange={(e) => { setTexto(e.target.value); setTabela(null); setManual({}); }} rows={4} placeholder="…ou cole aqui as linhas da aba Alocação" className="font-mono text-xs" />
         {linhas.length > 0 && (
           <div className="flex max-h-72 flex-col gap-2 overflow-y-auto text-[13px]">
             <p className="text-muted-foreground">{linhas.length} linha(s) lidas · {linhas.length - naoCasados.length} casadas com o 02.01 · {naoCasados.length} sem correspondência</p>

@@ -20,7 +20,9 @@ import { btnNeutro } from '@generated/components/alocacao/cards';
 import { useConfirmar } from '@generated/components/alocacao/confirmar';
 import type { AlocCtx } from '@generated/components/alocacao/ctx';
 import { SubProjecao } from '@generated/components/alocacao/SubProjecao';
-import { SubDisponibilidade } from '@generated/components/alocacao/SubDisponibilidade';
+import { SubDisponibilidadeAbas } from '@generated/components/alocacao/Disponibilidade';
+import { SprintsTab } from '@generated/components/sprints/SprintsTab';
+import { montarPontosFocais, PONTOS_FOCAIS } from '@generated/lib/pontosFocais';
 import { SubDestinos } from '@generated/components/alocacao/SubDestinos';
 import { SubValidacao } from '@generated/components/alocacao/SubValidacao';
 import { SubGantt } from '@generated/components/alocacao/SubGantt';
@@ -31,10 +33,10 @@ import { montarCarga } from '@generated/lib/carga';
 import { textoRevisado } from '@generated/components/alocacao/RevisadoR';
 import { GerenteSheet } from '@generated/components/GerenteSheet';
 
-export const SUBS = ['disponibilidade', 'projecao', 'destinos', 'gantt', 'validacao', 'historico', 'registro'] as const;
+export const SUBS = ['disponibilidade', 'projecao', 'destinos', 'sprints', 'validacao', 'gantt', 'historico', 'registro'] as const;
 export type Sub = (typeof SUBS)[number];
 const SUB_LABEL: Record<Sub, string> = {
-  projecao: 'Esteira de Projetos', disponibilidade: 'Disponibilidade de gerentes', destinos: 'Projetos destino',
+  disponibilidade: 'Disponibilidade', projecao: 'Esteira de Projetos', destinos: 'Projetos destino', sprints: 'Sprints',
   validacao: 'Validação', gantt: 'Alocação por Gerente', historico: 'Histórico de projetos',
   registro: 'Registro de ações',
 };
@@ -65,9 +67,7 @@ function Toggle({ id, label, on, setOn, title }: { id: string; label: string; on
 }
 
 export function AlocacaoTab({ base, mapaState, sub, setSub, onItem, eixoOpts, ddGerenteOpts, recarregarBase, onContagem, periodo = null }: Props) {
-  // Opening the tab always reads 02.01 fresh (allocations must never come from a stale cache).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { recarregarBase(); }, []);
+  // Base do cache (atualizada às 8h / 18h, ao salvar e no Recarregar): tudo abaixo é recalculado a cada mudança.
   const api = useAlocacao(true);
   const regraState = useRegraCapacidade();
   const { perguntar, dialogo } = useConfirmar();
@@ -89,6 +89,7 @@ export function AlocacaoTab({ base, mapaState, sub, setSub, onItem, eixoOpts, dd
     () => (mapa && api.dados ? montarAlocacao(base, mapa.gerentes, api.dados, { somenteAtivos, mostrarDesativados }, regraState.regra) : null),
     [base, mapa, api.dados, somenteAtivos, mostrarDesativados, regraState.regra],
   );
+  const pfModelo = useMemo(() => (api.dados ? montarPontosFocais(base, api.dados) : null), [base, api.dados]);
   // Period filter only narrows the project lists; manager capacity and totals stay on the whole base.
   const modelo = useMemo(() => {
     if (!modeloBruto || !periodo) return modeloBruto;
@@ -139,15 +140,17 @@ export function AlocacaoTab({ base, mapaState, sub, setSub, onItem, eixoOpts, dd
       if (t === 'complexidade') return d?.complex[k] ?? '';
       if (t === 'capacidade') return g?.cap[k] ?? '';
       if (t === 'eixos') return g?.eixos[k].join(', ') ?? '';
+      if (t === 'capacidade_pf') { const c = pfModelo?.cargas.find((x) => x.pf.id === id); return k === 'valor' ? String(c?.limite ?? '') : '6'; }
       return '';
     };
+    const pfs = new Map<string, string>(PONTOS_FOCAIS.map((x) => [x.id, x.nome]));
     rotRef.current = {
-      nome: (id) => proj.get(id) ?? ger.get(id) ?? (id === 'novo' ? 'Novo gerente' : id),
+      nome: (id) => proj.get(id) ?? ger.get(id) ?? pfs.get(id) ?? (id === 'novo' ? 'Novo gerente' : id),
       atual: (t, id) => valor(t, id, 'valor'),
       calc: (t, id) => valor(t, id, 'calc'),
       perguntar,
     };
-  }, [base, mapa, modelo, perguntar, rotRef]);
+  }, [base, mapa, modelo, perguntar, rotRef, pfModelo]);
 
   const nContagem = modelo ? (contSub && contSub.sub === sub ? contSub.n : modelo.destinos.length) : null;
   useEffect(() => { onContagem?.(nContagem); }, [nContagem, onContagem]);
@@ -163,7 +166,7 @@ export function AlocacaoTab({ base, mapaState, sub, setSub, onItem, eixoOpts, dd
       </div>
     );
   }
-  if (!modelo || !api.dados || !mapa) {
+  if (!modelo || !api.dados || !mapa || !pfModelo) {
     return (
       <div className="flex flex-col gap-3" aria-busy="true" aria-label="Carregando alocação de gerentes">
         <Skeleton className=" h-10 w-full max-w-md bg-[hsl(var(--surface-2))]" />
@@ -175,9 +178,9 @@ export function AlocacaoTab({ base, mapaState, sub, setSub, onItem, eixoOpts, dd
 
   const ctx: AlocCtx = {
     modelo, dados: api.dados, api, q: normNome(busca), eixoOpts, base, onItem, ddGerenteOpts, perguntar,
-    mapa: mapa.gerentes, recarregarBase, regra: regraState.regra, abrirGerente: setGerenteAberto, reportarContagem,
+    mapa: mapa.gerentes, recarregarBase, regra: regraState.regra, abrirGerente: setGerenteAberto, reportarContagem, pf: pfModelo,
   };
-  const nPend = modelo.todos.filter((d) => d.projecoes.length > 0).length;
+  const nPend = modelo.todos.filter((d) => d.projecoes.length > 0).length + pfModelo.pendentes.length;
   const nDesativados = modelo.todos.filter((d) => d.desativado).length;
 
   return (
@@ -203,18 +206,6 @@ export function AlocacaoTab({ base, mapaState, sub, setSub, onItem, eixoOpts, dd
         </div>
       </div>
 
-      <section className="rounded-[var(--radius-lg)] border border-border bg-card">
-        <button type="button" onClick={() => setResumoAberto((v) => !v)} aria-expanded={resumoAberto}
-          className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-          <span className="text-sm font-semibold text-foreground">Resumo</span>
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="tnum">{modelo.gerentes.length} gerentes · {nPend} com projeção pendente</span>
-            <ChevronDown className={cn('size-4 transition-transform duration-150', resumoAberto && 'rotate-180')} aria-hidden />
-          </span>
-        </button>
-        {resumoAberto && <div className="border-t border-border px-4 py-4"><Resumo modelo={modelo} regra={regraState.regra} /></div>}
-      </section>
-
       <nav ref={subTabs.navRef} aria-label="Sub-abas de alocação" className="relative flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-[hsl(var(--surface-3))] p-1">
         <span ref={subTabs.indRef} className="fx-tab-ind" aria-hidden />
         {SUBS.map((s) => (
@@ -228,9 +219,22 @@ export function AlocacaoTab({ base, mapaState, sub, setSub, onItem, eixoOpts, dd
         ))}
       </nav>
 
+      <section className="rounded-[var(--radius-lg)] border border-border bg-card">
+        <button type="button" onClick={() => setResumoAberto((v) => !v)} aria-expanded={resumoAberto}
+          className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+          <span className="text-sm font-semibold text-foreground">Resumo</span>
+          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span className="tnum">{modelo.gerentes.length} gerentes · {pfModelo.cargas.length} pontos focais · {nPend} mudança(s) pendente(s)</span>
+            <ChevronDown className={cn('size-4 transition-transform duration-150', resumoAberto && 'rotate-180')} aria-hidden />
+          </span>
+        </button>
+        {resumoAberto && <div className="border-t border-border px-4 py-4"><Resumo modelo={modelo} regra={regraState.regra} /></div>}
+      </section>
+
       <div key={sub} className="fx-fade min-w-0">
       {sub === 'projecao' && <SubProjecao ctx={ctx} />}
-      {sub === 'disponibilidade' && <SubDisponibilidade ctx={ctx} regraState={regraState} />}
+      {sub === 'disponibilidade' && <SubDisponibilidadeAbas ctx={ctx} regraState={regraState} />}
+      {sub === 'sprints' && <SprintsTab base={base} ctx={ctx} />}
       {sub === 'destinos' && <SubDestinos ctx={ctx} />}
       {sub === 'validacao' && <SubValidacao ctx={ctx} />}
       {sub === 'gantt' && <SubGantt ctx={ctx} />}

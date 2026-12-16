@@ -2,6 +2,26 @@ import { Board0201ProjetosEmPlanejamentoBoard } from '@api/BoardSDK';
 import { GROUP_ESTEIRA, GROUP_HISTORICO } from '@generated/lib/grupos';
 import getServerApiClient from '@api/api-client.server';
 import { BOARD_ID } from '@generated/lib/links';
+import { db } from '@vibe/db/server';
+import { cacheValido } from '@generated/lib/janela';
+
+/**
+ * Cache persistido no banco do app (sobrevive a reinícios do servidor). Vale até a próxima atualização
+ * programada (8h e 18h de Brasília); "Recarregar" força a leitura do monday.
+ */
+const CACHE = { name: 'app_cache' };
+async function lerPersistido<T>(chave: string): Promise<{ at: number; dados: T } | null> {
+  try {
+    const d = await db.collection<{ at: number; dados: T }>(CACHE).doc(chave).get();
+    return d?.data && typeof d.data.at === 'number' ? d.data : null;
+  } catch (e) {
+    console.error('Cache persistido indisponível', chave, e);
+    return null;
+  }
+}
+function persistir(chave: string, at: number, dados: unknown) {
+  db.collection(CACHE).doc(chave).set({ at, dados }).catch((e: unknown) => console.error('Falha ao persistir o cache', chave, e));
+}
 
 /** Avanço do planejamento pelos subitens: Concluído ÷ (subitens − Despriorizado). */
 export interface Avanco { concluidos: number; total: number; pct: number | null; pendentes: string[] }
@@ -74,29 +94,30 @@ async function buscarBase() {
   return items;
 }
 
-/** Subitens são lentos de ler (~8 s por página de 100); cache próprio de 5 min, fora da carga principal. */
-const TTL_AVANCO_MS = 5 * 60 * 1000;
+/** Subitens são lentos de ler (~8 s por página de 100): cache próprio, na mesma janela de 8h/18h. */
 let cacheAvanco: { at: number; dados: Record<string, Avanco> } | null = null;
 let avancoEmVoo: Promise<Record<string, Avanco>> | null = null;
 
 export async function obterAvanco(force: boolean): Promise<Record<string, Avanco>> {
-  if (!force && cacheAvanco && Date.now() - cacheAvanco.at < TTL_AVANCO_MS) return cacheAvanco.dados;
+  if (!force && !cacheAvanco) cacheAvanco = await lerPersistido<Record<string, Avanco>>('avanco');
+  if (!force && cacheAvanco && cacheValido(cacheAvanco.at)) return cacheAvanco.dados;
   if (!avancoEmVoo) {
     avancoEmVoo = lerAvanco()
       .then((m) => {
         cacheAvanco = { at: Date.now(), dados: Object.fromEntries(m) };
+        persistir('avanco', cacheAvanco.at, cacheAvanco.dados);
         return cacheAvanco.dados;
       })
       .finally(() => { avancoEmVoo = null; });
   }
+  // Fora da janela: devolve o anterior na hora e atualiza em segundo plano (os subitens mudam devagar).
   if (cacheAvanco && !force) return cacheAvanco.dados;
   return avancoEmVoo;
 }
 
 export type BaseItem = Awaited<ReturnType<typeof buscarBase>>[number];
 
-/** In-memory cache: 60 s fresh, then served stale while revalidating in the background. */
-const TTL_MS = 60 * 1000;
+/** Cache em memória (e no banco do app), válido até a próxima atualização programada (8h / 18h). */
 let cache: { at: number; items: BaseItem[] } | null = null;
 /** In-flight read and the `versao` it started at (a read started before a write is never reused after it). */
 let emVoo: { v: number; p: Promise<BaseItem[]> } | null = null;
@@ -128,6 +149,7 @@ function recarregar(): Promise<BaseItem[]> {
       for (const [id, f] of frescos) if (f.v <= v0) frescos.delete(id);
       cache = { at: Date.now(), items: merged };
       sujo = false;
+      persistir('base', cache.at, merged);
       return merged;
     })
     .finally(() => {
@@ -137,11 +159,15 @@ function recarregar(): Promise<BaseItem[]> {
   return p;
 }
 
+let tentouPersistido = false;
+
 export async function obterBase(force: boolean): Promise<{ items: BaseItem[]; atualizadoEm: string }> {
-  if (!force && !sujo && cache) {
-    if (Date.now() - cache.at > TTL_MS) {
-      recarregar().catch((e: unknown) => console.error('Revalidação da base 02.01 falhou', e));
-    }
+  if (!cache && !tentouPersistido) {
+    tentouPersistido = true;
+    const p = await lerPersistido<BaseItem[]>('base');
+    if (p && !cache) cache = { at: p.at, items: p.dados };
+  }
+  if (!force && !sujo && cache && cacheValido(cache.at)) {
     return { items: cache.items, atualizadoEm: new Date(cache.at).toISOString() };
   }
   const v = versao;
@@ -157,7 +183,22 @@ export async function relerItem(id: string) {
   const fresh = await new Board0201ProjetosEmPlanejamentoBoard().item(id).withColumns([...COLUMNS]).execute();
   if (fresh) {
     frescos.set(fresh.id, { v, item: fresh });
-    if (cache) cache = { ...cache, items: cache.items.map((i) => (i.id === fresh.id ? fresh : i)) };
+    if (cache) {
+      const existe = cache.items.some((i) => i.id === fresh.id);
+      cache = { ...cache, items: existe ? cache.items.map((i) => (i.id === fresh.id ? fresh : i)) : [...cache.items, fresh] };
+      persistir('base', cache.at, cache.items);
+    }
   }
   return fresh;
+}
+
+/** Atualização programada: às 8h e às 18h o servidor relê o monday sozinho, se estiver no ar. */
+let agendado = false;
+export function agendarAtualizacoes() {
+  if (agendado) return;
+  agendado = true;
+  setInterval(() => {
+    if (cache && !cacheValido(cache.at)) recarregar().catch((e: unknown) => console.error('Atualização programada da base falhou', e));
+    if (cacheAvanco && !cacheValido(cacheAvanco.at)) obterAvanco(true).catch((e: unknown) => console.error('Atualização programada do avanço falhou', e));
+  }, 60_000).unref?.();
 }
