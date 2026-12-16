@@ -3,7 +3,7 @@ import { cn } from '@lib/utils';
 import type { Projeto } from '@generated/lib/format';
 import { MESES_CURTOS } from '@generated/lib/periodo';
 import { type ResAcumulado, mesReferencia, regraResAcumulado } from '@generated/lib/resAcumulado';
-import { tempoPorTrimestre, indicadoresIt, fmtIt } from '@generated/lib/metricas';
+import { tempoPorTrimestre, indicadoresIt, fmtIt, IT_NOME, type ItKey } from '@generated/lib/metricas';
 import { InfoDica } from '@generated/components/ui-bits';
 import { Anel } from '@generated/components/fx/Anel';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@components/ui/select';
@@ -21,7 +21,7 @@ export function TempoBloco({ res }: { res: ResAcumulado }) {
       <div className="col-span-2 flex items-center gap-1 px-4 py-2.5 sm:col-span-3 sm:px-5 lg:col-span-1 lg:border-r lg:border-border">
         <div>
           <p className="text-xs font-semibold text-foreground">Tempo de planejamento</p>
-          <p className="text-[11px] text-[hsl(var(--fg-subtle))]">média · Res. Acumulado</p>
+          <p className="text-[11px] text-[hsl(var(--fg-subtle))]">média do ano</p>
         </div>
         <InfoDica texto={regra} />
       </div>
@@ -46,7 +46,7 @@ function LinhaIt({ rotulo, items }: { rotulo: string; items: Projeto[] }) {
       {it.map((x, i) => (
         <div key={x.key} className={cn('flex min-w-0 items-center gap-2.5 border-t border-border px-4 py-2 lg:border-t-0', i % 2 === 1 && 'border-l', i > 0 && 'lg:border-l')}>
           <Anel valor={x.media} size={32} espessura={4} label={`${x.label}: ${fmtIt(x.media)}`} />
-          <span className="line-clamp-2 min-w-0 flex-1 text-xs leading-tight text-muted-foreground" title={x.label}>{x.label}</span>
+          <span className="line-clamp-2 min-w-0 flex-1 text-xs leading-tight text-muted-foreground" title={IT_NOME[x.key as ItKey] ?? x.label}>{x.label}</span>
           <span className="flex items-baseline gap-1.5">
             <span className={cn('tnum text-lg font-light', (x.media ?? 0) < 0 ? 'text-[hsl(var(--danger))]' : 'text-foreground')}>{fmtIt(x.media)}</span>
             <span className="tnum text-[11px] text-[hsl(var(--fg-subtle))]">n = {x.n}</span>

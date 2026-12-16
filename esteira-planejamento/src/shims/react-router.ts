@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { normalizarPer } from '@generated/lib/periodo';
 
-const TABS = ['geral', 'prazos', 'financeiro', 'sgi', 'indicadores', 'alocacao'] as const;
+const TABS = ['geral', 'prazos', 'financeiro', 'sgi', 'indicadores', 'alocacao', 'sprints'] as const;
 const SUBS = ['disponibilidade', 'projecao', 'destinos', 'gantt', 'validacao', 'historico', 'registro'] as const;
 const CHAVES = ['aba', 'sub', 'per'];
 const EV = 'app-search-change';

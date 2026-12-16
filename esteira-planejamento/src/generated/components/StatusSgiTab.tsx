@@ -44,7 +44,7 @@ export function StatusSgiTab({ items, opcoes, onOpen, salvar }: Props) {
   }, [items, sel, ordem]);
 
   if (!items.length) {
-    return <EmptyState title="Nenhum projeto no escopo atual" hint="Ajuste os filtros no topo ou ative “Finalizados” para ampliar o escopo." />;
+    return <EmptyState title="Nenhum projeto no escopo atual" hint="Ajuste os filtros no topo ou inclua Finalizados no Recorte para ampliar o escopo." />;
   }
 
   const exibidos = grupos.reduce((a, g) => a + g.linhas.length, 0);

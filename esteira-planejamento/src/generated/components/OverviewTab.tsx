@@ -9,15 +9,27 @@ import { cn } from '@lib/utils';
 import { type Projeto, fmtInt, fmtPct, toDate } from '@generated/lib/format';
 import { SemEixoUf } from '@generated/components/overview/SemEixoUf';
 import { Evolucao } from '@generated/components/overview/Evolucao';
-import { STATUS_PLAN_ORDEM, TONE_DOT, toneOf, corDe, dotDe } from '@generated/lib/status';
+import { STATUS_PLAN_ORDEM, TONE_DOT, toneOf, corDe } from '@generated/lib/status';
 import { OPT, isInativo } from '@generated/lib/board-options';
 import { tempoPlanejamento } from '@generated/lib/metricas';
-import { type ResAcumulado, regraResAcumulado } from '@generated/lib/resAcumulado';
+import { type ResAcumulado, regraResAcumulado, mesReferencia } from '@generated/lib/resAcumulado';
 import { TempoBloco, ItLinhas, fmtDias1 } from '@generated/components/overview/TempoEIt';
 import { Panel, EmptyState, InfoDica } from '@generated/components/ui-bits';
 import { HBarChart, VBarChart, CompositionBar, type Datum } from '@generated/components/charts';
+import { Switch } from '@components/ui/switch';
 import { NumberTicker } from '@generated/components/fx/NumberTicker';
 import { Destaques, type ListaDrill } from '@generated/components/overview/Destaques';
+
+/** Título de bloco da Visão geral (separa a foto atual do histórico). */
+function Bloco({ titulo, sub, dica }: { titulo: string; sub: string; dica: string }) {
+  return (
+    <div className="flex items-baseline gap-2 pt-1">
+      <h2 className="text-[17px] font-bold tracking-[-0.015em] text-foreground">{titulo}</h2>
+      <span className="text-[13px] text-muted-foreground">{sub}</span>
+      <InfoDica texto={dica} className="self-center" />
+    </div>
+  );
+}
 
 function contar(items: Projeto[], pick: (p: Projeto) => string[] | null | undefined): Datum[] {
   const m = new Map<string, number>();
@@ -77,10 +89,16 @@ const ehOpcional = (st: string | null | undefined): st is Opcional => !!st && (O
 
 export function OverviewTab({ items: todos, concluidos, mostrar, opcoesStatus, salvar, baseSnapshot, periodo, resAcum }: OverviewProps) {
   // Own month selector (inside the selected year) for the monthly IT row; independent of the header period.
-  const mesPadrao = () => (resAcum.ano === new Date().getFullYear() ? new Date().getMonth() + 1 : 12);
+  // Mês corrente ainda sem projeto apurado (n = 0) → abre no último mês com dados do ano.
+  const mesPadrao = () => {
+    const limite = resAcum.ano === new Date().getFullYear() ? new Date().getMonth() + 1 : 12;
+    const meses = new Set(resAcum.items.map((p) => mesReferencia(p)).filter((m): m is number => m !== null && m <= limite));
+    for (let m = limite; m >= 1; m--) if (meses.has(m)) return m;
+    return limite;
+  };
   const [mesIt, setMesIt] = useState(mesPadrao);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { setMesIt(mesPadrao()); }, [resAcum.ano]);
+  useEffect(() => { setMesIt(mesPadrao()); }, [resAcum.ano, resAcum.items]);
   const tempo = useMemo(() => tempoPlanejamento(resAcum.items), [resAcum.items]);
   // Single base for the total, the funnel, the charts and every KPI that counts projects.
   const items = useMemo(
@@ -99,6 +117,7 @@ export function OverviewTab({ items: todos, concluidos, mostrar, opcoesStatus, s
   const rotulo = rotuloPeriodoGlobal(periodo);
   const [relatorio, setRelatorio] = useState(false);
   const [ordemFunil, setOrdemFunil] = useState<'esteira' | 'qtd'>('esteira');
+  const [etapasVazias, setEtapasVazias] = useState(false);
   const [drill, setDrill] = useState<{ dim: Dim; label: string } | null>(null);
   const [drillLista, setDrillLista] = useState<ListaDrill | null>(null);
   const fecharDrill = useCallback(() => { setDrill(null); setDrillLista(null); }, []);
@@ -131,14 +150,14 @@ export function OverviewTab({ items: todos, concluidos, mostrar, opcoesStatus, s
     return (
       <div className="flex flex-col gap-4">
         <EmptyState title="Nenhum projeto no escopo atual"
-          hint="Ajuste os filtros no topo ou ligue as opções em “Incluir:” para ampliar o escopo." />
+          hint="Ajuste os filtros no topo ou use o Recorte para ampliar o escopo." />
       </div>
     );
   }
 
-  const listaStatus = s.status;
-  const statusComDados = listaStatus.filter((d) => d.value > 0);
-  const funil = ordemFunil === 'qtd' ? [...s.status].sort((a, b) => b.value - a.value) : s.status;
+  const funilBase = etapasVazias ? s.status : s.status.filter((d) => d.value > 0);
+  const funil = ordemFunil === 'qtd' ? [...funilBase].sort((a, b) => b.value - a.value) : funilBase;
+  const vazias = s.status.length - s.status.filter((d) => d.value > 0).length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -154,36 +173,22 @@ export function OverviewTab({ items: todos, concluidos, mostrar, opcoesStatus, s
           <RelatorioMensal items={concluidos} periodo={periodo} onClose={() => setRelatorio(false)} />
         </Suspense>
       )}
-      <Destaques items={items} status={s.status} planejados={metas.planejados.length} rotuloPeriodo={rotulo}
+      <Bloco titulo="Operação atual" sub="agora" dica="Foto do momento: projetos da esteira com os filtros do topo, prazos em aberto e gargalos por status. Não depende do período escolhido no topo." />
+      <Destaques items={items} status={s.status}
         medianaDias={tempo.mediana === null ? '—' : fmtDias1(tempo.mediana)}
         ativos={s.composicao.ativos} finalizados={s.composicao.finalizados}
         abrirStatus={abrir('status')} abrirLista={(l) => { setDrill(null); setDrillLista(l); }} />
 
-      <section className="relative overflow-hidden rounded-[var(--radius-xl)] border border-border bg-card">
-        <TempoBloco res={resAcum} />
-        <ItLinhas res={resAcum} mes={mesIt} setMes={setMesIt} />
-
-        <div className="border-t border-border px-4 pb-4 pt-3 sm:px-5">
-          <p className="mb-2 text-xs text-muted-foreground">Composição da esteira por Status Planejamento</p>
-          <CompositionBar data={statusComDados} />
-          <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 lg:grid-cols-5">
-            {listaStatus.map((d) => (
-              <li key={d.label} className={cn('min-w-0', d.value === 0 && 'opacity-45')}>
-                <button type="button" onClick={() => abrir('status')(d.label)} aria-pressed={sel('status') === d.label}
-                  className={cn('flex w-full min-w-0 items-baseline gap-2 rounded-[var(--radius-sm)] px-1 text-left transition-colors duration-150 hover:bg-[hsl(var(--surface-2))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    sel('status') === d.label && 'bg-[hsl(var(--accent-soft))] ring-1 ring-primary')}>
-                  <span className={cn('size-2 shrink-0 translate-y-[-1px] rounded-full', dotDe(d.label === 'Sem status' ? null : d.label))} aria-hidden />
-                  <NumberTicker value={d.value} className="tnum text-lg font-medium text-foreground" />
-                  <span className="min-w-0 truncate text-xs text-muted-foreground" title={d.label}>{d.label}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <Panel title="Funil por Status Planejamento" aside={
+          <div className="flex flex-wrap items-center gap-2">
+          {vazias > 0 && (
+            <label className="flex h-11 items-center gap-1.5 text-xs text-muted-foreground md:h-7">
+              <Switch checked={etapasVazias} onCheckedChange={setEtapasVazias} className="origin-left scale-75" aria-label="Mostrar etapas vazias" />
+              Etapas vazias ({vazias})
+            </label>
+          )}
           <fieldset className="m-0 inline-flex overflow-hidden rounded-[var(--radius-md)] border border-input p-0 text-xs">
             <legend className="sr-only">Ordem do funil</legend>
             {([['esteira', 'Ordem da esteira'], ['qtd', 'Nº de projetos']] as const).map(([k, l], i) => (
@@ -195,6 +200,7 @@ export function OverviewTab({ items: todos, concluidos, mostrar, opcoesStatus, s
               </button>
             ))}
           </fieldset>
+          </div>
         }>
           <div className="px-2 py-3">
             <HBarChart data={funil} height={funil.length * 30 + 20} labelWidth={200} onSelect={abrir('status')} selected={sel('status')} />
@@ -237,6 +243,20 @@ export function OverviewTab({ items: todos, concluidos, mostrar, opcoesStatus, s
         </Panel>
       </div>
       <p className="text-xs text-[hsl(var(--fg-subtle))]">Clique em uma barra, etapa ou item da legenda para ver os projetos da categoria.</p>
+
+      <Bloco titulo="Desempenho e histórico" sub={String(resAcum.ano)} dica={`Acumulado do ano pela base Res. Acumulado (tempo médio e indicadores) e projetos planejados no período do topo. ${regraResAcumulado(resAcum)}`} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
+        <article className="flex flex-col justify-between gap-3 rounded-[var(--radius-xl)] border border-border bg-card px-5 py-4">
+          <p className="flex items-center gap-1 text-[13px] font-semibold text-muted-foreground">Planejados · {rotulo}
+            <InfoDica texto="Instrumento concluído ou Finalizado, pela Conclusão do Planejamento dentro do período do topo." />
+          </p>
+          <span className="tnum text-[44px] font-semibold leading-none tracking-[-0.035em] text-foreground">{fmtInt(metas.planejados.length)}</span>
+        </article>
+        <section className="relative overflow-hidden rounded-[var(--radius-xl)] border border-border bg-card [&>*:first-child]:border-t-0">
+          <TempoBloco res={resAcum} />
+          <ItLinhas res={resAcum} mes={mesIt} setMes={setMesIt} />
+        </section>
+      </div>
 
       <Evolucao items={concluidos} baseSnapshot={baseSnapshot} />
 

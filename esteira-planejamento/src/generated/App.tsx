@@ -6,7 +6,7 @@ import { comTransicao, piscar, useTabIndicator } from '@generated/components/fx/
 import { TooltipProvider } from '@components/ui/tooltip';
 import { useSalvarProjeto } from '@generated/hooks/useSalvarProjeto';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { AlertTriangle, ArrowRightLeft, LayoutGrid, CalendarClock, Wallet, ListTodo, RotateCw, UserX, Sun, Moon } from 'lucide-react';
+import { AlertTriangle, ArrowRightLeft, LayoutGrid, CalendarClock, Wallet, ListTodo, RotateCw, UserX, Sun, Moon, GanttChart } from 'lucide-react';
 import { baseResAcumulado } from '@generated/lib/resAcumulado';
 import type { Sub } from '@generated/components/alocacao/AlocacaoTab';
 const AlocacaoTab = lazy(() => import('@generated/components/alocacao/AlocacaoTab').then((m) => ({ default: m.AlocacaoTab })));
@@ -24,6 +24,7 @@ import { FilterBar } from '@generated/components/FilterBar';
 import { OverviewTab } from '@generated/components/OverviewTab';
 const PrazosTab = lazy(() => import('@generated/components/PrazosTab').then((m) => ({ default: m.PrazosTab })));
 const FinanceiroTab = lazy(() => import('@generated/components/FinanceiroTab').then((m) => ({ default: m.FinanceiroTab })));
+const SprintsTab = lazy(() => import('@generated/components/sprints/SprintsTab').then((m) => ({ default: m.SprintsTab })));
 const StatusSgiTab = lazy(() => import('@generated/components/StatusSgiTab').then((m) => ({ default: m.StatusSgiTab })));
 import { OPT } from '@generated/lib/board-options';
 import { ProjectSheet } from '@generated/components/ProjectSheet';
@@ -33,14 +34,16 @@ import { etapasDe } from '@generated/lib/farol';
 import { GROUP_ESTEIRA } from '@generated/lib/grupos';
 import { cancelado } from '@generated/lib/filtros';
 import { AbrirProjetoCtx } from '@generated/components/AbrirProjeto';
+import { InfoDica } from '@generated/components/ui-bits';
 
-type Aba = 'geral' | 'prazos' | 'financeiro' | 'sgi' | 'indicadores' | 'alocacao';
+type Aba = 'geral' | 'prazos' | 'financeiro' | 'sgi' | 'indicadores' | 'alocacao' | 'sprints';
 const ABAS: { key: Aba; label: string; icon: typeof LayoutGrid }[] = [
   { key: 'geral', label: 'Visão geral', icon: LayoutGrid },
   { key: 'prazos', label: 'Projetos', icon: CalendarClock },
   { key: 'financeiro', label: 'Financeiro', icon: Wallet },
   { key: 'sgi', label: 'Status SGI', icon: ListTodo },
   { key: 'alocacao', label: 'Gestão Alocação de Gerentes', icon: ArrowRightLeft },
+  { key: 'sprints', label: 'Sprints', icon: GanttChart },
 ];
 
 /** Date each tab filters by in the global period filter (tabs without an entry don't show it). */
@@ -261,8 +264,8 @@ export default function App() {
                   <span className="cursor-pointer">Não assinados <span className="tnum text-foreground">({naoAssinadosNoPeriodo})</span></span>
                 </label>
               )}
+              {REGRA_ABA[aba] && <InfoDica texto={REGRA_ABA[aba] ?? ''} />}
             </div>
-            {REGRA_ABA[aba] && <p className="text-[11px] text-[hsl(var(--fg-subtle))]">{REGRA_ABA[aba]}</p>}
           </div>
         )}
         <div className="px-4 pb-3 pt-3 md:px-6">
@@ -332,6 +335,7 @@ export default function App() {
             {aba === 'prazos' && <PrazosTab items={itemsPrazos} esteira={itemsFuturo} concluidos={concluidos} onOpen={setAberto} />}
             {aba === 'financeiro' && <FinanceiroTab items={itemsFin} resAcum={resAcum} onOpen={setAberto} />}
             {aba === 'sgi' && <StatusSgiTab items={itemsSgi} opcoes={(edicao.res?.opts.statusSgi ?? OPT.statusSgi).filter((o) => o !== 'Despriorizado')} onOpen={setAberto} salvar={salvar} />}
+            {aba === 'sprints' && <SprintsTab items={items} base={baseBruta} />}
             {aba === 'alocacao' && (
               <AlocacaoTab base={baseBruta} mapaState={mapaGerentes} sub={sub} setSub={(s: Sub) => comTransicao(() => navigate({ search: (prev) => ({ aba: 'alocacao', sub: s, per: prev.per }) }))}
                 onItem={onItem} recarregarBase={atualizar} onContagem={setContagemAloc} periodo={periodo} eixoOpts={edicao.res?.opts.eixo ?? OPT.eixo} ddGerenteOpts={edicao.res?.opts.gerente1 ?? OPT.gerente1} />

@@ -162,3 +162,21 @@ export interface SnapshotSemanal {
   em: string;
 }
 export const snapshotsSemanais = defineCollection<SnapshotSemanal>({ name: 'snapshots_semanais', indexes: ['semana'] });
+
+/**
+ * Aba "Sprints" (visão gerencial da planilha Esteira de Planejamento e Replanejamento): campos que não
+ * existem no 02.01 e ficam só no app. Um doc por item do 02.01; o app nunca grava nada disso no quadro.
+ */
+export interface PlanSprint {
+  itemId: string;
+  /** Segunda-feira da sprint (yyyy-mm-dd); vazio = sem sprint definida. */
+  sprintInicio: string;
+  sprintFim: string;
+  especialista: string;
+  /** Coluna "Replanejamentos" da planilha (agenda, combinados). */
+  observacao: string;
+  autor: string;
+  autorId: string;
+  em: string;
+}
+export const planSprints = defineCollection<PlanSprint>({ name: 'plan_sprints' });

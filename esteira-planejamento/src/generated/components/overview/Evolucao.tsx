@@ -30,7 +30,7 @@ function Comparativo({ label, atual, anterior, fmt, regra, menorMelhor, escopo }
         <Icon className="size-3" aria-hidden />
         {delta === null ? 'sem período anterior' : `${delta > 0 ? '+' : ''}${fmt(delta)} vs. período anterior`}
       </p>
-      <p className="text-[10px] uppercase tracking-wide text-[hsl(var(--fg-subtle))]">{escopo}</p>
+      {escopo.startsWith('Esteira inteira') && <p className="text-[11px] text-[hsl(var(--fg-subtle))]">sem filtros</p>}
     </div>
   );
 }

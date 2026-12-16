@@ -12,15 +12,13 @@ import { useAbrirProjeto } from '@generated/components/AbrirProjeto';
 
 export interface ListaDrill { titulo: string; subtitulo: string; projetos: Projeto[] }
 
-type Filtro = 'todos' | 'atrasados' | 'vence' | 'semOrc';
+type Filtro = 'acao' | 'atrasados' | 'vence' | 'todos' | 'semOrc' | 'concluidosFora';
 
 interface Linha { p: Projeto; plan: Etapa }
 
 interface Props {
   items: Projeto[];
   status: Datum[];
-  planejados: number;
-  rotuloPeriodo: string;
   medianaDias: string;
   ativos: number;
   finalizados: number;
@@ -43,18 +41,21 @@ function Bloco({ children, className, onClick, titulo }: { children: ReactNode; 
 }
 
 /** Topo da Visão geral em blocos (estilo widgets) e a lista de próximos prazos com filtros rápidos. */
-export function Destaques({ items, status, planejados, rotuloPeriodo, medianaDias, ativos, finalizados, abrirStatus, abrirLista }: Props) {
-  const [filtro, setFiltro] = useState<Filtro>('todos');
+export function Destaques({ items, status, medianaDias, ativos, finalizados, abrirStatus, abrirLista }: Props) {
+  const [filtro, setFiltro] = useState<Filtro>('acao');
   const abrirProjeto = useAbrirProjeto();
 
   const d = useMemo(() => {
     const abertos: Linha[] = [];
+    const concluidosFora: Linha[] = [];
     const semOrc: Projeto[] = [];
     let saldo = 0;
     for (const p of items) {
       if (isInativo(p.statusPlanejamento)) continue;
       const plan = etapasDe(p)[0];
-      if (plan.farol === 'atrasado' || plan.farol === 'vence' || plan.farol === 'aberto') abertos.push({ p, plan });
+      // Etapa já concluída (mesmo fora do prazo) não é pendência: vai para o histórico.
+      if (plan.conclusao) { if (plan.farol === 'atrasado') concluidosFora.push({ p, plan }); }
+      else if (plan.farol === 'atrasado' || plan.farol === 'vence' || plan.farol === 'aberto') abertos.push({ p, plan });
       if (!foraDoTotalPorStatus(p)) {
         if (semOrcamentoEm(p, 'total')) semOrc.push(p);
         else saldo += parDe(p, 'total').saldo ?? 0;
@@ -65,11 +66,14 @@ export function Destaques({ items, status, planejados, rotuloPeriodo, medianaDia
     const vence = abertos.filter((l) => l.plan.farol === 'vence');
     const semOrcSet = new Set(semOrc);
     const semOrcLinhas = abertos.filter((l) => semOrcSet.has(l.p));
-    return { abertos, atrasados, vence, semOrc, semOrcLinhas, saldo };
+    concluidosFora.sort((a, b) => (b.plan.conclusao?.getTime?.() ?? 0) - (a.plan.conclusao?.getTime?.() ?? 0));
+    return { abertos, acao: [...atrasados, ...vence], atrasados, vence, semOrc, semOrcLinhas, concluidosFora, saldo };
   }, [items]);
 
   const listas: Record<Filtro, { linhas: Linha[]; titulo: string; total: number }> = {
-    todos: { linhas: d.abertos, titulo: 'Próximos prazos', total: d.abertos.length },
+    acao: { linhas: d.acao, titulo: 'Próximos prazos', total: d.acao.length },
+    todos: { linhas: d.abertos, titulo: 'Prazos em aberto', total: d.abertos.length },
+    concluidosFora: { linhas: d.concluidosFora, titulo: 'Concluídos fora do prazo', total: d.concluidosFora.length },
     atrasados: { linhas: d.atrasados, titulo: 'Planejamento atrasado', total: d.atrasados.length },
     vence: { linhas: d.vence, titulo: 'Vencem em até 7 dias', total: d.vence.length },
     semOrc: { linhas: d.semOrcLinhas, titulo: 'Sem orçamento', total: d.semOrc.length },
@@ -82,10 +86,10 @@ export function Destaques({ items, status, planejados, rotuloPeriodo, medianaDia
   const maxStatus = Math.max(1, ...statusComDados.map((s) => s.value));
 
   const chips: { id: Filtro; label: string; n: number; dot: string }[] = [
-    { id: 'todos', label: 'Todos', n: d.abertos.length, dot: 'bg-primary' },
-    { id: 'atrasados', label: 'Atrasados', n: d.atrasados.length, dot: 'bg-[hsl(var(--danger))]' },
-    { id: 'vence', label: 'Vencem em 7 dias', n: d.vence.length, dot: 'bg-[hsl(var(--warning))]' },
+    { id: 'acao', label: 'Exigem ação', n: d.acao.length, dot: 'bg-[hsl(var(--danger))]' },
+    { id: 'todos', label: 'Todos em aberto', n: d.abertos.length, dot: 'bg-primary' },
     { id: 'semOrc', label: 'Sem orçamento', n: d.semOrc.length, dot: 'bg-[hsl(var(--neutral-status))]' },
+    { id: 'concluidosFora', label: 'Histórico: concluídos fora do prazo', n: d.concluidosFora.length, dot: 'bg-[hsl(var(--fg-subtle))]' },
   ];
 
   return (
@@ -110,7 +114,7 @@ export function Destaques({ items, status, planejados, rotuloPeriodo, medianaDia
           <span className={cn(rotulo, 'flex items-center justify-between')}>Atrasados <ChevronRight className="size-4" aria-hidden /></span>
           <span className="flex flex-col gap-1.5">
             <span className="tnum text-[44px] font-semibold leading-none tracking-[-0.035em] text-[hsl(var(--danger))]">{fmtInt(d.atrasados.length)}</span>
-            <span className="text-[13px] text-muted-foreground">prazo do planejamento vencido</span>
+            <span className="text-[13px] text-muted-foreground">em aberto, prazo vencido</span>
           </span>
         </Bloco>
 
@@ -122,7 +126,7 @@ export function Destaques({ items, status, planejados, rotuloPeriodo, medianaDia
           </span>
         </Bloco>
 
-        <article className={cn(card, 'flex min-w-0 flex-col gap-4 px-6 py-5 sm:col-span-2')}>
+        <article className={cn(card, 'flex min-w-0 flex-col gap-4 px-6 py-5 sm:col-span-2 xl:col-span-3')}>
           <p className={rotulo}>Por status do planejamento</p>
           <ul className="flex flex-col gap-1">
             {statusComDados.map((s) => (
@@ -140,13 +144,6 @@ export function Destaques({ items, status, planejados, rotuloPeriodo, medianaDia
           </ul>
         </article>
 
-        <Bloco>
-          <p className={rotulo}>Planejados · {rotuloPeriodo}</p>
-          <span className="flex flex-col gap-1.5">
-            <span className="tnum text-[44px] font-semibold leading-none tracking-[-0.035em] text-foreground">{fmtInt(planejados)}</span>
-            <span className="text-[13px] text-muted-foreground">Instrumento concluído ou Finalizado</span>
-          </span>
-        </Bloco>
 
         <Bloco onClick={d.semOrc.length ? () => lista('Sem orçamento', d.semOrc) : undefined} titulo="Ver os projetos sem orçamento">
           <span className={cn(rotulo, 'flex items-center justify-between')}>Saldo total {d.semOrc.length > 0 && <ChevronRight className="size-4" aria-hidden />}</span>
@@ -179,7 +176,7 @@ export function Destaques({ items, status, planejados, rotuloPeriodo, medianaDia
           ))}
         </div>
         {visiveis.length === 0 ? (
-          <p className="px-6 pb-5 pt-2 text-[15px] text-muted-foreground">Nenhum projeto com prazo em aberto nesse filtro.</p>
+          <p className="px-6 pb-5 pt-2 text-[15px] text-muted-foreground">{filtro === 'acao' ? 'Nada atrasado nem vencendo nos próximos 7 dias.' : 'Nenhum projeto nesse filtro.'}</p>
         ) : (
           <ul>
             {visiveis.map(({ p, plan }, i) => {
