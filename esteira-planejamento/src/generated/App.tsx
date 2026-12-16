@@ -34,7 +34,6 @@ import { etapasDe } from '@generated/lib/farol';
 import { GROUP_ESTEIRA } from '@generated/lib/grupos';
 import { cancelado } from '@generated/lib/filtros';
 import { AbrirProjetoCtx } from '@generated/components/AbrirProjeto';
-import { InfoDica } from '@generated/components/ui-bits';
 
 type Aba = 'geral' | 'prazos' | 'financeiro' | 'sgi' | 'indicadores' | 'alocacao' | 'sprints';
 const ABAS: { key: Aba; label: string; icon: typeof LayoutGrid }[] = [
@@ -257,14 +256,13 @@ export default function App() {
         {REF_PERIODO[aba] && (
           <div className="flex flex-col gap-1.5 px-4 pt-2 md:px-6">
             <div className="flex flex-wrap items-center gap-2">
-              <PeriodoGlobalControle valor={periodo} onChange={setPeriodo} referencia={REF_PERIODO[aba] ?? ''} semData={semData} />
+              <PeriodoGlobalControle valor={periodo} onChange={setPeriodo} referencia={[REF_PERIODO[aba], REGRA_ABA[aba]].filter(Boolean).join(' ')} semData={semData} />
               {(aba === 'financeiro' || aba === 'sgi') && anoAtualDoPeriodo && naoAssinadosNoPeriodo > 0 && (
                 <label htmlFor="toggle-nao-assinados" className="flex h-11 items-center gap-2 rounded-[var(--radius-md)] border border-input bg-[hsl(var(--surface-2))] px-2.5 text-xs text-muted-foreground md:h-7">
                   <Switch id="toggle-nao-assinados" checked={mostrarNaoAssinados} onCheckedChange={setMostrarNaoAssinados} />
                   <span className="cursor-pointer">Não assinados <span className="tnum text-foreground">({naoAssinadosNoPeriodo})</span></span>
                 </label>
               )}
-              {REGRA_ABA[aba] && <InfoDica texto={REGRA_ABA[aba] ?? ''} />}
             </div>
           </div>
         )}
