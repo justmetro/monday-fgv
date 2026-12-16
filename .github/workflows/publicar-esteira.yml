@@ -1,0 +1,28 @@
+name: Publicar Esteira na monday
+
+on:
+  push:
+    branches: [main]
+    paths: ['esteira-planejamento/**']
+  workflow_dispatch:
+
+concurrency: publicar-esteira
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: esteira-planejamento
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - run: npm run build
+      - run: npm i -g @mondaycom/apps-cli
+      - run: mapps init -t "$MONDAY_TOKEN"
+        env:
+          MONDAY_TOKEN: ${{ secrets.MONDAY_TOKEN }}
+      - run: mapps code:push -a 12703980 -i 20376895 -d deploy -f
