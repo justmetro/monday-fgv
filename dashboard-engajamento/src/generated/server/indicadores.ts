@@ -214,12 +214,14 @@ export type ChaveCol = keyof typeof COLS;
 const COLS_MED = { prazo: 'Prazo de Medição', periodo: 'Período de Medição', status: 'Status Medição', vinculado: 'Indicador Vinculado', meta: 'Meta' } as const;
 export type ChaveMed = keyof typeof COLS_MED;
 export interface Estrutura { quadroId: string; nome: string; url: string; grupoId: string | null; grupoNome: string; colunas: Partial<Record<ChaveCol, { id: string; tipo: string }>>; medicao: { grupoId: string | null; grupoNome: string; colunas: Partial<Record<ChaveMed, { id: string; tipo: string }>> } }
+export interface QuadroOpcao { id: string; nome: string; pasta: string; url: string }
+export interface AreaTrabalho { id: string; nome: string; url: string }
 export interface IndicadorAtual { id: string; nome: string; url: string; tipo: string; objetivo: string; unidade: string; meta: number | null; temporalidade: string; polaridade: string; krIds: string[]; formula: string; descricao: string }
 
 export const ProjetoIndicadores = createServerFn({ method: 'POST' })
-  .validator((v: unknown) => z.object({ itemId: z.string().regex(/^q?\d+$/), quadroId: z.string().regex(/^\d+$/) }).parse(v))
-  .handler(async ({ data }: { data: { itemId: string; quadroId: string } }) => {
-    const d = await gql<any>('query ($b: [ID!]) { boards(ids: $b) { id name url state columns { id title type } groups { id title } } }', { b: [data.quadroId] });
+  .validator((v: unknown) => z.object({ itemId: z.string().regex(/^q?\d+(b\d+)?$/), quadroId: z.string().regex(/^\d+$/), codigo: z.string().max(40).optional() }).parse(v))
+  .handler(async ({ data }: { data: { itemId: string; quadroId: string; codigo?: string } }) => {
+    const d = await gql<any>('query ($b: [ID!]) { boards(ids: $b) { id name url state workspace_id workspace { id name } columns { id title type } groups { id title } } }', { b: [data.quadroId] });
     const b = d?.boards?.[0];
     if (!b) throw new Error('Não consegui abrir o quadro do projeto (link do Histórico ou permissão).');
     const grupo = (b.groups ?? []).find((g: any) => /^indicador(es)?$/i.test(norm(g.title))) ?? (b.groups ?? []).find((g: any) => /indicador/.test(norm(g.title)) && !/medi/.test(norm(g.title)));
@@ -256,12 +258,30 @@ export const ProjetoIndicadores = createServerFn({ method: 'POST' })
       medicoes = {};
       for (const it of await todosItens(est.quadroId, [colMed.vinculado.id], [gMed.id])) for (const id of valores(it)[colMed.vinculado.id]?.linked_item_ids ?? []) medicoes[String(id)] = (medicoes[String(id)] ?? 0) + 1;
     }
+    // Área de trabalho do projeto e os quadros dela com o mesmo código (um por ano, ex.: Ano 1 e Ano 2).
+    const dominio = String(b.url ?? '').match(/^https:\/\/[^/]+/)?.[0] ?? 'https://fgvdgpe-projetos.monday.com';
+    let area: AreaTrabalho | null = null;
+    let quadros: QuadroOpcao[] = [{ id: String(b.id), nome: b.name, pasta: '', url: b.url }];
+    const wid = b.workspace_id ?? b.workspace?.id;
+    if (wid) {
+      area = { id: String(wid), nome: String(b.workspace?.name ?? 'Área de trabalho'), url: `${dominio}/workspaces/${wid}` };
+      try {
+        const w = await gql<any>('query ($w: [ID!]) { boards(workspace_ids: $w, limit: 500, state: active) { id name type url board_folder_id } folders(workspace_ids: $w, limit: 100) { id name } }', { w: [String(wid)] });
+        const pastas = new Map<string, string>((w?.folders ?? []).map((f: any) => [String(f.id), String(f.name)]));
+        const cod = (data.codigo || b.name.match(/\d{4}\/\d{3}/)?.[0] || '').trim();
+        const todos = (w?.boards ?? []).filter((x: any) => x.type === 'board');
+        const mesmos = cod ? todos.filter((x: any) => String(x.name).includes(cod)) : [];
+        const l = (mesmos.length ? mesmos : todos).map((x: any) => ({ id: String(x.id), nome: String(x.name), pasta: pastas.get(String(x.board_folder_id)) ?? '', url: x.url ?? `${dominio}/boards/${x.id}` }));
+        if (!l.some((x: QuadroOpcao) => x.id === String(b.id))) l.push(quadros[0]);
+        quadros = l.sort((a: QuadroOpcao, c: QuadroOpcao) => `${a.pasta} ${a.nome}`.localeCompare(`${c.pasta} ${c.nome}`, 'pt-BR', { numeric: true }));
+      } catch { /* fica só o quadro do link */ }
+    }
     const rascunho = await (await mongo()).collection<{ _id: string; dados: unknown; por: string; em: string }>('ind_formularios').findOne({ _id: data.itemId });
-    return { estrutura: est, atuais, medicoes, rascunho: rascunho ? { dados: rascunho.dados, por: rascunho.por, em: rascunho.em } : null };
+    return { estrutura: est, area, quadros, atuais, medicoes, rascunho: rascunho ? { dados: rascunho.dados, por: rascunho.por, em: rascunho.em } : null };
   });
 
 export const SalvarFormularioIndicadores = createServerFn({ method: 'POST' })
-  .validator((v: unknown) => z.object({ itemId: z.string().regex(/^q?\d+$/), dados: z.record(z.string(), z.unknown()) }).parse(v))
+  .validator((v: unknown) => z.object({ itemId: z.string().regex(/^q?\d+(b\d+)?$/), dados: z.record(z.string(), z.unknown()) }).parse(v))
   .handler(async ({ data }: { data: { itemId: string; dados: Record<string, unknown> } }) => {
     const ctx = currentCtx();
     if (JSON.stringify(data.dados).length > 400_000) throw new Error('Formulário grande demais.');

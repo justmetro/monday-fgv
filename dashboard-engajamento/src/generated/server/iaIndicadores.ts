@@ -170,7 +170,7 @@ function limpar(r: any, cat: Catalogo): ResultadoIA {
 
 export const IniciarIAIndicadores = createServerFn({ method: 'POST' })
   .validator((v: unknown) => z.object({
-    chave: z.string().regex(/^q?\d+$/), modelo: z.string(),
+    chave: z.string().regex(/^q?\d+(b\d+)?$/), modelo: z.string(),
     documentos: z.array(z.object({ nome: z.string().max(300), tipo: z.string().max(60), texto: z.string() })).min(1).max(20),
   }).parse(v))
   .handler(async ({ data }: { data: { chave: string; modelo: string; documentos: { nome: string; tipo: string; texto: string }[] } }) => {
@@ -197,7 +197,7 @@ export const IniciarIAIndicadores = createServerFn({ method: 'POST' })
   });
 
 export const EstadoIAIndicadores = createServerFn({ method: 'POST' })
-  .validator((v: unknown) => z.object({ chave: z.string().regex(/^q?\d+$/) }).parse(v))
+  .validator((v: unknown) => z.object({ chave: z.string().regex(/^q?\d+(b\d+)?$/) }).parse(v))
   .handler(async ({ data }: { data: { chave: string } }) => {
     const e = await (await colIA()).findOne({ _id: data.chave });
     if (e?.status === 'rodando' && Date.now() - Date.parse(e.inicio) > 12 * 60_000) return { ...e, status: 'erro' as const, erro: 'A geração foi interrompida (o servidor pode ter reiniciado). Tente de novo.' };
@@ -205,5 +205,5 @@ export const EstadoIAIndicadores = createServerFn({ method: 'POST' })
   });
 
 export const MarcarIAAplicada = createServerFn({ method: 'POST' })
-  .validator((v: unknown) => z.object({ chave: z.string().regex(/^q?\d+$/) }).parse(v))
+  .validator((v: unknown) => z.object({ chave: z.string().regex(/^q?\d+(b\d+)?$/) }).parse(v))
   .handler(async ({ data }: { data: { chave: string } }) => { await (await colIA()).updateOne({ _id: data.chave }, { $set: { aplicado: true } }); return { ok: true }; });

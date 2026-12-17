@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Moon, Sun, RotateCw, Search, Check, ArrowUpRight, AlertTriangle, Info, ChevronDown, Plus, Database, Sparkles, FileUp, X, Link2 } from 'lucide-react';
+import { Moon, Sun, RotateCw, Search, Check, ArrowUpRight, AlertTriangle, Info, ChevronDown, Plus, Database, Sparkles, FileUp, X, Link2, LayoutGrid, Table2 } from 'lucide-react';
 import { useMondayContext, mondayClient } from '@/context/MondayContextProvider';
 import { CatalogoIndicadores, ProjetosIndicadores, ProjetoIndicadores, SalvarFormularioIndicadores, RegistrarCriacaoIndicadores, EstadoCopiaIndicadores, AtualizarCopiaIndicadores, QuadroAvulsoIndicadores, CatalogoCompletoIndicadores } from './server/indicadores';
 import { MinhaChaveIndicadores, SalvarChaveIndicadores, ExcluirChaveIndicadores, IniciarIAIndicadores, EstadoIAIndicadores, MarcarIAAplicada } from './server/iaIndicadores';
 import type { ResultadoIA } from './server/iaIndicadores';
 import { lerArquivo, ACEITOS, adivinharTipo, TIPOS_DOC } from './lib/documentos';
 import { abasDaPlanilha, ehMapa, lerMapa, adivinharEixo, comparar, valoresIndicador, type Mudanca, type ItemQuadro } from './lib/importarPlanilha';
-import type { Catalogo, Estrutura, IndicadorAtual, ProjetoLista } from './server/indicadores';
+import type { Catalogo, Estrutura, IndicadorAtual, ProjetoLista, QuadroOpcao, AreaTrabalho } from './server/indicadores';
 import { montarArvore, validarArvore, paraCriar, diagnosticar, formularioVazio, precisaModalidade, nomeObjetivo, temModalidade, alternarModalidade, rotuloModalidade, type Formulario, type NoArvore, type ObjetivoArvore, type Modalidade, type Ajuste } from './lib/motorIndicadores';
 
 type Aba = 'formulario' | 'arvore' | 'diagnostico';
-type DadosProjeto = { estrutura: Estrutura; atuais: IndicadorAtual[]; medicoes: Record<string, number> | null; rascunho: { dados: unknown; por: string; em: string } | null };
+type DadosProjeto = { estrutura: Estrutura; area: AreaTrabalho | null; quadros: QuadroOpcao[]; atuais: IndicadorAtual[]; medicoes: Record<string, number> | null; rascunho: { dados: unknown; por: string; em: string } | null };
 
 const api = mondayClient as unknown as { api: (q: string, o?: { variables?: Record<string, unknown>; apiVersion?: string }) => Promise<any> };
 async function mApi(query: string, variables: Record<string, unknown>) {
@@ -85,6 +85,14 @@ font-family:Switzer,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,san
 .ci-step:hover i{border-color:var(--kr);color:var(--kr)}
 .ci-step.on i{background:var(--kr);border-color:var(--kr);color:var(--btnt)}
 .ci-step.feito i{color:var(--kr);border-color:var(--kr)}
+.ci-destino{display:flex;flex-direction:column;gap:10px}
+.ci-anos{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:12px;background:var(--sf);border:1px solid var(--line)}
+.ci-anos>b{font-size:12.5px;font-weight:600;color:var(--mut);margin-bottom:2px}
+.ci-ano{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:8px 10px;border-radius:9px;border:1px solid var(--line2);background:var(--sf2);font-size:13px;line-height:1.35;color:var(--ink)}
+.ci-ano:hover{border-color:var(--mut)}.ci-ano.on{border-color:var(--btn);background:var(--sel)}.ci-ano:disabled{opacity:.6}
+.ci-ano i{flex:none;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;margin-top:1px;color:var(--btnt)}.ci-ano.on i{background:var(--btn);border-color:var(--btn)}
+.ci-ano small{display:block;font-size:11.5px;color:var(--mut);font-weight:600}
+.ci-irs{display:flex;gap:8px;flex-wrap:wrap}.ci-irs .ci-btn2{text-decoration:none;color:var(--ink);flex:1;justify-content:center}.ci-irs .ci-btn2:hover{border-color:var(--mut)}
 .ci-meta{font-size:12.5px;color:var(--mut);line-height:1.6;padding-top:12px;border-top:1px solid var(--line)}
 .ci-vazio{padding:56px 24px;text-align:center;color:var(--mut);font-size:14px;border:1px dashed var(--line);border-radius:14px}
 .ci-vazio b{display:block;color:var(--ink);font-size:17px;font-weight:600;margin-bottom:6px}
@@ -168,6 +176,10 @@ export default function AppIndicadores() {
   const [erro, setErro] = useState('');
   const [proj, setProj] = useState<ProjetoLista | null>(null);
   const [dados, setDados] = useState<DadosProjeto | null>(null);
+  const [quadro, setQuadro] = useState('');
+  const [opcoes, setOpcoes] = useState<{ quadros: QuadroOpcao[]; area: AreaTrabalho | null } | null>(null);
+  // Rascunho por projeto; quando o quadro escolhido não é o do Histórico (outro ano), a chave leva o quadro.
+  const chave = proj ? (quadro && quadro !== proj.quadroId ? `${proj.itemId}b${quadro}` : proj.itemId) : '';
   const [carregando, setCarregando] = useState(false);
   const [form, setForm] = useState<Formulario>(formularioVazio());
   const [aba, setAba] = useState<Aba>('formulario');
@@ -197,11 +209,14 @@ export default function AppIndicadores() {
     } catch (e) { setErro((e as Error).message); }
   }
 
-  async function abrirProjeto(p: ProjetoLista) {
-    setProj(p); setDados(null); setCarregando(true); setErro(''); pronto.current = false;
+  async function abrirProjeto(p: ProjetoLista, alvo?: string) {
+    const qid = alvo ?? p.quadroId;
+    if (p.itemId !== proj?.itemId) setOpcoes(null);
+    setProj(p); setQuadro(qid); setDados(null); setCarregando(true); setErro(''); pronto.current = false;
     try {
-      const d = (await ProjetoIndicadores({ data: { itemId: p.itemId, quadroId: p.quadroId } })) as DadosProjeto;
-      setDados(d);
+      const k = qid !== p.quadroId ? `${p.itemId}b${qid}` : p.itemId;
+      const d = (await ProjetoIndicadores({ data: { itemId: k, quadroId: qid, codigo: p.codigo || undefined } })) as DadosProjeto;
+      setDados(d); setOpcoes({ quadros: d.quadros ?? [], area: d.area ?? null });
       const r = d.rascunho?.dados as Formulario | undefined;
       setForm(r && typeof r === 'object' ? { ...formularioVazio(), ...r } : formularioVazio());
       setSalvoEm(d.rascunho?.em ?? '');
@@ -215,10 +230,10 @@ export default function AppIndicadores() {
   useEffect(() => {
     if (!proj || !pronto.current) return;
     const t = setTimeout(async () => {
-      try { const r = (await SalvarFormularioIndicadores({ data: { itemId: proj.itemId, dados: form as unknown as Record<string, unknown> } })) as { em: string }; setSalvoEm(r.em); } catch { /* tenta de novo na próxima mudança */ }
+      try { const r = (await SalvarFormularioIndicadores({ data: { itemId: chave, dados: form as unknown as Record<string, unknown> } })) as { em: string }; setSalvoEm(r.em); } catch { /* tenta de novo na próxima mudança */ }
     }, 1500);
     return () => clearTimeout(t);
-  }, [form, proj]);
+  }, [form, proj, chave]);
 
   const arvore = useMemo(() => (cat && dados ? montarArvore(cat, form, dados.atuais) : []), [cat, form, dados]);
   const avisos = useMemo(() => (cat ? validarArvore(cat, form, arvore) : []), [cat, form, arvore]);
@@ -247,7 +262,26 @@ export default function AppIndicadores() {
         {cat && !cat.vazio && tela === 'projeto' && (
           <div className="ci-grid">
             <aside className="ci-rail">
-              <SeletorProjeto projetos={projetos} atual={proj} escolher={abrirProjeto} />
+              <SeletorProjeto projetos={projetos} atual={proj} escolher={(p) => void abrirProjeto(p)} />
+              {proj && (
+                <div className="ci-destino">
+                  {opcoes && opcoes.quadros.length > 1 && (
+                    <div className="ci-anos" role="radiogroup" aria-label="Quadro do projeto">
+                      <b>Este projeto tem {opcoes.quadros.length} quadros. Escolha o ano:</b>
+                      {opcoes.quadros.map((q) => (
+                        <button key={q.id} role="radio" aria-checked={quadro === q.id} className={`ci-ano ${quadro === q.id ? 'on' : ''}`} disabled={carregando} onClick={() => { if (quadro !== q.id) void abrirProjeto(proj, q.id); }}>
+                          <i>{quadro === q.id ? <Check size={13} /> : null}</i>
+                          <div>{q.pasta && <small>{q.pasta}</small>}{q.nome}{q.id === proj.quadroId && <small>Quadro do Histórico</small>}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="ci-irs">
+                    <a className="ci-btn2" href={dados?.estrutura.url ?? opcoes?.quadros.find((q) => q.id === quadro)?.url ?? `https://fgvdgpe-projetos.monday.com/boards/${quadro}`} target="_blank" rel="noreferrer"><Table2 size={15} /> Ir ao quadro</a>
+                    {opcoes?.area && <a className="ci-btn2" href={opcoes.area.url} target="_blank" rel="noreferrer" title={opcoes.area.nome}><LayoutGrid size={15} /> Ir à área de trabalho</a>}
+                  </div>
+                </div>
+              )}
               {proj && dados && (
                 <>
                   <nav className="ci-steps" aria-label="Etapas">
@@ -263,8 +297,7 @@ export default function AppIndicadores() {
                   </nav>
                   <div id="ci-acao" />
                   <div className="ci-meta">
-                    {salvoEm ? `Rascunho salvo ${quando(salvoEm)}` : 'Rascunho ainda não salvo'}<br />
-                    <a href={dados.estrutura.url} target="_blank" rel="noreferrer">Abrir o quadro do projeto</a>
+                    {salvoEm ? `Rascunho salvo ${quando(salvoEm)}` : 'Rascunho ainda não salvo'}
                   </div>
                 </>
               )}
@@ -275,8 +308,8 @@ export default function AppIndicadores() {
               {proj && dados && (
                 <>
                   {!dados.estrutura.grupoId && <div className="ci-aviso erro"><AlertTriangle size={16} /> O quadro "{dados.estrutura.nome}" não tem grupo de indicadores. Crie um grupo chamado Indicador para o motor gravar.</div>}
-                  {aba === 'formulario' && <><PainelIA cat={cat} chave={proj.itemId} form={form} setForm={setForm} /><FormularioProjeto cat={cat} form={form} setForm={setForm} avancar={() => setAba('arvore')} /></>}
-                  {aba === 'arvore' && <Arvore cat={cat} form={form} setForm={setForm} arvore={arvore} avisos={avisos} dados={dados} projeto={proj} recarregar={() => abrirProjeto(proj)} />}
+                  {aba === 'formulario' && <><PainelIA cat={cat} chave={chave} form={form} setForm={setForm} /><FormularioProjeto cat={cat} form={form} setForm={setForm} avancar={() => setAba('arvore')} /></>}
+                  {aba === 'arvore' && <Arvore cat={cat} form={form} setForm={setForm} arvore={arvore} avisos={avisos} dados={dados} projeto={{ ...proj, itemId: chave, quadroId: quadro }} recarregar={() => abrirProjeto(proj, quadro)} />}
                   {aba === 'diagnostico' && <DiagnosticoProjeto cat={cat} dados={dados} form={form} />}
                 </>
               )}

@@ -121,3 +121,9 @@ Ajustes de 08/12/2026 (v5):
 - GAP (server/apus.ts): calculado no app, fixo por semana: mínimo = usuários × semanas na plataforma até o sábado da semana (weeksAtWeek); GAP = máx(mínimo − atualizações acumuladas, 0). Antes vinha da fórmula do quadro, que conta semanas até hoje. Cache do APUS passou para o documento v7.
 - Publicado em 15/12/2026 na versão live v5 (21327813) com mapps code:push.
 - Comunicação, tabela Projetos: nome longo corta com reticências dentro da coluna (table-fixed, coluna de 340 px) e não cobre mais os números.
+
+## Motor de Indicadores: ajustes de 17/12/2026
+- Quadro por ano: ao abrir um projeto, o servidor (ProjetoIndicadores) lê a área de trabalho do quadro do Histórico e lista os quadros dela com o mesmo código (ex.: "Ano 1 - 2025/098" na pasta 2026 e "Ano 2 - 2025/098" na pasta 2027). Sem código ou sem quadro com o código, lista todos os quadros da área. Com mais de um, a coluna da esquerda mostra a escolha do ano (pasta e nome); o padrão é o quadro do link do Histórico.
+- Rascunho, IA e registro de criação por quadro: no quadro do Histórico a chave continua o itemId; nos outros vira `<itemId>b<quadroId>` (validadores aceitam `^q?\d+(b\d+)?$`).
+- Botões "Ir ao quadro" e "Ir à área de trabalho" logo abaixo do seletor (abrem em nova aba); saiu o link "Abrir o quadro do projeto" do rodapé.
+- Publicado em 17/12/2026 na versão live v5 (21327813) com mapps code:push.
