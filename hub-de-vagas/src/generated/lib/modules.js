@@ -11,7 +11,7 @@ export const MODULES = {
   vagas: {
     id: 'vagas', label: 'Vagas & Matches', noun: 'vagas',
     fields: VAGA_FIELDS, fmap: fieldMap(VAGA_FIELDS), mfmap: fieldMap(MATCH_FIELDS),
-    groupOptions: ['projeto', 'mesRef', 'etapaEsteira', 'statusDaVaga', 'eixoDeAtuao', 'senioridadeVaga', 'ufDeAtuao', 'atraso', 'mesInicio', 'comMatch', VAGA_GROUP],
+    groupOptions: ['projeto', 'mesRef', 'etapaEsteira', 'statusDaVaga', 'eixoDeAtuao', 'senioridadeVaga', 'ufDeAtuao', 'modalidadeDeContratao', 'atraso', 'mesInicio', 'comMatch', VAGA_GROUP],
     filterKeys: ['statusDaVaga', 'etapaEsteira', 'projeto', 'emAberto', 'atraso', 'comMatch', 'mesInicio', 'eixoDeAtuao', 'senioridadeVaga', 'modalidadeDeContratao', 'ufDeAtuao', 'mesRef', 'formaDePreenchimento', 'familiaArea'],
     matchFilterKeys: ['rodada', 'statusDoMatch', 'resultadoDaRodada'],
     searchKeys: ['name', 'codigo', 'projeto', 'colaboradoraAlocadoa'],
@@ -34,10 +34,10 @@ export const MODULES = {
     groupOptions: ['statusDoPerfil', 'situacao', 'tap', 'faixa', 'gatilhoDaRealocao', 'senioridadeAtual', 'ufDeResidncia', 'vnculo'],
     filterKeys: ['statusDoPerfil', 'situacao', 'tap', 'emRodada', 'entrevistado', 'faixa', 'temDias', 'gatilhoDaRealocao', 'senioridadeAtual', 'vnculo', 'ufDeResidncia', 'interesseEmMudarDeCidade', 'perfilReasDeAtuao', 'colaboradoraDestaque', 'dispSemMatch', 'familiaArea'],
     searchKeys: ['name', 'gerenteDeOrigem', 'papelDeOrigem'],
-    defaultColumns: ['name', 'statusDoPerfil', 'situacao', 'tap', 'dataDeDisponibilidade', 'fimTap', 'dias', 'papelDeOrigem', 'senioridadeAtual', 'nMatches'],
+    defaultColumns: ['name', 'statusDoPerfil', 'situacao', 'tap', 'dataDeDisponibilidade', 'dataSupgp', 'fimTap', 'dias', 'papelDeOrigem', 'senioridadeAtual', 'vnculo', 'nMatches'],
     cardFields: ['statusDoPerfil', 'situacao', 'dataDeDisponibilidade', 'senioridadeAtual'],
     kanbanKeys: ['statusDoPerfil', 'situacao', 'tap', 'gatilhoDaRealocao'],
-    dateKeys: ['dataDeDisponibilidade'],
+    dateKeys: ['dataDeDisponibilidade', 'dataSupgp'],
     presets: [
       preset('perfis', 'Perfis para realocação', 'Por Status do Perfil', { groupBy: ['statusDoPerfil'] }),
       preset('desaloc', 'Pessoas em desalocação', 'Disponibilidade já passou · por situação · mais antigas primeiro', { filters: { situacao: [SITU.ocioso, SITU.tolerancia] }, groupBy: ['situacao'], sort: { key: 'dataDeDisponibilidade', dir: 'asc' } }),

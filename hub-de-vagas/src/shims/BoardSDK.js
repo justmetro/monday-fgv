@@ -63,6 +63,7 @@ const PINS = {
   eixoDeAtuao: { ids: ['color_mm6dvpp8'] },
   modalidadeDeContratao: { ids: ['color_mm6ddf0w'] },
   dataDeIncioPrevista: { ids: ['date_mm6dtgf0'] },
+  dataDeEnvioParaASupgp: { ids: ['date_mm6hhfkx'] },
   dataDeRecebimentoDoPedido: { ids: ['date_mm6hkjvs'] },
   dataDeEfetivaoEmFolha: { ids: ['date_mm6hbztm'] },
   msDeComunicaoAoProjeto: { ids: ['date_mm6hph25'] },

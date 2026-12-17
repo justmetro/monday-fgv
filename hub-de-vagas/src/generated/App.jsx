@@ -20,6 +20,9 @@ import VagaPage from '@generated/components/pages/VagaPage';
 import PessoaPage from '@generated/components/pages/PessoaPage';
 import { clean } from '@generated/lib/normalize';
 import { MODULES, defaultState, withPreset } from '@generated/lib/modules';
+import { useMemo } from 'react';
+import VinculoFilter from '@generated/components/VinculoFilter';
+import { VINCULO_PADRAO, contarVinculos, filtrarPorVinculo } from '@generated/lib/vinculo';
 
 function LoadingState() {
   return (
@@ -31,7 +34,10 @@ function LoadingState() {
 }
 
 export default function App() {
-  const { data, meta, loading, refetching, error, updatedAt, reload, patch } = useHub();
+  const { data: fullData, meta, loading, refetching, error, updatedAt, reload, patch } = useHub();
+  const [vinculos, setVinculos] = useState(VINCULO_PADRAO);
+  const vincOpts = useMemo(() => contarVinculos(fullData), [fullData]);
+  const data = useMemo(() => filtrarPorVinculo(fullData, vinculos), [fullData, vinculos]);
   const saved = useSavedViews();
   const theme = useThemeMode();
   const [active, setActive] = useState('today');
@@ -140,6 +146,7 @@ export default function App() {
             </div>
           )
         )}
+        {!loading && !page && active !== 'automatch' && <VinculoFilter options={vincOpts} value={vinculos} onChange={setVinculos} />}
         {loading ? <LoadingState /> : (
           <div className={page ? 'hidden' : refetching ? 'opacity-70 transition-opacity' : 'animate-in fade-in-0 duration-200 transition-opacity'}>
             {active === 'today' && <ActionToday data={data} openVaga={openVagaId} openPerfil={openPerfilId} openMatch={openMatch} />}

@@ -58,6 +58,7 @@ export const PERFIL_FIELDS = [
   f('dispSemMatch', 'Disponível sem match', 'status', { get: (i) => (desalocInfo(i) && !i._matches?.length ? 'Sim' : 'Não'), order: ['Sim', 'Não'] }),
   f('interesseEmMudarDeCidade', 'Muda de cidade?', 'status'),
   f('dataDeDisponibilidade', 'Disponível em', 'date'),
+  f('dataSupgp', 'Disponibilizado à SupGP', 'date', { get: (i) => i.dataDeEnvioParaASupgp || null }),
   f('dias', 'Prazo (disponibilidade)', 'number', { get: (i) => desalocInfo(i)?.days ?? null, age: perfilAge }),
   f('emRodada', 'Em rodada de match', 'status', { get: (i) => (i._emRodada ? 'Sim' : 'Não') }),
   f('entrevistado', 'Já entrevistado(a)', 'status', { get: (i) => (i._entrevistado ? 'Sim' : 'Não') }),

@@ -15,3 +15,11 @@ Revisão de 11/12/2026:
 - Novos filtros: Com match, Mês de início previsto, Família de área (vagas); Disponível sem match, Família de área (perfis).
 - Situação no TAP mostra o motivo quando não há situação (fora da janela de 15 dias, sem data de disponibilidade, processo encerrado). "Realocado(a)/Contratado(a)" passou a contar como processo encerrado.
 - Diagnóstico do TAP (11/12): 22 quadros [PLAN] no workspace, 2 sem grupo Equipe; 50 das 214 linhas de Equipe são nomes genéricos (PESSOA A–E). Dos 52 perfis ativos, 25 aparecem em algum [PLAN] e nenhum tem Data de Saída preenchida; 27 não aparecem em nenhum [PLAN].
+
+Revisão de 17/12/2026 (FC.03, retorno do Beto):
+- Filtro global de vínculo (components/VinculoFilter.jsx, lib/vinculo.js): só CLT por padrão, caixas para RPA, PJ, Estágio, Bolsa e "Sem vínculo", com contagem de vagas e pessoas. Vagas usam "Vínculo (Vaga)" (color_mm6ddf0w), perfis usam "Vínculo" (color_mm6dw92). Vale para Ação hoje, Visão Geral, Vagas e Perfis; o Match Automático não usa o filtro.
+- Separação por vínculo: linha "Por vínculo" sob Vagas em aberto, opção Vínculo na tabela Vagas × pessoas e agrupamento por Vínculo (Vaga) nas vagas.
+- Cada caixa da Visão Geral ganhou uma legenda curta com a regra da situação.
+- Vagas × pessoas em match: caixa "Vagas abertas com match" (com o número de pessoas em match) e colunas "Abertas com match" e "Pessoas em match" na tabela (pessoa em match = _emRodada).
+- Pessoas por situação de desalocação: rótulos curtos e distintos, número em cima de cada barra e legenda abaixo.
+- Perfis: coluna "Disponibilizado à SupGP" (campo dataSupgp), lida de "Data de envio para a SupGP" (date_mm6hhfkx, pin em BoardSDK.js). Hoje só o grupo Progressão tem essa data preenchida.

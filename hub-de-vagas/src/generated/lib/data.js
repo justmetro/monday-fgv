@@ -10,7 +10,7 @@ export const monday = mondaySdk();
 export { GROUP_IDS };
 
 const VAGA_COLS = ['projeto', 'projetoDoaSolicitante1109', 'statusDaVaga', 'cargoPapel', 'senioridadeVaga', 'prioridadeDaVaga', 'eixoDeAtuao', 'modalidadeDeContratao', 'ufDeAtuao', 'famliaDeRea', 'dataDeIncioPrevista', 'msRefIncioPrevistoVaga', 'previsoDePreenchimento', 'dataDePreenchimento', 'formaDePreenchimento', 'colaboradoraAlocadoa', 'vagaEmAberto', 'vagaAtrasada', 'alocadoNoPrazo', 'dataDeAberturaDaVaga'];
-const PERFIL_COLS = ['famliaDeRea', 'statusDoPerfil', 'gatilhoDaRealocao', 'gerenteDeOrigem', 'papelDeOrigem', 'senioridadeAtual', 'vnculo', 'ufDeResidncia', 'interesseEmMudarDeCidade', 'dataDeDisponibilidade', 'diasDesalocado1', 'faixaDeDesalocao1', 'perfilReasDeAtuao', 'colaboradoraDestaque', 'linkedin', 'linkCardDePerfilFc10', 'dataDeEncerramentoDoProcesso', 'dataDeIncioNoDestino'];
+const PERFIL_COLS = ['famliaDeRea', 'statusDoPerfil', 'gatilhoDaRealocao', 'gerenteDeOrigem', 'papelDeOrigem', 'senioridadeAtual', 'vnculo', 'ufDeResidncia', 'interesseEmMudarDeCidade', 'dataDeDisponibilidade', 'diasDesalocado1', 'faixaDeDesalocao1', 'perfilReasDeAtuao', 'colaboradoraDestaque', 'linkedin', 'linkCardDePerfilFc10', 'dataDeEncerramentoDoProcesso', 'dataDeIncioNoDestino', 'dataDeEnvioParaASupgp'];
 // eslint-disable-next-line no-unused-vars
 const PROG_COLS = ['statusProgresso', 'criticidade', 'tipoDeMovimentao', 'motivao', 'projetoReaDeAtuao', 'gerentegestoraResponsvelPelaSolicitao', 'dataDeRecebimentoDoPedido', 'dataDeEnvioParaASupgp', 'decisoDoComitDePessoas', 'dataDeEfetivaoEmFolha'];
 const SUB_COLS = ['perfilVinculado', 'rodada', 'resultadoDaRodada', 'statusDoMatch', 'dataDeEnvioDoCard', 'dataDaEntrevista', 'prximaAo', 'pontoFocalResponsvel', 'parecerDoGerenteDeDestino'];
