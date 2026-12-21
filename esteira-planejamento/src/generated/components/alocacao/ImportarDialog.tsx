@@ -7,15 +7,26 @@ import { cn } from '@lib/utils';
 import { codigoDe } from '@generated/lib/format';
 import { TEMPS, TEMP_COR, tempCalculada, type Temp } from '@generated/lib/alocacao';
 import { lerImagensPrioridades } from '@generated/lib/importarImagem';
-import { updateProjeto, type Changes } from '@generated/server/projetos';
+import { criarProjeto, updateProjeto, type Changes } from '@generated/server/projetos';
 import type { Projeto } from '@generated/lib/format';
 import { TriangleAlert } from 'lucide-react';
-import { lerPdfPrioridades, vincularLinhas, type FontePdf, type LinhaPdf } from '@generated/lib/importar';
+import { doMesmoOrgao, lerPdfPrioridades, melhorCorrespondencia, mesmoProjeto, vincularLinhas, type FontePdf, type LinhaPdf } from '@generated/lib/importar';
+import { STATUS_POR_TEMP } from '@generated/lib/status';
+import { abrangenciaPadrao, ufDoNome } from '@generated/components/alocacao/CadastrarProjetoDialog';
 import { BuscaCombo, Chip } from '@generated/components/alocacao/bits';
 import { btnNeutro, tabelaCls, theadCls, thCls, trCls } from '@generated/components/alocacao/cards';
 import type { AlocCtx } from '@generated/components/alocacao/ctx';
 
-interface Linha { key: string; nome: string; etapa: string; responsavel: string; fonte: FontePdf; cor: string; pagina: number; projetoId: string | null; aviso: string | null; temp: Temp | ''; incluir: boolean }
+interface Linha { key: string; nome: string; etapa: string; responsavel: string; fonte: FontePdf; cor: string; pagina: number; projetoId: string | null; aviso: string | null; temp: Temp | ''; incluir: boolean;
+  /** Stages of the same project in "Demandas da semana" / "Status demandas". */
+  demandas: string[];
+  /** Create it in the 02.01 on confirm (only without a linked project); empty code = CODSGI. */
+  criar: boolean; codigo: string;
+  /** Not in the 02.01, but similar to these projects (same agency or cancelled). */
+  parecidos: string[] }
+
+const FONTE_LABEL: Record<FontePdf, string> = { negociacoes: 'Status Negociações', prospeccoes: 'Lista de Prospecções', demandas: 'Demandas' };
+const RE_CODIGO = /^\d{4}\/\d{3}$/;
 
 /** Color sample of the PDF row (SVG fill — the color is data read from the file). */
 const Amostra = ({ cor }: { cor: string }) => (
@@ -82,7 +93,7 @@ export function ImportarDialog({ ctx, open, onOpenChange }: { ctx: AlocCtx; open
         for (const a of r.avisos) toast.warning(a);
       }
       if (!lidas.length) {
-        toast.error(pdf ? 'Nenhuma tabela encontrada no PDF' : 'Nenhuma tabela encontrada nas imagens', { description: 'Esperado: slides “STATUS NEGOCIAÇÕES” (e “LISTA DE PROSPECÇÕES” no PDF) com NOME | ETAPA | RESPONSÁVEL.' });
+        toast.error(pdf ? 'Nenhuma tabela encontrada no PDF' : 'Nenhuma tabela encontrada nas imagens', { description: 'Esperado: slides “STATUS NEGOCIAÇÕES” (no PDF, também “DEMANDAS” e “LISTA DE PROSPECÇÕES”).' });
         return;
       }
       // Linked separately: a project in both lists keeps the Status Negociações temperature.
@@ -90,6 +101,8 @@ export function ImportarDialog({ ctx, open, onOpenChange }: { ctx: AlocCtx; open
       const pros = lidas.filter((l) => l.fonte === 'prospeccoes');
       const vNeg = vincularLinhas(neg.map((l) => l.nome), modelo.todos);
       const vPros = vincularLinhas(pros.map((l) => l.nome), modelo.todos);
+      // "Demandas" slides: a project already listed only gets the stage; the others become one line per project.
+      const dem = lidas.filter((l) => l.fonte === 'demandas').map((l) => ({ l, projetoId: melhorCorrespondencia(l.nome, modelo.todos)?.d.p.id ?? null }));
       const idsNeg = new Set(vNeg.map((v) => v.projetoId).filter(Boolean));
       const montar = (l: LinhaPdf, v: { projetoId: string | null; aviso: string | null } | undefined, i: number): Linha => {
         const repetido = l.fonte === 'prospeccoes' && !!v?.projetoId && idsNeg.has(v.projetoId);
@@ -97,9 +110,23 @@ export function ImportarDialog({ ctx, open, onOpenChange }: { ctx: AlocCtx; open
         return {
           key: `${l.fonte}-${l.pagina}-${i}`, nome: l.nome, etapa: l.etapa, responsavel: l.responsavel, cor: l.cor, pagina: l.pagina, fonte: l.fonte,
           projetoId: v?.projetoId ?? null, aviso, temp: l.temp ?? '', incluir: !!l.temp && !repetido,
+          demandas: [], criar: false, codigo: '', parecidos: [],
         };
       };
-      setLinhas([...neg.map((l, i) => montar(l, vNeg[i], i)), ...pros.map((l, i) => montar(l, vPros[i], i))]);
+      const todas = [...neg.map((l, i) => montar(l, vNeg[i], i)), ...pros.map((l, i) => montar(l, vPros[i], i))];
+      dem.forEach(({ l, projetoId }, i) => {
+        const alvo = todas.find((t) => (projetoId ? t.projetoId === projetoId : !t.projetoId && mesmoProjeto(t.nome, l.nome)));
+        if (!alvo) { todas.push(montar(l, { projetoId, aviso: null }, i)); return; }
+        alvo.demandas.push(`${mesmoProjeto(alvo.nome, l.nome) ? '' : `${l.nome}: `}${l.etapa}`);
+        if (l.temp === 'Assinado' && !alvo.temp) { alvo.temp = l.temp; alvo.incluir = true; }
+      });
+      const cancelados = ctx.base.filter((p) => !porId.has(p.id));
+      for (const t of todas) {
+        if (t.projetoId) continue;
+        const cancelado = melhorCorrespondencia(t.nome, cancelados.map((p) => ({ p }) as (typeof modelo.todos)[number]))?.d.p.name;
+        t.parecidos = [...new Set([...(cancelado ? [`${cancelado} (cancelado)`] : []), ...doMesmoOrgao(t.nome, modelo.todos.map((d) => d.p))])];
+      }
+      setLinhas(todas);
     } catch (e) {
       console.error('Erro ao ler o arquivo', e);
       toast.error(pdf ? 'Não foi possível ler o PDF' : 'Não foi possível ler as imagens', { description: 'Confira se são os slides semanais de prioridades de Negócios.' });
@@ -136,7 +163,22 @@ export function ImportarDialog({ ctx, open, onOpenChange }: { ctx: AlocCtx; open
     const depois = c ? tempCalculada({ ...d.p, ...(c.statusPlanejamento ? { statusPlanejamento: c.statusPlanejamento } : {}), ...(c.statusProspeco ? { statusProspeco: c.statusProspeco } : {}) }) : d.temp.valor;
     return depois !== temp;
   }).map(([projetoId, temp]) => ({ projetoId, temp }));
-  const pendentes = incluidas.filter((l) => !l.projetoId).map((l) => ({ nomeRelatorio: l.nome.slice(0, 400), etapa: l.etapa.slice(0, 200), temp: l.temp }));
+  /** Why a line can't be created yet, or null. */
+  const erroCriar = (l: Linha): string | null => {
+    const cod = l.codigo.trim();
+    if (!STATUS_POR_TEMP[l.temp]) return l.temp ? `“${l.temp}” não tem status de cadastro.` : 'Escolha a temperatura.';
+    if (!ufDoNome(l.nome)) return 'UF não reconhecida: deixe nos pendentes e cadastre por lá.';
+    if (cod && !RE_CODIGO.test(cod)) return 'Código no formato 2026/082, ou deixe vazio para CODSGI.';
+    if (cod && ctx.base.some((p) => codigoDe(p) === cod || p.name.includes(cod))) return `O código ${cod} já está no 02.01.`;
+    if (cod && linhas?.some((o) => o !== l && !o.projetoId && o.criar && o.codigo.trim() === cod)) return 'Código repetido em outra linha.';
+    return null;
+  };
+  const semProjeto = (linhas ?? []).filter((l) => !l.projetoId);
+  const criar = semProjeto.filter((l) => l.incluir && l.criar);
+  const criarComErro = criar.some((l) => erroCriar(l));
+  const podeCriar = semProjeto.filter((l) => l.temp && !l.criar && !l.parecidos.length && !erroCriar(l));
+  const paraPendente = (l: Linha) => ({ nomeRelatorio: l.nome.slice(0, 400), etapa: l.etapa.slice(0, 200), temp: l.temp });
+  const pendentes = incluidas.filter((l) => !l.projetoId && !l.criar).map(paraPendente);
   const todasMarcadas = !!linhas?.length && linhas.every((l) => l.incluir);
 
   const aplicar = async () => {
@@ -151,11 +193,31 @@ export function ImportarDialog({ ctx, open, onOpenChange }: { ctx: AlocCtx; open
         falhas.push(q.nome);
       }
     }
-    const ok = atualizar.length || pendentes.length ? await api.importar(atualizar, pendentes) : true;
+    // New projects; a failed one goes to the pending list, so nothing from the report is lost.
+    const revisoes = [...atualizar];
+    const sobra = [...pendentes];
+    const naoCriados: string[] = [];
+    for (const l of criar) {
+      const cod = l.codigo.trim() || 'CODSGI';
+      const uf = ufDoNome(l.nome);
+      try {
+        const res = await criarProjeto({ data: { codigo: cod, nome: l.nome.trim(), linkSgi: null, valor: null, abrangencia: abrangenciaPadrao(uf, l.nome), uf, temp: l.temp } });
+        if (res?.item) {
+          ctx.onItem(res.item);
+          if (l.temp && tempCalculada(res.item) !== l.temp) revisoes.push({ projetoId: res.item.id, temp: l.temp });
+        }
+      } catch (e) {
+        console.error('Falha ao criar no 02.01', l.nome, e);
+        naoCriados.push(l.nome);
+        sobra.push(paraPendente(l));
+      }
+    }
+    const ok = revisoes.length || sobra.length ? await api.importar(revisoes, sobra) : true;
     setAplicando(false);
     if (falhas.length) toast.error(`${falhas.length} projeto(s) não gravado(s) no 02.01`, { description: falhas.join('; ').slice(0, 400), duration: 9000 });
+    if (naoCriados.length) toast.error(`${naoCriados.length} projeto(s) não criado(s) no 02.01`, { description: `Confira no quadro antes de tentar de novo: ${naoCriados.join('; ')}`.slice(0, 400), duration: 12000 });
     if (ok) {
-      toast.success(`${quadro.length - falhas.length} projeto(s) atualizado(s) no 02.01 · ${atualizar.length} revisão(ões) de temperatura no app`, { description: `${pendentes.length} não encontrado(s) foram para os pendentes.` });
+      toast.success(`${criar.length - naoCriados.length} criado(s) e ${quadro.length - falhas.length} atualizado(s) no 02.01 · ${revisoes.length} revisão(ões) de temperatura no app`, { description: `${sobra.length} não encontrado(s) foram para os pendentes.` });
       setLinhas(null);
       onOpenChange(false);
     }
@@ -163,11 +225,11 @@ export function ImportarDialog({ ctx, open, onOpenChange }: { ctx: AlocCtx; open
 
   return (
     <Dialog open={open} onOpenChange={(o) => !aplicando && onOpenChange(o)}>
-      <DialogContent onPaste={colar} className="max-h-[92dvh] w-[calc(100vw-24px)] max-w-6xl overflow-y-auto rounded-[var(--radius-lg)] border-border bg-popover shadow-none">
+      <DialogContent onPaste={colar} className="max-h-[92dvh] w-[calc(100vw-24px)] max-w-6xl sm:max-w-6xl overflow-y-auto rounded-[var(--radius-lg)] border-border bg-popover shadow-none">
         <DialogHeader>
           <DialogTitle className="text-base">Importar prioridades de Negócios</DialogTitle>
           <DialogDescription className="text-[13px]">
-            PDF da Reunião Semanal ou imagens dos slides “STATUS NEGOCIAÇÕES” (pode enviar várias ou colar com Ctrl+V). A temperatura vem da cor de fundo da linha, comparada com a legenda do rodapé; linha verde ou “CONTRATO ASSINADO” = Assinado. No PDF, a “LISTA DE PROSPECÇÕES” com etapa “PAUSADO” marca o projeto como pausado. Nada é aplicado antes da sua confirmação.
+            PDF inteiro da Reunião Semanal ou imagens dos slides “STATUS NEGOCIAÇÕES” (pode enviar várias ou colar com Ctrl+V). No PDF, as páginas de Demandas também são lidas: a etapa aparece junto do projeto. Quem não está no 02.01 pode ser criado aqui mesmo. A temperatura vem da cor de fundo da linha, comparada com a legenda do rodapé; linha verde ou “CONTRATO ASSINADO” = Assinado. No PDF, a “LISTA DE PROSPECÇÕES” com etapa “PAUSADO” marca o projeto como pausado. Nada é aplicado antes da sua confirmação.
           </DialogDescription>
         </DialogHeader>
 
@@ -184,9 +246,15 @@ export function ImportarDialog({ ctx, open, onOpenChange }: { ctx: AlocCtx; open
             <p className="text-xs text-muted-foreground">
               {linhas.filter((l) => l.fonte === 'negociacoes').length} em Status Negociações
               {' ('}{(['Assinado', '15 a 30 dias', '30 a 45 dias', '45 a 60 dias'] as const).map((t) => `${linhas.filter((l) => l.fonte === 'negociacoes' && l.temp === t).length} em ${t}`).join(', ')}
-              {linhas.some((l) => l.fonte === 'negociacoes' && !l.temp) ? `, ${linhas.filter((l) => l.fonte === 'negociacoes' && !l.temp).length} sem cor reconhecida` : ''}{') · '}{linhas.filter((l) => l.fonte === 'prospeccoes').length} pausado(s) na Lista de Prospecções · <span className="text-foreground">{quadro.length} no 02.01 · {atualizar.length} revisão(ões) no app</span> · {pendentes.length} não encontrado(s) → pendentes · {linhas.length - incluidas.length} fora
+              {linhas.some((l) => l.fonte === 'negociacoes' && !l.temp) ? `, ${linhas.filter((l) => l.fonte === 'negociacoes' && !l.temp).length} sem cor reconhecida` : ''}{') · '}{linhas.filter((l) => l.fonte === 'prospeccoes').length} pausado(s) na Lista de Prospecções · {linhas.filter((l) => l.fonte === 'demandas').length} só em Demandas · <span className="text-foreground">{criar.length} a criar · {quadro.length} no 02.01 · {atualizar.length} revisão(ões) no app</span> · {pendentes.length} não encontrado(s) → pendentes · {linhas.length - incluidas.length} fora
               {linhas.some((l) => l.aviso) && <span className="text-[hsl(var(--warning))]"> · {linhas.filter((l) => l.aviso).length} com possível duplicidade</span>}
             </p>
+            {podeCriar.length > 0 && (
+              <button type="button" className={cn(btnNeutro, 'self-start')}
+                onClick={() => { const ks = new Set(podeCriar.map((l) => l.key)); setLinhas((ls) => ls?.map((l) => (ks.has(l.key) ? { ...l, criar: true, incluir: true } : l)) ?? null); }}>
+                Criar na esteira os {podeCriar.length} não encontrados
+              </button>
+            )}
             <div className="overflow-x-auto rounded-[var(--radius-md)] border border-border">
               <table className={tabelaCls}>
                 <thead className={theadCls}>
@@ -207,10 +275,10 @@ export function ImportarDialog({ ctx, open, onOpenChange }: { ctx: AlocCtx; open
                         <td className="px-3 py-2">{l.cor ? <Amostra cor={l.cor} /> : <span className="text-xs text-[hsl(var(--fg-subtle))]">—</span>}</td>
                         <td className="max-w-[280px] px-3 py-2 text-foreground">
                           {l.nome}
-                          <span className="block text-[10px] text-[hsl(var(--fg-subtle))]">pág. {l.pagina} · {l.fonte === 'negociacoes' ? 'Status Negociações' : 'Lista de Prospecções'}</span>
+                          <span className="block text-[10px] text-[hsl(var(--fg-subtle))]">pág. {l.pagina} · {FONTE_LABEL[l.fonte]}</span>
                         </td>
                         <td className="max-w-[300px] px-3 py-2">
-                          <BuscaCombo itens={opcoesProjeto} placeholder="Buscar projeto do 02.01…" onPick={(i) => set(l.key, { projetoId: i.id })}
+                          <BuscaCombo itens={opcoesProjeto} placeholder="Buscar projeto do 02.01…" onPick={(i) => set(l.key, { projetoId: i.id, criar: false })}
                             gatilho={
                               <button type="button" className="min-h-11 w-full rounded-[var(--radius-sm)] px-1 text-left text-[13px] hover:bg-[hsl(var(--surface-2))] md:min-h-0">
                                 {d ? <span className="text-foreground">{d.p.name}</span> : <span className="italic text-[hsl(var(--fg-subtle))]">não encontrado · vincular…</span>}
@@ -222,17 +290,37 @@ export function ImportarDialog({ ctx, open, onOpenChange }: { ctx: AlocCtx; open
                             </span>
                           )}
                           {d && <button type="button" onClick={() => set(l.key, { projetoId: null })} className="h-11 text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground md:h-6">desvincular</button>}
+                          {!d && (
+                            <div className="mt-1 flex flex-col gap-1 text-[11px]">
+                              <label className="flex min-h-11 items-center gap-1.5 text-foreground md:min-h-0">
+                                <Checkbox checked={l.criar} onCheckedChange={(v) => set(l.key, v === true ? { criar: true, incluir: true } : { criar: false, incluir: l.incluir && !!l.temp })} aria-label={`Criar ${l.nome} na esteira`} />
+                                Criar na esteira
+                              </label>
+                              {l.criar && (
+                                <input value={l.codigo} onChange={(e) => set(l.key, { codigo: e.target.value })} placeholder="Código SGI (vazio = CODSGI)" aria-label={`Código SGI de ${l.nome}`}
+                                  className="h-11 w-48 rounded-[var(--radius-sm)] border border-input bg-background px-2 text-xs text-foreground md:h-7" />
+                              )}
+                              {l.criar && l.incluir && erroCriar(l) && <span className="text-[hsl(var(--warning))]">{erroCriar(l)}</span>}
+                              {l.parecidos.length > 0 && (
+                                <span className="text-[hsl(var(--warning))]" title={l.parecidos.join('\n')}>
+                                  Confira antes de criar, já existe do mesmo órgão: {l.parecidos.slice(0, 3).join('; ')}{l.parecidos.length > 3 ? ` e mais ${l.parecidos.length - 3}` : ''}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </td>
                         <td className="px-3 py-2">
                           <label className="sr-only" htmlFor={`imp-t-${l.key}`}>Temperatura de {l.nome}</label>
-                          <select id={`imp-t-${l.key}`} value={l.temp} onChange={(e) => set(l.key, { temp: e.target.value as Temp | '' })}
+                          <select id={`imp-t-${l.key}`} value={l.temp} onChange={(e) => { const temp = e.target.value as Temp | ''; set(l.key, { temp, ...(temp && !l.temp ? { incluir: true } : {}) }); }}
                             className="h-11 rounded-[var(--radius-sm)] border border-input bg-[hsl(var(--surface-2))] px-1.5 text-xs text-foreground md:h-7">
                             <option value="">— não detectada</option>
                             {TEMPS.map((t) => <option key={t} value={t}>{t}</option>)}
                           </select>
                           {d && <span className="mt-1 block text-[10px] text-[hsl(var(--fg-subtle))]">atual: <Chip corVar={TEMP_COR[d.temp.valor]} className="h-5">{d.temp.valor}</Chip></span>}
                         </td>
-                        <td className="max-w-[200px] px-3 py-2 text-xs text-muted-foreground">{l.etapa || '—'}</td>
+                        <td className="max-w-[200px] px-3 py-2 text-xs text-muted-foreground">{l.etapa || '—'}
+                          {l.demandas.map((x) => <span key={x} className="mt-1 block text-[11px] text-[hsl(var(--fg-subtle))]">Demanda: {x}</span>)}
+                        </td>
                         <td className="max-w-[160px] px-3 py-2 text-xs text-muted-foreground">{l.responsavel || '—'}</td>
                       </tr>
                     );
@@ -260,8 +348,8 @@ export function ImportarDialog({ ctx, open, onOpenChange }: { ctx: AlocCtx; open
                 Atualizar também o 02.01 (Temp. 30 a 45 / 45 a 60, 15 a 30 → Em andamento e Prospecção Assinada)
               </label>
               <button type="button" onClick={() => setLinhas(null)} disabled={aplicando} className={btnNeutro}>Enviar outro arquivo</button>
-              <button type="button" onClick={() => void aplicar()} disabled={aplicando || (!atualizar.length && !pendentes.length && !quadro.length)} className={btnNeutro}>
-                {aplicando && <Spinner className="size-3.5" />} Confirmar ({quadro.length} no 02.01, {atualizar.length} revisão(ões), {pendentes.length} pendente(s))
+              <button type="button" onClick={() => void aplicar()} disabled={aplicando || criarComErro || (!criar.length && !atualizar.length && !pendentes.length && !quadro.length)} className={btnNeutro}>
+                {aplicando && <Spinner className="size-3.5" />} Confirmar ({criar.length} a criar, {quadro.length} no 02.01, {atualizar.length} revisão(ões), {pendentes.length} pendente(s))
               </button>
             </div>
           </div>

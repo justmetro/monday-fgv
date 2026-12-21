@@ -16,12 +16,14 @@ const SGI_BUSCA = 'https://sgi.dgpe.fgv.br/prospeccao/gestao';
 export interface PendenteCadastro { id: string; nomeRelatorio: string; temp: string }
 
 /** "[BA | SEC BA] ..." → BA; "[BR | ...]" → BR. */
-const ufDoNome = (nome: string) => {
+export const ufDoNome = (nome: string) => {
   const m = nome.match(/^\s*\[\s*([A-Za-z]{2,3})\s*\|/);
   const uf = m?.[1].toUpperCase() ?? '';
   return UFS.includes(uf) ? uf : '';
 };
-const abrangenciaPadrao = (uf: string): Abrangencia => (uf === 'BR' ? 'Nacional' : uf === 'INT' ? 'Internacional' : 'Estadual');
+/** Municipal agencies: SME, SEME, SEMED, SEMEC, SMEC, SMED, Prefeitura. */
+export const abrangenciaPadrao = (uf: string, nome: string): Abrangencia =>
+  (uf === 'BR' ? 'Nacional' : uf === 'INT' ? 'Internacional' : /\b(SME|SEME|SEMED|SEMEC|SMEC|SMED|PREFEITURA)\b/i.test(nome.match(/\[[^\]]*\]/)?.[0] ?? '') ? 'Municipal' : 'Estadual');
 /** "R$ 1.741.920,00" / "1741920" → number; empty → null; invalid → NaN. */
 const lerValor = (s: string) => {
   const t = s.replace(/R\$|\s/g, '');
@@ -51,7 +53,7 @@ export function CadastrarProjetoDialog({ ctx, pendente, onClose }: { ctx: AlocCt
     if (!pendente) return;
     const u = ufDoNome(pendente.nomeRelatorio);
     setCodigo(''); setSemSgi(false); setNome(pendente.nomeRelatorio.trim()); setLink(''); setValor('');
-    setUf(u); setAbrangencia(abrangenciaPadrao(u));
+    setUf(u); setAbrangencia(abrangenciaPadrao(u, pendente.nomeRelatorio));
   }, [pendente]);
 
   const status = pendente ? STATUS_POR_TEMP[pendente.temp] : undefined;

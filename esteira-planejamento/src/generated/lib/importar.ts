@@ -92,6 +92,21 @@ export function melhorCorrespondencia(nome: string, destinos: Destino[]): { d: D
   return melhor;
 }
 
+/** Same project written the same way in two tables (UF, agency, Fase/Aditivo and title words all equal). */
+export function mesmoProjeto(x: string, y: string): boolean {
+  const a = partes(x);
+  const b = partes(y);
+  return a.uf === b.uf && a.marcadores === b.marcadores && orgaoCompativel(a.orgao, b.orgao)
+    && a.titulo.size === b.titulo.size && [...a.titulo].every((t) => b.titulo.has(t));
+}
+
+/** 02.01 projects of the same UF + agency, shown before creating a report line that matched nothing (may be the same project renamed). */
+export function doMesmoOrgao(nome: string, projetos: { name: string }[]): string[] {
+  const a = partes(nome);
+  if (!a.uf || !a.orgao.length) return [];
+  return projetos.filter((p) => { const b = partes(p.name); return b.uf === a.uf && b.orgao.length > 0 && orgaoCompativel(a.orgao, b.orgao); }).map((p) => p.name);
+}
+
 /** Best 02.01 project for a report name, or null ("não encontrado"). */
 export function corresponder(nome: string, destinos: Destino[]): Destino | null {
   return melhorCorrespondencia(nome, destinos)?.d ?? null;

@@ -6,9 +6,12 @@ import { PAUSADA, type Temp } from '@generated/lib/alocacao';
  * - "STATUS NEGOCIAÇÕES" (Nome | Etapa | Responsável): temperature = BACKGROUND COLOR of the Nome cell, compared with
  *   the 3 legend squares of the same page ("Expectativa de Assinatura | 15 a 30 dias", "30 a 45 dias", "45 a 60 dias").
  * - "LISTA DE PROSPECÇÕES": Etapa "PAUSADO" → Negociação pausada (other rows carry no temperature and are skipped).
- * - Cover, "Gratidão!", "DEMANDAS DA SEMANA" and "STATUS DEMANDAS" are ignored.
+ *   When the legend no longer names the bands ("2026.02", "2027.1"), the standard pink / peach / yellow colors are used.
+ * - "DEMANDAS DA SEMANA" (Nome | Documento | Links | Equipe) and "STATUS DEMANDAS" (Nome | Documento): the document stage
+ *   of each project, without a temperature ("Contrato assinado" → Assinado). The Links column is left out.
+ * - Cover and "Gratidão!" are ignored.
  */
-export type FontePdf = 'negociacoes' | 'prospeccoes';
+export type FontePdf = 'negociacoes' | 'prospeccoes' | 'demandas';
 export interface LinhaPdf {
   nome: string; etapa: string; responsavel: string;
   /** Hex of the sampled background ('' for Lista de Prospecções). */
@@ -43,7 +46,8 @@ function tipoPagina(txts: Txt[]): FontePdf | null {
   const tudo = norm(txts.map((t) => t.s).join(' '));
   if (/status negociac/.test(tudo)) return 'negociacoes';
   if (/lista de prospecc/.test(tudo)) return 'prospeccoes';
-  return null; // capa, Gratidão, Demandas da semana, Status demandas
+  if (/demandas da semana|status demandas/.test(tudo)) return 'demandas';
+  return null; // capa, Gratidão
 }
 
 /** Visual lines of one column: same baseline (tolerance) → items joined left to right. */
@@ -95,7 +99,11 @@ function linhasTabela(txts: Txt[]): Row[] {
   const nome = linhasDe(corpo.filter((t) => t.x < lim1));
   const etapa = linhasDe(corpo.filter((t) => t.x >= lim1 && t.x < lim2));
   const resp = linhasDe(corpo.filter((t) => t.x >= lim2));
+  return montarLinhas(nome, etapa, resp);
+}
 
+/** Groups the visual lines of the three columns into table rows. */
+function montarLinhas(nome: Linha[], etapa: Linha[], resp: Linha[]): Row[] {
   const rows: Row[] = [];
   for (const l of nome) {
     const atual = rows[rows.length - 1];
@@ -113,6 +121,36 @@ function linhasTabela(txts: Txt[]): Row[] {
   atribuir(etapa, 'etapa');
   atribuir(resp, 'resp');
   return rows;
+}
+
+/**
+ * Rows of the "Demandas" tables. Headers are centered over their columns and the Documento text is left-aligned, so the
+ * right edge of Documento mirrors its left edge around the header center (this keeps the Links texts out).
+ */
+function linhasDemandas(txts: Txt[]): Row[] {
+  const cab = (nome: string) => txts.filter((t) => norm(t.s) === nome).sort((a, b) => b.y - a.y)[0];
+  const hNome = cab('nome');
+  const hDoc = cab('documento');
+  if (!hNome || !hDoc) return [];
+  const centro = (t: Txt) => t.x + t.w / 2;
+  const hLinks = cab('links');
+  const hEquipe = cab('equipe');
+  const corpo = txts.filter((t) => t.y < Math.min(hNome.y, hDoc.y) - 2);
+  const freq = new Map<number, number>();
+  for (const t of corpo) {
+    if (t.x <= centro(hNome) || t.x > hDoc.x + 4 || /^[|+[]/.test(t.s)) continue;
+    freq.set(Math.round(t.x), (freq.get(Math.round(t.x)) ?? 0) + 1);
+  }
+  // The leftmost x wins a tie: continuation pieces of the same cell start further right.
+  const moda = [...freq.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+  const ini = (moda ? moda[0] : hDoc.x) - 4;
+  const fim = hLinks || hEquipe ? 2 * centro(hDoc) - ini : Infinity;
+  const iniEquipe = !hEquipe ? Infinity : hLinks ? 2 * centro(hLinks) - fim : fim;
+  return montarLinhas(
+    linhasDe(corpo.filter((t) => t.x < ini)),
+    linhasDe(corpo.filter((t) => t.x >= ini && t.x < fim)),
+    linhasDe(corpo.filter((t) => t.x >= iniEquipe)),
+  );
 }
 
 interface Tela { px: (x: number, y: number) => RGB | null }
@@ -201,14 +239,27 @@ export async function lerPdfPrioridades(file: File): Promise<LinhaPdf[]> {
   const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
   const neg: LinhaPdf[] = [];
   const pros: LinhaPdf[] = [];
-  let legendaAnterior: { temp: Temp; cor: RGB }[] = [];
+  const dem: LinhaPdf[] = [];
+  let legenda = RESERVA;
   for (let n = 1; n <= doc.numPages; n++) {
     const page = (await doc.getPage(n)) as unknown as PaginaPdf;
     const txts = textos((await page.getTextContent()).items);
     const tipo = tipoPagina(txts);
     if (!tipo) continue;
-    const rows = linhasTabela(txts);
+    const rows = tipo === 'demandas' ? linhasDemandas(txts) : linhasTabela(txts);
     if (!rows.length) continue;
+    if (tipo === 'demandas') {
+      for (const r of rows) {
+        // "GA (vence 31/12)" → the note goes to the stage and the name stays clean for matching / registering.
+        const [, nome = '', nota] = /^(.*?)\s*(?:\(([^()]*\d{1,2}\/\d{1,2}[^()]*)\))?$/.exec(juntar(r.nome)) ?? [];
+        const doc = juntar(r.etapa).replace(/\s*\|\s*/g, ' | ');
+        dem.push({
+          nome: nome || juntar(r.nome), etapa: [doc, nota].filter(Boolean).join(' · '), responsavel: juntar(r.resp), cor: '',
+          temp: /contrato assinad/.test(norm(doc)) ? 'Assinado' : null, pagina: n, fonte: tipo, aviso: null,
+        });
+      }
+      continue;
+    }
     if (tipo === 'prospeccoes') {
       for (const r of rows) {
         const etapa = juntar(r.etapa);
@@ -219,20 +270,20 @@ export async function lerPdfPrioridades(file: File): Promise<LinhaPdf[]> {
     }
     const tela = await renderizar(page);
     const lida = tela ? lerLegenda(txts, tela) : [];
-    const legenda = lida.length ? lida : legendaAnterior;
-    if (lida.length) legendaAnterior = lida;
+    legenda = legenda.map((l) => lida.find((x) => x.temp === l.temp) ?? l);
     for (const r of rows) {
-      const lidaCor = tela && legenda.length ? corDaLinha(r, tela, legenda) : { cor: null, temp: null };
+      const lidaCor = tela ? corDaLinha(r, tela, legenda) : { cor: null, temp: null };
       const { cor } = lidaCor;
       // Green row "CONTRATO ASSINADO" has no legend square: the etapa says it.
       const temp: Temp | null = /contrato assinad/.test(norm(juntar(r.etapa))) ? 'Assinado' : lidaCor.temp;
       neg.push({
         nome: juntar(r.nome), etapa: juntar(r.etapa), responsavel: juntar(r.resp), cor: cor ? hexDe(cor) : '', temp, pagina: n, fonte: tipo,
-        aviso: temp ? null : legenda.length ? 'cor não reconhecida' : 'cor não reconhecida (legenda não encontrada)',
+        aviso: temp ? null : 'cor não reconhecida',
       });
     }
   }
   const visto = new Set<string>();
   const unicas = neg.filter((l) => { const k = norm(l.nome); if (visto.has(k)) return false; visto.add(k); return true; });
-  return [...unicas, ...pros.filter((l) => { const k = norm(l.nome); if (visto.has(k)) return false; visto.add(k); return true; })];
+  const prosUnicas = pros.filter((l) => { const k = norm(l.nome); if (visto.has(k)) return false; visto.add(k); return true; });
+  return [...unicas, ...prosUnicas, ...dem];
 }

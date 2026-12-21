@@ -45,3 +45,8 @@ Dez/2026 (16/12, noite): reestruturação.
 - Projetos destino: qualquer projeto da alocação (recortes Todos, Sem gerente, Com gerente, Sem ponto focal, Com mudança pendente), com temperatura, gerente (novo, reforço, troca) e ponto focal editáveis na linha. Nada vai para o 02.01 antes da Validação.
 - Sprints (dentro da Gestão): projetos da esteira em Pré-planejamento, Em andamento, Replanejamento (inclui Reaberto p/ ajustes) e Instrumento concluído; cartões por ponto focal, carga por sprint (mapa de calor por pessoa e semana), linha do tempo agrupada por ponto focal e tabela com ponto focal editável. Importação aceita arquivo .xlsx (aba Alocação ou a primeira, via read-excel-file), .csv/.tsv ou a colagem de antes.
 - Visual: tons neutros, cartões brancos soltos, navegação principal com pílula escura, botões primários pretos (tokens em theme-tokens.css).
+
+21/12/2026: importação do PDF inteiro da Reunião Semanal.
+- Além de Status Negociações e Lista de Prospecções, lê "DEMANDAS DA SEMANA" e "STATUS DEMANDAS" (fonte `demandas` em lib/importarPdf.ts). A etapa aparece junto do projeto na conferência ("Demanda: …"); projeto que só está em Demandas ganha linha própria, sem temperatura (escolher na linha). A etapa não é gravada no 02.01.
+- A legenda do material mudou para "2026.02 / 2027.1"; sem as faixas em dias na legenda valem as cores padrão (rosa = 15 a 30, pêssego = 30 a 45, amarelo = 45 a 60).
+- Linha sem projeto no 02.01 tem "Criar na esteira" na própria conferência, com código SGI opcional (vazio = CODSGI), UF e abrangência pelo nome, sem valor nem link. Mostra projetos parecidos do mesmo órgão (e cancelados) antes de criar; o botão de criar todos só pega os que não têm parecidos. O que falhar vai para os pendentes.
