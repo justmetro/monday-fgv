@@ -17,7 +17,7 @@ const COR: Record<string, string> = {
 
 const respondido = (s: string) => s === 'Datas conferidas' || s === 'Datas corrigidas' || s === 'Atualizado no 02.01';
 // Dias até o último produto (corrigido, se houver). Gatilhos: 120 gerente, 90 e 60 CoPlan.
-const diasFim = (i: Item) => { const f = i.ultimoOk || i.ultimo; return f ? Math.round((Date.parse(f) - Date.parse(hojeISO())) / 86400_000) : null; };
+const diasFim = (i: Item) => { const f = i.status === 'Atualizado no 02.01' ? i.ultimo || i.ultimoOk : i.ultimoOk || i.ultimo; return f ? Math.round((Date.parse(f) - Date.parse(hojeISO())) / 86400_000) : null; };
 const faixaFim = (n: number | null) => (n === null ? '' : n <= 0 ? 'enc' : n <= 60 ? '60' : n <= 90 ? '90' : n <= 120 ? '120' : 'mais');
 const COR_FIM: Record<string, string> = { '60': 'text-bad', '90': 'text-warn', '120': 'text-primary', enc: 'text-muted-foreground', mais: 'text-muted-foreground' };
 function FimEm({ i }: { i: Item }) {

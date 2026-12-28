@@ -185,9 +185,68 @@ async function sincronizarNovos(simular = false): Promise<string[]> {
   return novos.map((n) => n.name);
 }
 
+/**
+ * Leva para o quadro de dados as mudanças de vigência e de último produto feitas no 02.01 depois da inclusão do projeto.
+ * Só mexe nas colunas "(02.01)": resposta, correção do gerente e rito ficam como estão. Data apagada no 02.01 não apaga a cópia.
+ */
+let sincronizando: Promise<string[]> | null = null;
+function sincronizarDatas(simular = false): Promise<string[]> {
+  if (simular) return atualizarDatas(true);
+  sincronizando ??= atualizarDatas(false).finally(() => { sincronizando = null; });
+  return sincronizando;
+}
+async function atualizarDatas(simular: boolean): Promise<string[]> {
+  const ler = async (board: number, cols: string[]) => {
+    const campos = 'cursor items { id name column_values(ids: ' + JSON.stringify(cols) + ') { id text } }';
+    const out: { id: string; nome: string; cv: Record<string, string> }[] = [];
+    let cursor: string | null = null;
+    do {
+      const d: any = cursor
+        ? await gql('query ($c: String!) { next_items_page(limit: 200, cursor: $c) { ' + campos + ' } }', { c: cursor })
+        : await gql('query ($b: [ID!]) { boards(ids: $b) { items_page(limit: 200) { ' + campos + ' } } }', { b: [board] });
+      const page: any = cursor ? d.next_items_page : d.boards[0].items_page;
+      for (const it of page.items) out.push({ id: String(it.id), nome: it.name, cv: Object.fromEntries(it.column_values.map((c: any) => [c.id, (c.text ?? '').trim()])) });
+      cursor = page.cursor;
+    } while (cursor);
+    return out;
+  };
+  const [plan, dados] = await Promise.all([ler(BOARD_PLAN, [PLAN.vig, PLAN.ultimo]), ler(BOARD, [C.id02, C.vig, C.ultimo])]);
+  const por02 = new Map(plan.map((p) => [p.id, p.cv]));
+  const mudancas: { id: string; nome: string; cv: Record<string, unknown>; detalhe: string }[] = [];
+  const dt = (v: string) => (v ? v.split('-').reverse().join('/') : 'sem data');
+  const per = (v: string) => { const f = faixa(v); return f.de ? `${dt(f.de)} a ${dt(f.ate)}` : 'sem data'; };
+  for (const i of dados) {
+    const o = por02.get(i.cv[C.id02]);
+    if (!o) continue;
+    const cv: Record<string, unknown> = {}, det: string[] = [];
+    const v = faixa(o[PLAN.vig]);
+    if (v.de && v.ate && o[PLAN.vig] !== i.cv[C.vig]) { cv[C.vig] = { from: v.de, to: v.ate }; det.push(`vigência de ${per(i.cv[C.vig])} para ${per(o[PLAN.vig])}`); }
+    if (o[PLAN.ultimo] && o[PLAN.ultimo] !== i.cv[C.ultimo]) { cv[C.ultimo] = { date: o[PLAN.ultimo] }; det.push(`último produto de ${dt(i.cv[C.ultimo])} para ${dt(o[PLAN.ultimo])}`); }
+    if (det.length) mudancas.push({ id: i.id, nome: i.nome, cv, detalhe: det.join('; ') });
+  }
+  if (!simular) {
+    for (let k = 0; k < mudancas.length; k += 10) {
+      const lote = mudancas.slice(k, k + 10);
+      const vars: Record<string, unknown> = { b: BOARD };
+      lote.forEach((m, n) => { vars[`v${n}`] = JSON.stringify(m.cv); });
+      await gqlApp(
+        `mutation ($b: ID!, ${lote.map((_, n) => `$v${n}: JSON!`).join(', ')}) { ${lote.map((m, n) => `m${n}: change_multiple_column_values(board_id: $b, item_id: ${m.id}, column_values: $v${n}) { id }`).join(' ')} }`,
+        vars,
+      );
+      for (const m of lote) await registrar(ROTINA, 'Datas atualizadas pelo 02.01', m, m.detalhe);
+    }
+  }
+  return mudancas.map((m) => `${m.nome}: ${m.detalhe}`);
+}
+
 export const carregar = createServerFn({ method: 'POST' }).handler(async () => {
   const e = await eu();
-  if (e.coplan) await sincronizarNovos().catch((x) => console.error('[sincronizar]', x));
+  if (e.coplan) {
+    await sincronizarNovos().catch((x) => console.error('[sincronizar]', x));
+    // Com muitas mudanças, a tela abre depois de 15 s e o restante termina em segundo plano.
+    const datas = sincronizarDatas().catch((x) => { console.error('[datas]', x); });
+    await Promise.race([datas, new Promise((r) => setTimeout(r, 15_000))]);
+  }
   const itens = await todos();
   return { eu: e, itens: e.coplan ? itens : itens.filter((i) => ehDoGerente(i, e)) };
 });
@@ -307,7 +366,8 @@ const ROTINA: Eu = { id: '0', nome: 'Rotina diária', email: '', coplan: true };
 const hojeBR = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 const somaDias = (d: string, n: number) => new Date(Date.parse(d) + n * 86400_000).toISOString().slice(0, 10);
 const diasEntre = (de: string, ate: string) => Math.round((Date.parse(ate) - Date.parse(de)) / 86400_000);
-const fimDe = (i: Item) => i.ultimoOk || i.ultimo;
+// Depois de aplicada no 02.01, a correção do gerente deixa de valer sobre mudanças posteriores de lá.
+const fimDe = (i: Item) => (i.status === 'Atualizado no 02.01' ? i.ultimo || i.ultimoOk : i.ultimoOk || i.ultimo);
 
 const RITO = { mapear: 'Mapear equipe (90 dias)', mapeada: 'Equipe mapeada', acompanhar: 'Acompanhar (60 dias)' } as const;
 
@@ -346,6 +406,7 @@ export async function rotinaDiaria(arg?: string) {
   const simular = arg === 'simular';
   const hoje = hojeBR();
   const incluidos = await sincronizarNovos(simular).catch((x) => { console.error('[sincronizar]', x); return [] as string[]; });
+  const datas = await sincronizarDatas(simular).catch((x) => { console.error('[datas]', x); return [] as string[]; });
   const itens = await todos();
   const col = (await mongo()).collection<{ _id: string; em: string }>('alertas_coplan');
 
@@ -414,7 +475,7 @@ export async function rotinaDiaria(arg?: string) {
   const sgi = await lembreteSGI(hoje, simular);
 
   return {
-    hoje, simular, incluidos,
+    hoje, simular, incluidos, datas,
     pedidos120: a120.map((i) => i.nome), pedido,
     alerta90: marcos['90'].map((i) => i.nome), alerta60: marcos['60'].map((i) => i.nome), rito,
     lembretes: { gerentes: porGerente.size, projetos: pend.length },
