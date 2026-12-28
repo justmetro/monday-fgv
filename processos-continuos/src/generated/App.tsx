@@ -248,7 +248,16 @@ export default function App() {
     if (!window.confirm(`Criar ${novos} atividade(s) de ${nomeMes(mes)} no Mapa de Atividades?`)) return;
     setGerando(true); setErro(''); setAviso('');
     try {
-      const r = (await GerarMes({ data: { mes } })) as Exec;
+      const r = { criados: [] as Exec['criados'], pulados: [] as Exec['pulados'] };
+      // cada chamada gera por uns 25 s e devolve incompleto até o mês terminar
+      for (let n = 0; ; n++) {
+        const parte = (await GerarMes({ data: { mes } })) as Exec & { incompleto?: boolean };
+        r.criados.push(...parte.criados);
+        r.pulados = parte.pulados;
+        if (!parte.incompleto) break;
+        if (n >= 40) throw new Error('A geração não terminou. Clique em "Gerar mês agora" para continuar de onde parou.');
+        setAviso(`Gerando… ${r.criados.length} atividade(s) pronta(s). Mantenha a aba aberta.`);
+      }
       setAviso(`${r.criados.length} atividade(s) criada(s)${r.pulados.length ? `, ${r.pulados.length} já existia(m)` : ''}.`);
       await carregar(mes);
     } catch (e) { setErro((e as Error).message); }

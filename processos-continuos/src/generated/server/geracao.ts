@@ -153,24 +153,54 @@ export async function planejar(mes: string, modelos?: Modelo[]): Promise<{ mes: 
 }
 
 // ---------- gravação ----------
-export interface Resultado { mes: string; criados: { nome: string; id: string }[]; pulados: { nome: string; motivo: string }[] }
+export interface Resultado { mes: string; criados: { nome: string; id: string }[]; pulados: { nome: string; motivo: string }[]; incompleto?: boolean }
+/** Andamento de cada atividade gerada, para retomar de onde parou se a geração for interrompida. */
+interface Andamento { _id: string; pai: string; completo: boolean; em: number }
 
-export async function gerar(mes: string, origem: string): Promise<Resultado> {
+async function nomesSubitens(pai: string): Promise<string[]> {
+  const d = await gql<any>(`query ($i: [ID!]) { items(ids: $i) { subitems { name } } }`, { i: [pai] });
+  return (d?.items?.[0]?.subitems ?? []).map((x: any) => String(x.name));
+}
+
+/** Com limiteMs, para antes do corte de cerca de 1 minuto por requisição e devolve incompleto: true; a tela chama de novo até terminar. */
+export async function gerar(mes: string, origem: string, limiteMs = Infinity): Promise<Resultado> {
+  const fim = Date.now() + limiteMs;
   const modelos = await lerModelos();
   const { planos } = await planejar(mes, modelos);
+  const andamento = (await mongo()).collection<Andamento>('geracoes');
   const res: Resultado = { mes, criados: [], pulados: [] };
-  for (const plano of planos) {
-    if (plano.existente) { res.pulados.push({ nome: plano.nome, motivo: 'já existe' }); continue; }
+  fora: for (const plano of planos) {
+    const chave = `${mes}:${plano.modeloId}`;
+    let pai: string;
+    let feitos: string[] = [];
+    if (plano.existente) {
+      const reg = await andamento.findOne({ _id: chave });
+      const nosso = reg?.pai === plano.existente.id;
+      if (!nosso || reg!.completo) {
+        // o que terminou há pouco é desta mesma geração, não conta como "já existia"
+        if (!nosso || Date.now() - reg!.em > 5 * 60_000) res.pulados.push({ nome: plano.nome, motivo: 'já existe' });
+        continue;
+      }
+      pai = plano.existente.id;
+      feitos = await nomesSubitens(pai);
+    } else {
+      if (Date.now() >= fim) { res.incompleto = true; break; }
+      const mod = modelos.find((x) => x.id === plano.modeloId)!;
+      const valores: Record<string, unknown> = { ...mod.valores, [COL_STATUS_PAI]: { label: 'A iniciar' } };
+      if (plano.de && plano.ate) valores[COL_CRONO_PAI] = { from: plano.de, to: plano.ate };
+      const c = await gql<any>(
+        `mutation ($b: ID!, $g: String!, $n: String!, $v: JSON!) { create_item(board_id: $b, group_id: $g, item_name: $n, column_values: $v) { id } }`,
+        { b: BOARD, g: GRUPO_DESTINO, n: plano.nome, v: JSON.stringify(valores) },
+      );
+      pai = String(c.create_item.id);
+      await andamento.replaceOne({ _id: chave }, { pai, completo: false, em: Date.now() }, { upsert: true });
+    }
     const mod = modelos.find((x) => x.id === plano.modeloId)!;
-    const valores: Record<string, unknown> = { ...mod.valores, [COL_STATUS_PAI]: { label: 'A iniciar' } };
-    if (plano.de && plano.ate) valores[COL_CRONO_PAI] = { from: plano.de, to: plano.ate };
-    const c = await gql<any>(
-      `mutation ($b: ID!, $g: String!, $n: String!, $v: JSON!) { create_item(board_id: $b, group_id: $g, item_name: $n, column_values: $v) { id } }`,
-      { b: BOARD, g: GRUPO_DESTINO, n: plano.nome, v: JSON.stringify(valores) },
-    );
-    const pai = String(c.create_item.id);
     for (let i = 0; i < mod.subitens.length; i++) {
       const s = mod.subitens[i], sp = plano.subitens[i];
+      const ja = feitos.indexOf(sp.nome);
+      if (ja >= 0) { feitos.splice(ja, 1); continue; }
+      if (Date.now() >= fim) { res.incompleto = true; break fora; }
       const sv: Record<string, unknown> = { [SUB_STATUS]: { label: 'A iniciar' } };
       if (s.pessoa) sv[SUB_PESSOA] = s.pessoa;
       if (s.dimensao) sv[SUB_DIMENSAO] = s.dimensao;
@@ -180,9 +210,12 @@ export async function gerar(mes: string, origem: string): Promise<Resultado> {
         { p: pai, n: sp.nome, v: JSON.stringify(sv) },
       );
     }
+    await andamento.updateOne({ _id: chave }, { $set: { completo: true, em: Date.now() } });
     res.criados.push({ nome: plano.nome, id: pai });
   }
-  await (await mongo()).collection('execucoes').insertOne({ em: new Date().toISOString(), origem, ...res } as any).catch(() => null);
+  if (res.criados.length || !res.incompleto) {
+    await (await mongo()).collection('execucoes').insertOne({ em: new Date().toISOString(), origem, ...res } as any).catch(() => null);
+  }
   return res;
 }
 

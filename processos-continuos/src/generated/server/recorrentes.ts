@@ -11,6 +11,6 @@ export const Previa = createServerFn({ method: 'POST' })
 
 export const GerarMes = createServerFn({ method: 'POST' })
   .validator((v: unknown) => Mes.parse(v))
-  .handler(async ({ data }) => gerar(data.mes, `manual (usuário ${currentCtx()?.userId ?? '?'})`));
+  .handler(async ({ data }) => gerar(data.mes, `manual (usuário ${currentCtx()?.userId ?? '?'})`, 25_000));
 
 export const Historico = createServerFn({ method: 'POST' }).handler(async () => ultimasExecucoes());
