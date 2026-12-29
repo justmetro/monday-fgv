@@ -134,3 +134,4 @@ Ajustes de 08/12/2026 (v5):
 - Comunicação: a rotina semanal era descartada quando outra rotina estava rodando. Agora espera a vez (queueJob em server/jobs.ts) e recupera as semanas sem cálculo das 12 anteriores (consolidateMissing). O seletor mostra as semanas sem cálculo, com o botão Calcular semana.
 - Filtro de várias semanas na Evolução semanal do engajamento (com o acumulado), no Engajamento semana a semana do Painel do Gerente e nos Afastamentos registrados.
 - Painel do Gerente: engajamento primeiro, depois a tabela Comunicação por projeto e os gráficos de comunicação. Engajamento semana a semana ficava vazio para a gestão sem gerente escolhido, porque comparava o gerente com o nome de quem abria; agora mostra todos os projetos. A comparação de nomes aceita nome abreviado (sameManager).
+- Publicação: workflow publicar-dashboard-engajamento (GitHub Actions, segredo MONDAY_TOKEN) publica na versão live 21327813 a cada push nesta pasta.
