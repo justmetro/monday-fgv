@@ -54,6 +54,14 @@ export function projectWeekResolver(data: ProjectStatusData | null, apusRows: Ap
 
 export const sameName = (a: string, b: string) => normText(a).replace(/\s+/g, ' ').trim() === normText(b).replace(/\s+/g, ' ').trim();
 
+/** Mesmo gerente mesmo com nome abreviado num dos quadros ("Rafaela Rodrigues" e "Rafaela Caruline Rodrigues"). */
+export const sameManager = (a: string, b: string) => {
+  if (sameName(a, b)) return true;
+  const ta = normText(a).split(/\s+/).filter(Boolean), tb = normText(b).split(/\s+/).filter(Boolean);
+  const [short, long] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
+  return short.length >= 2 && short[0] === long[0] && short.every((t) => long.includes(t));
+};
+
 export const ACTIVE_STATUS_LIST = ['Em planejamento', 'Em execução', 'Em encerramento'];
 
 /** Coluna Status da Execução do quadro Relatórios dos projetos, usada como filtro (padrão dos gráficos). */

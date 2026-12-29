@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FileUp, Palmtree, Search } from 'lucide-react';
 import type { AbsenceDoc } from '@generated/models';
 import type { WeekSummary } from '@generated/lib/engagementMetrics';
@@ -8,6 +8,9 @@ import { normText } from '@generated/lib/weekdays';
 import { toISODate } from '@generated/lib/dates';
 import { addDaysIso } from '@generated/lib/weekPeriod';
 import { AbsenceItem } from '../AbsenceItem';
+import { MultiCheckSelect } from '../MultiCheckSelect';
+import { chronological, weekSeqOf } from '@generated/lib/weeklySeries';
+import { weekTitle } from '@generated/lib/weekSeq';
 import { AbsenceImportModal } from './AbsenceImportModal';
 
 interface Props {
@@ -32,7 +35,20 @@ export function AbsenceListCard({ weeks, absences, canManage, onChanged, emails,
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  const [onlyRange, setOnlyRange] = useState(true); // segue a semana/período do filtro da aba
+  // Semanas marcadas (null = segue a semana ou o período do filtro da aba)
+  const [picked, setPicked] = useState<string[] | null>(null);
+  useEffect(() => setPicked(null), [range?.label]);
+  const weekOptions = useMemo(() => chronological(weeks).reverse().map((w) => {
+    const seq = weekSeqOf(w), from = toISODate(w.windowStart), to = toISODate(w.windowEnd);
+    const br = (iso: string) => iso.split('-').reverse().join('/');
+    return { value: w.weekKey, label: Number.isFinite(seq) ? weekTitle(seq) : w.label, subtitle: `${br(from)} a ${br(to)}`, from, to };
+  }), [weeks]);
+  const selectedWeeks = useMemo(() => {
+    if (picked) return picked;
+    if (!range) return weekOptions.map((o) => o.value);
+    const from = toISODate(range.start), to = toISODate(range.end);
+    return weekOptions.filter((o) => o.to >= from && o.to <= to).map((o) => o.value);
+  }, [picked, range, weekOptions]);
 
   const clientClaim = session?.email
     ? { email: session.email, id: session.id, name: session.name, isAdmin: session.isAdmin }
@@ -59,10 +75,10 @@ export function AbsenceListCard({ weeks, absences, canManage, onChanged, emails,
       .filter((a) => tipo === 'all' || a.tipo === tipo)
       .filter((a) => {
         // Afastamento que cruza a semana/período do filtro: começa até o fim dele e volta depois do início
-        if (!range || !onlyRange) return true;
-        const from = toISODate(range.start), to = toISODate(range.end);
+        if (picked ? picked.length === weekOptions.length : !range) return true; // todas as semanas
         const lastOut = a.volta ? addDaysIso(a.volta, -1) : '9999-12-31';
-        return a.inicio <= to && lastOut >= from;
+        const spans = picked ? weekOptions.filter((o) => picked.includes(o.value)) : [{ from: toISODate(range!.start), to: toISODate(range!.end) }];
+        return spans.some((o) => a.inicio <= o.to && lastOut >= o.from);
       })
       .filter((a) => {
         if (!q) return true;
@@ -70,7 +86,7 @@ export function AbsenceListCard({ weeks, absences, canManage, onChanged, emails,
         return normText(`${nameByEmail.get(email) ?? ''} ${email}`).includes(q);
       })
       .sort((a, b) => b.inicio.localeCompare(a.inicio));
-  }, [absences, tipo, search, nameByEmail, emails, range, onlyRange]);
+  }, [absences, tipo, search, nameByEmail, emails, range, picked, weekOptions]);
 
   const run = async (fn: () => Promise<unknown>, ok: string, fail: string): Promise<boolean> => {
     setBusy(true);
@@ -111,11 +127,8 @@ export function AbsenceListCard({ weeks, absences, canManage, onChanged, emails,
               className="h-9 w-48 rounded border border-input bg-background pl-8 pr-2 text-xs" />
           </div>
           {range && (
-            <select aria-label="Filtrar por semana" value={onlyRange ? 'range' : 'all'} onChange={(e) => { setOnlyRange(e.target.value === 'range'); setVisible(PAGE); }}
-              className="h-9 rounded border border-input bg-background px-2 text-xs">
-              <option value="range">{range.label}</option>
-              <option value="all">Todas as semanas</option>
-            </select>
+            <MultiCheckSelect options={weekOptions} selected={selectedWeeks} onChange={(v) => { setPicked(v); setVisible(PAGE); }}
+              noun={['semana', 'semanas']} buttonClassName="h-9 min-w-[150px]" />
           )}
           <select aria-label="Filtrar por tipo" value={tipo} onChange={(e) => { setTipo(e.target.value as typeof tipo); setVisible(PAGE); }}
             className="h-9 rounded border border-input bg-background px-2 text-xs">

@@ -74,6 +74,15 @@ export function splitTeams(raw: string | null | undefined, _known?: Set<string>)
   return results;
 }
 
+/** Equipe (nome normalizado) -> [semana (seq), nome do projeto], da mais recente para a mais antiga. */
+export type TeamWeeks = Record<string, [number, string][]>;
+
+/** Projeto da equipe na semana: a linha da própria semana ou, sem ela, a última linha anterior. */
+export function teamProjectAt(teamWeeks: TeamWeeks | undefined, teamName: string, seq: number): string | null {
+  if (!teamWeeks || !Number.isFinite(seq)) return null;
+  return teamWeeks[normalizeName(teamName)]?.find(([w]) => w <= seq)?.[1] ?? null;
+}
+
 /**
  * Liga uma equipe a um projeto ativo:
  * 1. Uma equipe só pode ser projeto se tiver algo entre colchetes. Sem colchetes, nunca é projeto (não casa e não é erro).

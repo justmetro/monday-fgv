@@ -31,9 +31,10 @@ import { CollapsibleCard } from './charts/CollapsibleCard';
 import { ApusSection } from './ApusSection';
 import { useApus } from '@generated/hooks/useApus';
 import type { ApusRow } from '../../../server/apus';
+import { MultiCheckSelect } from './MultiCheckSelect';
 import { chronological, projectCode, rangeOf, weekNumbersOf, weeksText, withRunningAverage, weekSeqOf } from '@generated/lib/weeklySeries';
 import { useProjectStatus } from '@generated/hooks/useProjectStatus';
-import { DEFAULT_STATUS_FILTER, passesStatus, projectWeekResolver, sameName } from '@generated/lib/projectWeekStatus';
+import { DEFAULT_STATUS_FILTER, passesStatus, projectWeekResolver, sameManager } from '@generated/lib/projectWeekStatus';
 import { weekTitle } from '@generated/lib/weekSeq';
 import { toISODate } from '@generated/lib/dates';
 import { AbsenceListCard } from './dashboard/AbsenceListCard';
@@ -183,6 +184,8 @@ export function ManagerDashboard({
   }, [currentWeek, emptyPeriod]);
 
   const effectiveManagerName = viewAsManager || userSession.name;
+  const allManagers = canManage && !viewAsManager;
+  const [trendWeekKeys, setTrendWeekKeys] = useState<string[] | null>(null); // semanas do gráfico (null = todas)
 
   // Projetos no recorte (todos os do gerente ou o escolhido no filtro)
   const scopeProjects = useMemo(
@@ -201,21 +204,22 @@ export function ManagerDashboard({
         const info = Number.isFinite(wn) ? resolve(projectCode(name), wn, endIso, name) : null;
         const status = info?.status ?? statusNow.get(name) ?? null;
         if (!passesStatus(statuses, status, info?.exec ?? (status === 'Em execução'))) return false;
-        return !info?.managers.length || info.managers.some((m) => sameName(m, effectiveManagerName));
+        // Gestão sem gerente escolhido vê todos os projetos: não há gerente para conferir
+        return allManagers || !info?.managers.length || info.managers.some((m) => sameManager(m, effectiveManagerName));
       }));
       const ppl = w.people.filter((p) => !p.activeAbsence && p.activeProjects.some((pr) => eligible.has(pr)));
       const engaged = ppl.filter((p) => p.engaged).length;
       return { week: w, weekNumber: wn, projects: eligible.size, total: ppl.length, engaged };
     });
-  }, [weeks, scopeProjects, activeProjects, projectStatus, apus.data, effectiveManagerName, statuses]);
+  }, [weeks, scopeProjects, activeProjects, projectStatus, apus.data, effectiveManagerName, statuses, allManagers]);
   const engagementTrend = useMemo(
-    () => withRunningAverage(managerWeekly.map((m) => ({
+    () => withRunningAverage(managerWeekly.filter((m) => !trendWeekKeys || trendWeekKeys.includes(m.week.weekKey)).map((m) => ({
       key: m.week.weekKey,
       label: Number.isFinite(m.weekNumber) ? weekTitle(m.weekNumber) : m.week.groupName || m.week.label,
       range: `${formatBR(m.week.windowStart)} a ${formatBR(m.week.windowEnd)}`,
       bar: m.total ? Math.round((m.engaged / m.total) * 100) : null,
     }))),
-    [managerWeekly]
+    [managerWeekly, trendWeekKeys]
   );
   // Semanas da visão escolhida (semana do filtro ou semanas do período) e o consolidado delas
   const selectedWeekNums = useMemo(() => weekNumbersOf(currentWeek, weeks), [currentWeek, weeks]);
@@ -431,19 +435,9 @@ export function ManagerDashboard({
         </section>
       )}
 
-      <ApusSection
-        data={apus.data}
-        loading={apus.loading}
-        error={apus.error}
-        filter={apusFilter}
-        messagesByCode={lastWeekMessages}
-        showGeneral={false}
-        scopeText="dos seus projetos"
-        syncWeeks={selectedWeekNums}
-        statuses={statuses}
-      />
-
-      <CollapsibleCard title="Engajamento semana a semana" subtitle={`% das pessoas engajadas nos seus projetos em cada semana, contando só as semanas em que o projeto tinha ${statuses.join(' ou ')} com você como gerente · média acumulada na linha`}>
+      <CollapsibleCard title="Engajamento semana a semana" subtitle={`% das pessoas engajadas nos seus projetos em cada semana, contando só as semanas em que o projeto tinha ${statuses.join(' ou ')}${allManagers ? '' : ` com ${effectiveManagerName} como gerente`} · média acumulada das semanas marcadas na linha`}
+        actions={<MultiCheckSelect options={[...managerWeekly].reverse().map((m) => ({ value: m.week.weekKey, label: Number.isFinite(m.weekNumber) ? weekTitle(m.weekNumber) : m.week.label, subtitle: `${formatBR(m.week.windowStart)} a ${formatBR(m.week.windowEnd)}` }))}
+          selected={trendWeekKeys ?? managerWeekly.map((m) => m.week.weekKey)} onChange={(v) => setTrendWeekKeys(v.length === managerWeekly.length ? null : v)} noun={['semana', 'semanas']} buttonClassName="h-8 min-w-[150px]" />}>
         <WeeklyTrendChart data={engagementTrend} barName="% engajada na semana" lineName="Média acumulada" percent />
       </CollapsibleCard>
 
@@ -611,6 +605,19 @@ export function ManagerDashboard({
           </table>
         </div>
       </CollapsibleCard>
+
+      <ApusSection
+        data={apus.data}
+        loading={apus.loading}
+        error={apus.error}
+        filter={apusFilter}
+        messagesByCode={lastWeekMessages}
+        showGeneral={false}
+        tableFirst
+        scopeText="dos seus projetos"
+        syncWeeks={selectedWeekNums}
+        statuses={statuses}
+      />
 
       <AbsenceListCard weeks={weeks} absences={absences} canManage={canManage} onChanged={onAbsenceChanged}
         emails={scopeEmails} range={rangeOf(currentWeek)} scopeText="pessoas dos seus projetos" />

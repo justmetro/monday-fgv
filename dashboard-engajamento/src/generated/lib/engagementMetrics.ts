@@ -3,7 +3,8 @@ import { weekWindowOf, toISODate, formatBR, shortDate, parseDateFlexible, type T
 import { weekInPeriod, type PeriodOption } from './periods';
 import { isWeekExcludedByAbsence, getActiveAbsenceOnDate, type AbsenceInfo } from './absenceRules';
 import type { StoredProjectItem } from '@generated/models';
-import { buildKnownTeamNames, matchTeamToActiveProject, splitTeams } from './projectMatcher';
+import { buildKnownTeamNames, matchTeamToActiveProject, splitTeams, teamProjectAt, type TeamWeeks } from './projectMatcher';
+import { seqFromName } from './weekSeq';
 import { isActiveProjectStatus } from './activeProjects';
 
 // Cor padrão azul-marinho
@@ -618,7 +619,8 @@ export function buildWeeks(
   allAbsences: AbsenceInfo[] = [],
   weekGroups: WeekGroupInput[] = [],
   period: PeriodOption | null = null,
-  statusAt?: (project: StoredProjectItem, group: string, weekEndIso: string) => { status: string; exec: boolean | null } | null
+  statusAt?: (project: StoredProjectItem, group: string, weekEndIso: string) => { status: string; exec: boolean | null } | null,
+  teamWeeks?: TeamWeeks // projeto da equipe em cada semana (quadro Relatórios dos projetos); vale antes do de-para
 ): WeekSummary[] {
   // Sem período escolhido, o resultado é sempre semanal (uma visão por semana da Base).
   // Com período escolhido, o resultado é UMA visão com as semanas cujo sábado cai no período.
@@ -719,7 +721,9 @@ export function buildWeeks(
 
     const wa = weekActive(weekRef);
     rawTeams.forEach((t) => {
-      const match = matchTeamToActiveProject(t, wa.list, deParaTable);
+      const boardName = teamProjectAt(teamWeeks, t, seqFromName(weekRef.group, toISODate(weekRef.end)));
+      const boardProject = boardName ? wa.list.find((p) => p.name === boardName) : undefined;
+      const match = boardProject ? { project: boardProject } : matchTeamToActiveProject(t, wa.list, deParaTable);
       if (match.project) {
         attrs.projs.add(match.project.name);
         attrs.status.set(match.project.name, wa.status.get(match.project.name) ?? match.project.status);

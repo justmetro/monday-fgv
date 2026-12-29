@@ -20,7 +20,7 @@ export interface ApusRow {
   updates: number; // N° atualizações (acumulado)
   users: number; // Usuários totais
   weeksOnPlatform: number | null;
-  apus: number | null; // (atualizações ÷ usuários) ÷ semanas na plataforma, igual à fórmula do quadro
+  apus: number | null; // (atualizações ÷ usuários) ÷ semanas na plataforma até o sábado da semana (fixo por semana)
   status: string; // Status Real do projeto conectado (hoje)
   weekStatus: string; // Status Real gravado na própria linha da semana (fixo por semana)
   weekExec: boolean | null; // Status da Execução da linha da semana: Execução ativa (true) ou inativa (false)
@@ -95,11 +95,12 @@ async function readBoard(): Promise<ApusData> {
     const fromBoard = n(cv('formula_mm4xx5rq')?.display_value);
     // Semanas na plataforma: do início até hoje, como a fórmula do quadro
     const weeksOnPlatform = linked.startDate ? Math.max(1, Math.round((Date.now() - new Date(`${linked.startDate}T12:00:00Z`).getTime()) / (7 * 86400000))) : n(cv('lookup_mm4xdrwf')?.display_value);
-    const apus = fromBoard ?? (users && weeksOnPlatform ? updates / users / weeksOnPlatform : null);
     // GAP fixo por semana: semanas na plataforma contadas até o sábado da semana da linha (não até hoje)
     const weeksAtWeek = linked.startDate
       ? Math.max(1, Math.round((new Date(`${saturdayIso(seq)}T12:00:00Z`).getTime() - new Date(`${linked.startDate}T12:00:00Z`).getTime()) / (7 * 86400000)))
       : null;
+    // APUS fixo por semana: a fórmula do quadro divide pelas semanas até hoje e muda a cada semana que passa
+    const apus = users && weeksAtWeek ? updates / users / weeksAtWeek : fromBoard;
     const minUpdates = users > 0 && weeksAtWeek !== null ? users * weeksAtWeek : n(cv('formula_mm8tfyvy')?.display_value);
     const gap = minUpdates === null ? n(cv('formula_mm8tbse3')?.display_value) : Math.max(0, minUpdates - updates);
     const execText = (cv('color_mm9qx3ng')?.text ?? '').trim().toLowerCase();
@@ -121,14 +122,20 @@ async function readBoard(): Promise<ApusData> {
   return { rows, weeks, boardId: APUS_BOARD_ID, readAt: new Date().toISOString() };
 }
 
+/** Última cópia guardada, de qualquer idade (sem cópia, lê o quadro). */
+export async function apusCached(): Promise<ApusData> {
+  const c = await (await mongo()).collection<{ _id: string; data: ApusData }>('apus_cache').findOne({ _id: 'v8' });
+  return c?.data ?? apusData();
+}
+
 /** Lê o quadro no máximo a cada 30 minutos (ou na hora, com force). */
 export async function apusData(force = false): Promise<ApusData> {
   const col = (await mongo()).collection<{ _id: string; data: ApusData }>('apus_cache');
   if (!force) {
-    const c = await col.findOne({ _id: 'v7' });
+    const c = await col.findOne({ _id: 'v8' });
     if (c && Date.now() - new Date(c.data.readAt).getTime() < CACHE_MIN * 60000) return c.data;
   }
   const data = await readBoard();
-  await col.replaceOne({ _id: 'v7' }, { data }, { upsert: true });
+  await col.replaceOne({ _id: 'v8' }, { data }, { upsert: true });
   return data;
 }

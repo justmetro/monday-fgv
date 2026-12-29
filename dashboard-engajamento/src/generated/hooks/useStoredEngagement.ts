@@ -211,8 +211,8 @@ export function useStoredEngagement(
 
   // Visão semanal (uma por semana da Base): usada pela escolha de semana e por telas que só precisam das pessoas
   const weeks = useMemo(
-    () => buildWeeks(prepared.records, prepared.projs, 'weekly', prepared.mapping, prepared.absences, prepared.groups, null, statusAt),
-    [prepared, statusAt]
+    () => buildWeeks(prepared.records, prepared.projs, 'weekly', prepared.mapping, prepared.absences, prepared.groups, null, statusAt, snapshot?.teamWeeks),
+    [prepared, statusAt, snapshot?.teamWeeks]
   );
   // Projetos para listas e filtros: ativos hoje ou ativos em alguma semana da Base
   const activeProjects = useMemo(() => {
@@ -234,9 +234,9 @@ export function useStoredEngagement(
   const period = useMemo<PeriodView>(() => {
     if (!selectedPeriod) return { options: periodOptions, selected: null, summary: null, groups: [] };
     const summary =
-      buildWeeks(prepared.records, prepared.projs, granularity, prepared.mapping, prepared.absences, prepared.groups, selectedPeriod, statusAt)[0] ?? null;
+      buildWeeks(prepared.records, prepared.projs, granularity, prepared.mapping, prepared.absences, prepared.groups, selectedPeriod, statusAt, snapshot?.teamWeeks)[0] ?? null;
     return { options: periodOptions, selected: selectedPeriod, summary, groups: groupsInPeriod(prepared.groups, selectedPeriod) };
-  }, [prepared, granularity, periodOptions, selectedPeriod, statusAt]);
+  }, [prepared, granularity, periodOptions, selectedPeriod, statusAt, snapshot?.teamWeeks]);
 
   // Score geral por dias com check (não depende do período escolhido)
   const dailyScores = useMemo(

@@ -182,6 +182,22 @@ export async function consolidateWeek(weekStartArg?: string): Promise<{ week: st
   };
 }
 
+/** Rotina semanal: calcula a última semana completa e as que ficaram sem cálculo nas 12 anteriores. */
+export async function consolidateMissing(): Promise<Awaited<ReturnType<typeof consolidateWeek>> & { recovered: string[] }> {
+  const last = lastCompleteWeek();
+  const starts = (await (await mongo()).collection<CommWeekRow>(COMM_COLLECTION).distinct('weekStart')).sort() as string[];
+  const recovered: string[] = [];
+  if (starts.length) {
+    const have = new Set(starts);
+    const limit = addDays(last, -12 * 7);
+    for (let w = starts[0] > limit ? starts[0] : limit; w < last; w = addDays(w, 7)) {
+      if (have.has(w)) continue;
+      try { await consolidateWeek(w); recovered.push(w); } catch (e) { console.error(`[comunicação] semana ${w}`, e); }
+    }
+  }
+  return { ...(await consolidateWeek(last)), recovered };
+}
+
 async function writeToBoard(rows: CommWeekRow[], week: string, weekStart: string, weekEnd: string): Promise<{ created: number; updated: number }> {
   const title = `${week} · ${brDate(weekStart)} a ${brDate(weekEnd)}`;
   const g = await gql<{ boards: { groups: { id: string; title: string }[] }[] }>('query ($b: [ID!]) { boards(ids: $b) { groups { id title } } }', { b: [COMM_BOARD_ID] });

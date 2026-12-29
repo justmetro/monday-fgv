@@ -127,3 +127,10 @@ Ajustes de 08/12/2026 (v5):
 - Rascunho, IA e registro de criação por quadro: no quadro do Histórico a chave continua o itemId; nos outros vira `<itemId>b<quadroId>` (validadores aceitam `^q?\d+(b\d+)?$`).
 - Botões "Ir ao quadro" e "Ir à área de trabalho" logo abaixo do seletor (abrem em nova aba); saiu o link "Abrir o quadro do projeto" do rodapé.
 - Publicado em 17/12/2026 na versão live v5 (21327813) com mapps code:push.
+
+## Dashboard de Engajamento: ajustes de 29/12/2026 (conferência com o relatório da semana 42)
+- Equipe -> projeto por semana (server/teamWeeks.server.ts, teamProjectAt em lib/projectMatcher.ts): vale primeiro a linha da equipe no grupo Equipes - Por Semana do quadro Relatórios dos projetos (a da semana ou a última anterior) e depois o de-para. [MT] Sistema Estruturado de Ensino estava no de-para como 2026/056 (o relatório usa 2021/018) e [RN] BNCC Formação não estava na carga inicial do de-para; os dois ficavam fora da semana 42.
+- APUS fixo por semana: divide pelas semanas na plataforma até o sábado da semana, como o GAP. Antes vinha da fórmula do quadro, que conta até hoje. Cache do APUS no documento v8.
+- Comunicação: a rotina semanal era descartada quando outra rotina estava rodando. Agora espera a vez (queueJob em server/jobs.ts) e recupera as semanas sem cálculo das 12 anteriores (consolidateMissing). O seletor mostra as semanas sem cálculo, com o botão Calcular semana.
+- Filtro de várias semanas na Evolução semanal do engajamento (com o acumulado), no Engajamento semana a semana do Painel do Gerente e nos Afastamentos registrados.
+- Painel do Gerente: engajamento primeiro, depois a tabela Comunicação por projeto e os gráficos de comunicação. Engajamento semana a semana ficava vazio para a gestão sem gerente escolhido, porque comparava o gerente com o nome de quem abria; agora mostra todos os projetos. A comparação de nomes aceita nome abreviado (sameManager).

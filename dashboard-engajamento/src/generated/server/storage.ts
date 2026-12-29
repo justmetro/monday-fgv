@@ -23,6 +23,8 @@ import {
   NOT_A_PROJECT_FLAG,
   buildKnownTeamNames,
   matchTeamToActiveProject,
+  teamProjectAt,
+  type TeamWeeks,
   normalizeName,
   splitTeams,
 } from '@generated/lib/projectMatcher';
@@ -39,6 +41,8 @@ import {
   type UserSessionInfo,
 } from './session.server';
 import { loadTeamMappingRows, rowsToTable, type TeamMappingRowView } from './teamMapping.server';
+import { loadTeamWeeks } from './teamWeeks.server';
+import { seqFromName } from '@generated/lib/weekSeq';
 import { dbReadWithRetry } from './vibeDbRetry.server';
 import { loadBaseRows, saveBaseRows, upsertInto } from './base.server';
 import { loadPendingPeriodKeys, mirrorBoardWeeksIntoBase } from './weekPeriod.server';
@@ -61,6 +65,7 @@ export interface EngagementSnapshotView {
   rows: StoredEngagementRow[];
   projects: StoredProjectItem[];
   deParaTable: Record<string, string>;
+  teamWeeks?: TeamWeeks; // Projeto de cada equipe em cada semana (quadro Relatórios dos projetos)
   deParaRows: TeamMappingRowView[]; // Vazio para quem não tem acesso de gestão
   importReport: ImportReport | null;
   absences: (AbsenceDoc & { id: string })[];
@@ -203,6 +208,7 @@ export const getStoredSnapshot = createServerFn({ method: 'GET' })
 
       const mappingRows = await dbReadWithRetry('de-para', () => loadTeamMappingRows());
       const fullTable = rowsToTable(mappingRows);
+      const teamWeeks = await loadTeamWeeks(allProjects);
 
       // Carrega todos os afastamentos
       const absenceDocs = await dbReadWithRetry('afastamentos', () =>
@@ -228,6 +234,7 @@ export const getStoredSnapshot = createServerFn({ method: 'GET' })
           rows: allRows,
           projects: allProjects,
           deParaTable: fullTable,
+          teamWeeks,
           deParaRows: mappingRows,
           importReport: meta.importReport ?? null,
           absences: allAbsences,
@@ -258,7 +265,10 @@ export const getStoredSnapshot = createServerFn({ method: 'GET' })
 
       allRows.forEach((r) => {
         const isSelf = userEmailNorm && normalizeEmail(r.email) === userEmailNorm;
+        const seq = seqFromName(r.group, r.weekEnd ?? null);
         const kept = splitTeams(r.team, known).filter((t) => {
+          const boardName = teamProjectAt(teamWeeks, t, seq);
+          if (boardName && managedNames.has(boardName)) return true;
           const m = matchTeamToActiveProject(t, allProjects, fullTable);
           return m.project !== null && managedNames.has(m.project.name);
         });
@@ -291,6 +301,9 @@ export const getStoredSnapshot = createServerFn({ method: 'GET' })
         rows,
         projects: managed,
         deParaTable: table,
+        teamWeeks: Object.fromEntries(
+          Object.entries(teamWeeks).filter(([, l]) => l.some(([, n]) => managedNames.has(n)))
+        ),
         deParaRows: [],
         importReport: null,
         absences: managerAbsences,
@@ -322,6 +335,7 @@ async function absenceContext(session: UserSessionInfo, targetEmail: string, vie
   const projects = filterActiveProjects(projectsDoc?.data?.projects);
   const table = rowsToTable(mappingRows);
   const known = buildKnownTeamNames(projects, table);
+  const teamWeeks = await loadTeamWeeks(projects);
   const personRows = rows
     .filter((r) => normalizeEmail(r.email) === targetEmail && isActivatedStatus(r.userStatus))
     .sort((a, b) => (b.refDate ?? '').localeCompare(a.refDate ?? ''));
@@ -331,6 +345,8 @@ async function absenceContext(session: UserSessionInfo, targetEmail: string, vie
     splitTeams(r.team, known).forEach((t) => {
       const m = matchTeamToActiveProject(t, projects, table);
       m.project?.managers.forEach((x) => managerNames.add(normalizeName(x)));
+      const boardName = teamProjectAt(teamWeeks, t, seqFromName(r.group, r.weekEnd ?? null));
+      projects.find((p) => p.name === boardName)?.managers.forEach((x) => managerNames.add(normalizeName(x)));
     })
   );
   let effective = normalizeName(session.name);

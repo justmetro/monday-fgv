@@ -15,7 +15,7 @@ import { ApusSection } from './ApusSection';
 import { StatusPicker } from './StatusPicker';
 import { MultiCheckSelect } from './MultiCheckSelect';
 import { DEFAULT_STATUS_FILTER, apusRowPasses, projectWeekResolver } from '@generated/lib/projectWeekStatus';
-import { seqFromIso, seqFromName, weekTitle } from '@generated/lib/weekSeq';
+import { saturdayIso, seqFromIso, sundayIso, weekTitle } from '@generated/lib/weekSeq';
 import { weekSeqOf } from '@generated/lib/weeklySeries';
 import { useProjectStatus } from '@generated/hooks/useProjectStatus';
 import { useApus } from '@generated/hooks/useApus';
@@ -48,7 +48,17 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
   useEffect(() => { if (!weekStart && view?.weeks[0]) setWeekStart(view.weeks[0].weekStart); }, [view, weekStart]);
   useEffect(() => () => { if (poll.current) clearInterval(poll.current); }, []);
 
-  const selWeek = view?.weeks.find((w) => w.weekStart === weekStart) ?? null;
+  // Todas as semanas entre a primeira calculada e a última completa: as sem cálculo aparecem marcadas e podem ser calculadas
+  const weekList = useMemo(() => {
+    if (!view?.weeks.length) return [];
+    const have = new Set(view.weeks.map((w) => w.weekStart));
+    const first = seqFromIso(view.weeks[view.weeks.length - 1].weekStart);
+    const last = Math.max(seqFromIso(view.weeks[0].weekStart), seqFromIso(view.nextWeekStart));
+    const out: { weekStart: string; weekEnd: string; missing: boolean }[] = [];
+    for (let s = last; s >= first; s--) out.push({ weekStart: sundayIso(s), weekEnd: saturdayIso(s), missing: !have.has(sundayIso(s)) });
+    return out;
+  }, [view]);
+  const selWeek = weekList.find((w) => w.weekStart === weekStart) ?? null;
   const prevWeek = useMemo(() => {
     const i = view?.weeks.findIndex((w) => w.weekStart === weekStart) ?? -1;
     return i >= 0 ? view?.weeks[i + 1] ?? null : null;
@@ -76,11 +86,11 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
 
   // Engajamento da mesma semana, por código do projeto
   const engByCode = useMemo(() => {
-    const w = weeks.find((x) => weekSeqOf(x) === selSeq || seqFromName(x.groupName) === seqFromName(selWeek?.week ?? ''));
+    const w = weeks.find((x) => weekSeqOf(x) === selSeq);
     const m = new Map<string, { people: number; rate: number | null }>();
     w?.projects.forEach((p) => { const c = projectCode(p.name); if (c) m.set(c, { people: p.totalPeople, rate: p.averageScore }); });
     return { found: Boolean(w), map: m };
-  }, [weeks, selWeek]);
+  }, [weeks, selSeq]);
 
   // Projetos ativos (pelo código SGI) e dados do quadro Relatórios dos projetos da mesma semana
   const activeCodes = useMemo(() => new Set(activeProjects.map((p) => projectCode(p.name)).filter(Boolean)), [activeProjects]);
@@ -159,7 +169,7 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
             value={weekStart ?? ''}
             onChange={setWeekStart}
             showAllOption={false}
-            options={(view?.weeks ?? []).map((w) => ({ value: w.weekStart, label: weekTitle(seqFromIso(w.weekStart)), subtitle: `${brFromIso(w.weekStart)} a ${brFromIso(w.weekEnd)}` }))}
+            options={weekList.map((w) => ({ value: w.weekStart, label: weekTitle(seqFromIso(w.weekStart)), subtitle: `${brFromIso(w.weekStart)} a ${brFromIso(w.weekEnd)}${w.missing ? ' · sem cálculo' : ''}` }))}
             placeholder="Escolha a semana"
             buttonClassName="h-9 min-w-[220px]"
           />
@@ -170,13 +180,14 @@ export function CommunicationTab({ session, weeks, activeProjects }: Props) {
             <button type="button" onClick={() => void run()} disabled={busy}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs text-foreground hover:bg-muted disabled:opacity-50">
               <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
-              {busy ? 'Calculando...' : weekStart ? 'Recalcular semana' : `Calcular semana de ${brFromIso(view?.nextWeekStart ?? '')}`}
+              {busy ? 'Calculando...' : selWeek?.missing ? 'Calcular semana' : weekStart ? 'Recalcular semana' : `Calcular semana de ${brFromIso(view?.nextWeekStart ?? '')}`}
             </button>
           )}
         </div>
       </div>
 
       {msg && <p className={`rounded-lg px-3 py-2 text-xs ${msg.kind === 'err' ? 'bg-destructive/10 text-destructive' : 'bg-muted text-foreground'}`}>{msg.text}</p>}
+      {selWeek?.missing && <p className="rounded-lg bg-muted px-3 py-2 text-xs text-foreground">Os updates e respostas desta semana ainda não foram calculados.{session.canManage ? ' Use Calcular semana ou espere a rotina de segunda-feira, que recupera as semanas em falta.' : ''}</p>}
       {error && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</p>}
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

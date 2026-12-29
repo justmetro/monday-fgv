@@ -17,6 +17,7 @@ import { WeeklyTrendChart } from './charts/WeeklyTrendChart';
 import { CollapsibleCard } from './charts/CollapsibleCard';
 import { StatusBarChart } from './charts/StatusCharts';
 import { ManagerEngagementChart } from './charts/ManagerEngagementChart';
+import { MultiCheckSelect } from './MultiCheckSelect';
 import { SharedViewBar } from './dashboard/SharedViewBar';
 import { StatusPicker } from './StatusPicker';
 import { DEFAULT_STATUS_FILTER } from '@generated/lib/projectWeekStatus';
@@ -25,7 +26,7 @@ import type { StatusKey } from './charts/StatusCharts';
 import type { SharedViewInput, SharedViewState } from '@generated/hooks/useSharedView';
 import type { ApusData } from '../../../server/apus';
 import { projectCode } from '@generated/lib/weeklySeries';
-import { engagementSeries, rangeOf, weekNumbersOf, weekSeqOf } from '@generated/lib/weeklySeries';
+import { chronological, engagementSeries, rangeOf, weekNumbersOf, weekSeqOf } from '@generated/lib/weeklySeries';
 import { weekTitle } from '@generated/lib/weekSeq';
 
 interface Props {
@@ -195,7 +196,19 @@ export function EngagementDashboard({
     (p: PersonWeek) => (project === 'all' ? p.activeProjects.length > 0 : p.activeProjects.includes(project)) && (dept === 'all' || p.departments.includes(dept)) && (manager === 'all' || p.managers.includes(manager)),
     [project, dept, manager]
   );
-  const trendSeries = useMemo(() => engagementSeries(trendWeeks, trendFilter), [trendWeeks, trendFilter]);
+  const [trendWeekKeys, setTrendWeekKeys] = useState<string[] | null>(null); // semanas do gráfico (null = todas)
+  const trendWeekOptions = useMemo(() => chronological(weeks).reverse().map((w) => {
+    const seq = weekSeqOf(w);
+    return { value: w.weekKey, label: Number.isFinite(seq) ? weekTitle(seq) : w.label, subtitle: `${formatBR(w.windowStart)} a ${formatBR(w.windowEnd)}` };
+  }), [weeks]);
+  const trendPicked = useMemo(() => (trendWeekKeys ? trendWeeks.filter((w) => trendWeekKeys.includes(w.weekKey)) : trendWeeks), [trendWeeks, trendWeekKeys]);
+  const trendSeries = useMemo(() => engagementSeries(trendPicked, trendFilter), [trendPicked, trendFilter]);
+  // Acumulado das semanas marcadas: pessoas-semana engajadas sobre o total, sem afastados
+  const trendTotal = useMemo(() => {
+    const ppl = chronological(trendPicked).flatMap((w) => w.people.filter((p) => trendFilter(p) && !p.activeAbsence));
+    const engaged = ppl.filter((p) => p.engaged).length;
+    return { total: ppl.length, engaged, rate: ppl.length ? Math.round((engaged / ppl.length) * 100) : null };
+  }, [trendPicked, trendFilter]);
   const trendDetail = useMemo(() => {
     if (!trendKey) return null;
     const point = trendSeries.find((t) => t.key === trendKey);
@@ -274,7 +287,16 @@ export function EngagementDashboard({
       {!weekly && <PeriodInfoLine period={period.selected} weeksCount={weeksCount} />}
 
       <CollapsibleCard title="Evolução semanal do engajamento" subtitle={`% da equipe engajada em cada semana e média acumulada · projetos com ${trendStatuses.join(' ou ')} na semana · clique numa barra para ver os detalhes`}
-        actions={<StatusPicker selected={trendStatuses} onChange={setTrendStatuses} />}>
+        actions={<span className="flex flex-wrap gap-2">
+          <StatusPicker selected={trendStatuses} onChange={setTrendStatuses} />
+          <MultiCheckSelect options={trendWeekOptions} selected={trendWeekKeys ?? trendWeekOptions.map((o) => o.value)}
+            onChange={(v) => setTrendWeekKeys(v.length === trendWeekOptions.length ? null : v)} noun={['semana', 'semanas']} buttonClassName="h-8 min-w-[150px]" />
+        </span>}>
+        {trendTotal.rate !== null && (
+          <p className="mb-2 text-xs text-muted-foreground">
+            Acumulado de {trendSeries.length} {trendSeries.length === 1 ? 'semana' : 'semanas'}: <strong className="text-foreground">{trendTotal.rate}%</strong> ({trendTotal.engaged} de {trendTotal.total} pessoas-semana engajadas)
+          </p>
+        )}
         <WeeklyTrendChart
           data={trendSeries}
           barName="% engajada na semana"

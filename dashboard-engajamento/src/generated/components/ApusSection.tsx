@@ -21,6 +21,7 @@ interface Props {
   filter?: (r: ApusRow) => boolean; // recorte (ex.: projetos do gerente)
   messagesByCode?: Map<string, number>; // mensagens da semana na Comunicação, por código do projeto
   showTable?: boolean;
+  tableFirst?: boolean; // tabela por projeto antes dos gráficos
   scopeText?: string; // ex.: "dos seus projetos"
   projectPicker?: boolean; // caixa de seleção de projetos
   showGeneral?: boolean; // gráfico "Comunicação geral semana a semana"
@@ -75,7 +76,7 @@ function useWeekPick(data: ApusData | null, syncWeeks?: number[]) {
 }
 
 /** Gráficos de atualizações dos projetos, com os mesmos cálculos do quadro Relatórios dos projetos. */
-export function ApusSection({ data, loading, error, onReload, filter, messagesByCode, showTable = true, scopeText = 'dos projetos', projectPicker = false, showGeneral = true, syncWeeks, statuses = DEFAULT_STATUS_FILTER }: Props) {
+export function ApusSection({ data, loading, error, onReload, filter, messagesByCode, showTable = true, tableFirst = false, scopeText = 'dos projetos', projectPicker = false, showGeneral = true, syncWeeks, statuses = DEFAULT_STATUS_FILTER }: Props) {
   const apusPick = useWeekPick(data, syncWeeks);
   const { session } = useUserSession();
   const statusData = useProjectStatus(session ?? null);
@@ -117,7 +118,7 @@ export function ApusSection({ data, loading, error, onReload, filter, messagesBy
     }));
   }, [scoped, data]);
 
-  const apusChart = useMemo(() => weekBars(scoped, apusPick.nums, (r) => r.apus, (r) => `${num(r.updates)} atualizações · ${r.users} usuários · ${r.weeksOnPlatform ?? '—'} semanas`), [scoped, apusPick.nums]);
+  const apusChart = useMemo(() => weekBars(scoped, apusPick.nums, (r) => r.apus, (r) => `${num(r.updates)} atualizações · ${r.users} usuários · ${r.weeksAtWeek ?? r.weeksOnPlatform ?? '—'} semanas`), [scoped, apusPick.nums]);
   // APUS semana a semana: média do APUS dos projetos marcados em cada semana
   const apusWeekly: ProjectBar[] = useMemo(() => {
     const by = new Map<number, number[]>();
@@ -161,33 +162,7 @@ export function ApusSection({ data, loading, error, onReload, filter, messagesBy
     { y: APUS_MIN, label: 'Mínimo esperado', color: 'hsl(var(--destructive))' },
   ];
 
-  return (
-    <div className="space-y-5">
-      {toolbar}
-
-      {scoped.length > 0 && scoped.every((r) => r.updates === 0) && (
-        <p className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs text-foreground">
-          {projects?.length === 1 ? projects[0] : 'Os projetos marcados'} não {projects?.length === 1 ? 'tem' : 'têm'} nenhuma atualização registrada no quadro Relatórios dos projetos em nenhuma semana{projects?.length === 1 ? ` (${scoped[0].users} usuários)` : ''}. Por isso os gráficos aparecem zerados.
-        </p>
-      )}
-
-      <CollapsibleCard
-        title="Nº de atualizações por usuário por semana (APUS)"
-        subtitle={`${apusPick.text} · (atualizações ÷ usuários) ÷ semanas na plataforma · ${belowMin} de ${weekRows.length} projetos abaixo do mínimo em ${tableLabel}`}
-        actions={apusPick.picker}
-      >
-        <ProjectBarChart data={apusChart.data} series={apusChart.series} decimals={2} refLines={refLines} />
-      </CollapsibleCard>
-
-      <CollapsibleCard title="GAP de atualizações" subtitle={`${apusPick.text} · GAP = mínimo esperado − atualizações acumuladas, com mínimo = usuários × semanas na plataforma até o sábado da semana (fica fixo por semana) · ${withGap.length} de ${weekRows.length} projetos com GAP em ${tableLabel}`}>
-        <ProjectBarChart data={gapChart.data} series={gapChart.series} emptyText="Nenhum projeto com GAP." />
-      </CollapsibleCard>
-
-      <CollapsibleCard title="APUS semana a semana" subtitle={`Média do APUS ${scopeText} em cada semana (últimas 16)`}>
-        <ProjectBarChart data={apusWeekly} decimals={2} refLines={refLines} height={260} emptyText="Sem semanas com APUS." />
-      </CollapsibleCard>
-
-      {showTable && (
+  const table = showTable && (
         <CollapsibleCard title="Comunicação por projeto" subtitle={`${tableLabel} (semana mais recente marcada no APUS) · APUS entre ${APUS_MIN} e ${APUS_MAX} é o esperado · mínimo esperado = usuários × semanas na plataforma até o sábado da semana; GAP = mínimo − atualizações acumuladas · ${withGap.length} projetos com GAP, ${num(gapTotal)} atualizações faltando`}>
           {weekRows.length === 0 ? (
             <p className="py-6 text-center text-xs text-muted-foreground">Nenhum projeto nesta semana.</p>
@@ -229,7 +204,37 @@ export function ApusSection({ data, loading, error, onReload, filter, messagesBy
             </div>
           )}
         </CollapsibleCard>
+      );
+
+  return (
+    <div className="space-y-5">
+      {toolbar}
+
+      {scoped.length > 0 && scoped.every((r) => r.updates === 0) && (
+        <p className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs text-foreground">
+          {projects?.length === 1 ? projects[0] : 'Os projetos marcados'} não {projects?.length === 1 ? 'tem' : 'têm'} nenhuma atualização registrada no quadro Relatórios dos projetos em nenhuma semana{projects?.length === 1 ? ` (${scoped[0].users} usuários)` : ''}. Por isso os gráficos aparecem zerados.
+        </p>
       )}
+
+      {tableFirst && table}
+
+      <CollapsibleCard
+        title="Nº de atualizações por usuário por semana (APUS)"
+        subtitle={`${apusPick.text} · (atualizações ÷ usuários) ÷ semanas na plataforma até o sábado da semana · ${belowMin} de ${weekRows.length} projetos abaixo do mínimo em ${tableLabel}`}
+        actions={apusPick.picker}
+      >
+        <ProjectBarChart data={apusChart.data} series={apusChart.series} decimals={2} refLines={refLines} />
+      </CollapsibleCard>
+
+      <CollapsibleCard title="GAP de atualizações" subtitle={`${apusPick.text} · GAP = mínimo esperado − atualizações acumuladas, com mínimo = usuários × semanas na plataforma até o sábado da semana (fica fixo por semana) · ${withGap.length} de ${weekRows.length} projetos com GAP em ${tableLabel}`}>
+        <ProjectBarChart data={gapChart.data} series={gapChart.series} emptyText="Nenhum projeto com GAP." />
+      </CollapsibleCard>
+
+      <CollapsibleCard title="APUS semana a semana" subtitle={`Média do APUS ${scopeText} em cada semana (últimas 16)`}>
+        <ProjectBarChart data={apusWeekly} decimals={2} refLines={refLines} height={260} emptyText="Sem semanas com APUS." />
+      </CollapsibleCard>
+
+      {!tableFirst && table}
 
       {showGeneral && (
         <CollapsibleCard title="Comunicação geral · semana a semana" subtitle={`Total acumulado de atualizações ${scopeText} em cada semana`}>

@@ -44,7 +44,9 @@ export const runCommunicationWeek = createServerFn({ method: 'POST' })
   .validator(z.object({ clientClaim: claim, weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }))
   .handler(async ({ data }): Promise<JobState> => {
     await requireManager(data.clientClaim);
-    return startJob('weekly', data.weekStart);
+    const job = await startJob('weekly', data.weekStart);
+    if (job.kind !== 'weekly') throw new Error('Outra rotina do app está em andamento. O cálculo desta semana começa assim que ela terminar; atualize a página em alguns minutos.');
+    return job;
   });
 
 export const getCommunicationJob = createServerFn({ method: 'POST' })
