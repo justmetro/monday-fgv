@@ -49,11 +49,11 @@ export function desalocInfo(p) {
   return { situ: u <= 15 ? SITU.ate15 : u <= 30 ? SITU.ate30 : u <= 60 ? SITU.ate60 : SITU.depois, days: n, ocioso: 0, date };
 }
 // Itens 3/10: função terminando (disponibilidade em até 15 dias) ou terminada, cruzada com o fim do TAP
-// (Data de Saída no grupo Equipe dos quadros [PLAN]). Ociosa = TAP vigente; Em desalocação = TAP encerrado.
+// (Data de Saída no grupo Equipe dos quadros [PLAN]; sem ela, fim do projeto no 02.01). Ociosa = TAP vigente; Em desalocação = TAP encerrado.
 export const TAP = {
-  ociosa: 'Ociosa', desaloc: 'Em desalocação', semFim: 'No planejamento, sem Data de Saída', fora: 'Não encontrada nos quadros [PLAN]',
+  ociosa: 'Ociosa', desaloc: 'Em desalocação', semFim: 'No planejamento, sem Data de Saída nem fim do projeto', fora: 'Não encontrada nos quadros [PLAN]',
   janela: 'Fora da janela (disponível em mais de 15 dias)', semData: 'Sem data de disponibilidade', encerrado: 'Processo encerrado', semLeitura: 'Planejamento não lido',
-  note: 'Função terminando ou terminada × fim do TAP (Data de Saída nos quadros [PLAN])',
+  note: 'Função terminando ou terminada × fim do TAP (Data de Saída nos quadros [PLAN] ou, sem ela, fim do projeto no 02.01)',
 };
 export const TAP_ORDER = [TAP.ociosa, TAP.desaloc, TAP.semFim, TAP.fora];
 export const TAP_ORDER_ALL = [...TAP_ORDER, TAP.janela, TAP.semData, TAP.semLeitura, TAP.encerrado];

@@ -34,7 +34,7 @@ export default function PessoaPage({ perfil, crumbs, onBack, openVaga }) {
           { label: 'UF de residência', value: clean(perfil.ufDeResidncia)?.join(', ') },
           { label: 'Disponível em', value: perfil.dataDeDisponibilidade ? fmtDate(perfil.dataDeDisponibilidade) : null },
           { label: 'Situação', value: info?.situ ?? null, tone: info?.ocioso > 0 ? 'danger' : info?.days >= 0 ? 'warn' : null },
-          { label: 'Fim do TAP', value: perfil._fimTap ? fmtDate(perfil._fimTap) : (perfil._noPlan ? 'Sem data no planejamento' : null) },
+          { label: 'Fim do TAP', value: perfil._fimTap ? `${fmtDate(perfil._fimTap)}${perfil._fimTapFonte === 'projeto' ? ' (fim do projeto no 02.01)' : ''}` : (perfil._noPlan ? 'Sem data no planejamento' : null) },
           { label: 'Situação no TAP', value: tapSituOf(perfil), tone: tapSituOf(perfil) === TAP.desaloc || tapSituOf(perfil) === TAP.ociosa ? 'danger' : null },
         ]} />
       </PageHeader>

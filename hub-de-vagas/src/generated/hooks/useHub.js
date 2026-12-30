@@ -39,7 +39,7 @@ export function useHub() {
     const perfis = (raw.perfis ?? []).map((p) => {
       const name = nameOf(p, 'Perfil sem nome');
       const t = tapMap.get(normKey(name));
-      return { ...p, name, _matches: [], _tapOk: !!raw.tap?.ok, _noPlan: !!t, _fimTap: t?.fim ?? null, _tapProjetos: t?.projetos ?? [] };
+      return { ...p, name, _matches: [], _tapOk: !!raw.tap?.ok, _noPlan: !!t, _fimTap: t?.fim ?? null, _fimTapFonte: t?.fonte ?? null, _tapProjetos: t?.projetos ?? [] };
     });
     const perfilById = Object.fromEntries(perfis.map((p) => [String(p.id), p]));
     const matches = [];

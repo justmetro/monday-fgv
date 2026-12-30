@@ -23,3 +23,8 @@ Revisão de 17/12/2026 (FC.03, retorno do Beto):
 - Vagas × pessoas em match: caixa "Vagas abertas com match" (com o número de pessoas em match) e colunas "Abertas com match" e "Pessoas em match" na tabela (pessoa em match = _emRodada).
 - Pessoas por situação de desalocação: rótulos curtos e distintos, número em cima de cada barra e legenda abaixo.
 - Perfis: coluna "Disponibilizado à SupGP" (campo dataSupgp), lida de "Data de envio para a SupGP" (date_mm6hhfkx, pin em BoardSDK.js). Hoje só o grupo Progressão tem essa data preenchida.
+
+Revisão de 30/12/2026 (Data de Saída):
+- Só 3 dos 26 quadros [PLAN] com grupo Equipe tinham Data de Saída. Quando a linha da pessoa não tem Data de Saída, o fim do TAP passa a ser a data de fim do projeto no 02.01 (18412010674): último produto previsto (date_mm5g69fd) e, sem ele, o fim da vigência contratual (timerange_mm6vw3pb). O projeto é casado pelo código (ex.: 2026/050) do nome do quadro [PLAN] com o nome do item no 02.01; com mais de um item no mesmo código, vale a data mais tardia. Em src/generated/lib/tap.js (fetchFimProjetos).
+- A Data de Saída da pessoa continua valendo antes da data do projeto. Na página da pessoa, o Fim do TAP mostra "(fim do projeto no 02.01)" quando veio do projeto (campo _fimTapFonte).
+- Se o 02.01 não puder ser lido, o Hub segue como antes, só com a Data de Saída.
